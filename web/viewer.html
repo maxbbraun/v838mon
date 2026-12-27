@@ -74,8 +74,8 @@ __SITE_HEAD__
   <p style="margin-top:7px">We fit a 3D volume to 27 brightness maps and trace rays through it. As you orbit, dust brightens or dims because it scatters more light forward.</p>
   <div class="guides">
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> uses the slope of the echo surfaces to estimate where dust lies between observations. Turn it off to dim poorly sampled regions.</p>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> uses three filters and accounts for the star’s changing spectrum. We fit the palette to six Hubble images and use a shared dust model where data are sparse.</p>
-    <svg viewBox="0 0 24 24"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> shows a bright core and red halo modeled on Hubble’s October 2004 image. The cross comes from the telescope’s optics.</p>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> combines measurements from three filters and accounts for the star’s changing spectrum. We fit the palette to six publicly released Hubble color composites. Where data are sparse, we rely more on the dust model.</p>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> adds a bright core and red halo inspired by Hubble images. The cross mimics the telescope’s diffraction spikes.</p>
   </div>
   <footer>
     <strong id="sources">Data</strong><div aria-labelledby="sources" role="group">
@@ -90,7 +90,9 @@ __SITE_HEAD__
       <a href="https://arxiv.org/abs/2004.01488" target="_blank" rel="noopener noreferrer" title="Ortiz-León et al. · Distance to V838 Monocerotis">Ortiz-León et al.</a>
       <a href="https://arxiv.org/abs/astro-ph/0312483" target="_blank" rel="noopener noreferrer" title="Lupton et al. · Mapping astronomical data to RGB">Lupton et al.</a>
     </div>
-    <strong id="contact">Contact</strong><div aria-labelledby="contact" role="group"><a href="https://braun.design" target="_blank" rel="noopener noreferrer">Max Braun</a></div>
+    <strong id="source">Source</strong><div aria-labelledby="source" role="group">
+      <a href="https://github.com/maxbbraun/v838mon" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
   </footer>
 </dialog>
 <script>
