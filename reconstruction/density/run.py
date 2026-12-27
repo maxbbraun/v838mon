@@ -1,6 +1,7 @@
 """Run from build/ after the observation reductions. Use --check without HST files."""
 import argparse
 import gzip
+from io import BytesIO
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -42,25 +43,44 @@ def raster(m, v):
     return density, emissivity
 
 
+def encode_emissivity(raw):
+    """Encode transverse detail and losslessly difference the codes along z."""
+    peak = float(raw.max())
+    assert 0. <= raw.min() <= peak < np.inf
+    scale = max(3.75, 1.01*peak)
+    previous = np.zeros(raw.shape[1:], np.uint8)
+    payload = BytesIO()
+    with gzip.GzipFile(fileobj=payload, mode="wb", filename="", compresslevel=8, mtime=0) as stream:
+        for i, plane in enumerate(raw):
+            if i == 0 or i == len(raw)-1:
+                code = np.zeros_like(previous)
+            else:
+                # Partly compensate for the sky-plane averaging and linear
+                # interpolation. Leave depth and the scientific arrays alone.
+                light = plane - .10*cv2.Laplacian(plane, cv2.CV_32F, ksize=1)
+                root = np.cbrt(np.maximum(light, 0)/scale)
+                code = np.clip(255*root + .5, 0, 255).astype(np.uint8)
+                code[[0, -1], :] = 0
+                code[:, [0, -1]] = 0
+            # uint8 subtraction wraps modulo 256, including the final face.
+            stream.write(code - previous)
+            previous = code
+    return payload.getvalue(), scale
+
+
 def pack():
     raw = np.load(base/"web.npy", mmap_mode="r")
     support = np.load(base/"support.npy", mmap_mode="r")
     assert raw.shape == (360, 1200, 1200) and raw.dtype == np.float32
     assert support.shape == (360, 360, 360) and support.dtype == np.uint8
-    assert 0. <= raw.min() <= raw.max() < np.inf
-    scale = max(3.75, 1.01*float(raw.max()))
-    data = np.empty(raw.shape, np.uint8)
-    for i, plane in enumerate(raw):
-        data[i] = np.clip(255*np.sqrt(plane/scale)+.5, 0, 255).astype("uint8")
-    data[[0, -1]] = 0
-    data[:, [0, -1]] = 0
-    data[:, :, [0, -1]] = 0
     web.mkdir(exist_ok=True)
-    for name, arr, level in [("sampling", support, 5), ("data", data, 3)]:
-        payload = gzip.compress(arr.tobytes(), compresslevel=level, mtime=0)
-        (web/(name+".gz")).write_bytes(payload)
-        print(f"{name}.gz  {len(payload):,} bytes")
-    (web/"emissivityScale.json").write_text(json.dumps(scale)+"\n")
+    sampling = gzip.compress(support.tobytes(), compresslevel=5, mtime=0)
+    (web/"sampling.gz").write_bytes(sampling)
+    print(f"sampling.gz  {len(sampling):,} bytes")
+    data, scale = encode_emissivity(raw)
+    (web/"data.gz").write_bytes(data)
+    print(f"data.gz  {len(data):,} bytes")
+    (web/"emissivityScale.json").write_text(json.dumps({"encoding": "cbrt-delta-v2", "scale": scale})+"\n")
     print("Emissivity scale", scale)
 
 
@@ -79,7 +99,19 @@ def smoke(m):
     rays = m.solve(fake, y, y, end=24)
     cart, light = raster(m, rays)
     assert cart.max() > 0 and np.isfinite(light).all() and light.max() > 0
-    print("Projection, update, interpolation and raster checks passed.")
+    # A bright point and a uniform plane exercise transverse filtering,
+    # decreasing codes, and the final return to a zero boundary.
+    test = np.zeros((4, 5, 5), "f")
+    test[1, 2, 2] = 1.
+    test[2] = .125
+    data, scale = encode_emissivity(test)
+    assert scale == 3.75 and encode_emissivity(test)[0] == data
+    delta = np.frombuffer(gzip.decompress(data), np.uint8).reshape(test.shape)
+    expected = np.zeros(test.shape, np.uint8)
+    expected[1, 2, 2] = round(255*np.cbrt(1.4/scale))
+    expected[2, 1:-1, 1:-1] = round(255*np.cbrt(.125/scale))
+    np.testing.assert_array_equal(np.cumsum(delta, axis=0, dtype=np.uint8), expected)
+    print("Projection, update, interpolation, raster and web encoding checks passed.")
 
 
 def main():

@@ -70,9 +70,7 @@ async function* download(id){
     }finally{reader.releaseLock();}
   }
 }
-function decompress(id){
-  if(typeof DecompressionStream==='undefined')throw Error('This viewer needs a browser with gzip decompression support.');
-  if(embedded)return incoming.get(id).stream.pipeThrough(new DecompressionStream('gzip'));
+function remoteStream(id){
   if(location.protocol==='file:')throw Error('Open this site through a web server or use the standalone Explorer file.');
   const chunks=download(id);
   return new ReadableStream({
@@ -81,6 +79,29 @@ function decompress(id){
       if(done)controller.close();else controller.enqueue(value);
     },
     cancel(){return chunks.return();}
-  }).pipeThrough(new DecompressionStream('gzip'));
+  });
+}
+// The first plane is absolute. Each later byte is a difference from the
+// same pixel one plane earlier. Uint8Array addition wraps modulo 256.
+function restoreDepthDeltas(planeSize){
+  const previous=new Uint8Array(planeSize);
+  let offset=0;
+  return new TransformStream({
+    transform(bytes,controller){
+      // Gzip chunks can split a row or span multiple planes.
+      for(let i=0;i<bytes.length;i++){
+        bytes[i]+=previous[offset];
+        previous[offset]=bytes[i];
+        if(++offset===planeSize)offset=0;
+      }
+      controller.enqueue(bytes);
+    }
+  });
+}
+function decompress(id){
+  if(typeof DecompressionStream==='undefined')throw Error('This viewer needs a browser with gzip decompression support.');
+  const source=embedded?incoming.get(id).stream:remoteStream(id);
+  const raw=source.pipeThrough(new DecompressionStream('gzip'));
+  return id==='data'?raw.pipeThrough(restoreDepthDeltas(cfg.nx*cfg.ny)):raw;
 }
 progress(0);

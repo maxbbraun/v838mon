@@ -139,11 +139,11 @@ out vec4 outColor;
 float noise(vec2 p) {
   return fract(52.9829189*fract(dot(p, vec2(.06711056,.00583715))));
 }
-// The R8 grid holds sqrt(j). Interpolating it before decoding would dim sharp
-// transitions by the local variance of sqrt(j). Decode each corner first at rest.
+// The R8 grid holds cube roots of emissivity. Decode each corner before
+// interpolation in the final view to preserve the integrated light.
 float voxel(ivec3 i){
   float v=texelFetch(tex,i,0).r;
-  return v*v;
+  return v*v*v;
 }
 float sampleJ(vec3 st,ivec3 size){
   vec3 p=clamp(st*vec3(size)-.5,vec3(0),vec3(size-1));
@@ -185,7 +185,7 @@ void main(){
       if(code<=0.)continue;
       vec3 p=origin+eyeDir*(t0+float(i)*dt);
       float r=length(p);
-      float j=maxCount<500.?code*code:sampleJ(st,size);
+      float j=maxCount<500.?code*code*code:sampleJ(st,size);
       if(coverage) j*=min(1.,2.3*textureLod(support,st,0.).r);
       float mu=clamp(dot(p/max(r,1e-7),eyeDir),-1.,1.);
       vec3 denom=vec3(1.+g*g,1.36,1.4096)-vec3(2.*g,1.20,1.28)*mu;
@@ -205,6 +205,15 @@ precision highp sampler2D;
 out vec4 outColor;
 float decode(vec2 p){return dot(p,vec2(256.,1.))/257.;}
 vec2 encode(float v){float x=floor(clamp(v,0.,1.)*65535.+.5);return vec2(floor(x/256.),mod(x,256.))/255.;}
+// Filter the two bytes of each moment in high precision. A hardware
+// linear sample can round each byte separately before we combine them.
+vec4 decodedBilinear(sampler2D src,vec2 uv) {
+  ivec2 n=textureSize(src,0);
+  vec2 p=clamp(uv*vec2(n)-0.5,vec2(0),vec2(n-1));
+  ivec2 i=ivec2(floor(p)),j=min(i+1,n-1);
+  vec2 f=fract(p);
+  return mix(mix(texelFetch(src,i,0),texelFetch(src,ivec2(j.x,i.y),0),f.x),mix(texelFetch(src,ivec2(i.x,j.y),0),texelFetch(src,j,0),f.x),f.y);
+}
 vec2 unpackPair(vec4 v){return vec2(decode(v.rg),decode(v.ba));}
 vec4 packPair(vec2 v){return vec4(encode(v.r),encode(v.g));}
 `;
@@ -266,7 +275,7 @@ void main(){
   vec4 m=vec4(0);
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
     float a=(i==0?.625:.1875)*(j==0?.625:.1875);
-    m+=a*texture(source,st+vec2(float(i),float(j))*stepUV);
+    m+=a*decodedBilinear(source,st+vec2(float(i),float(j))*stepUV);
   }
   outColor=packPair(unpackPair(m));
 }`;
@@ -298,9 +307,9 @@ __COEFFICIENTS__
   vec2 starXY=-vec2(dot(center,rightAxis),dot(center,upAxis))/span;
   float core=length(uv-starXY)*span;
   if(detail>0.&&lum>.008){
-    vec2 a=unpackPair(mix(textureLod(level0,st,0.),textureLod(level1,st,0.),frac));
-    vec2 b=unpackPair(mix(textureLod(level2,st,0.),textureLod(level3,st,0.),frac));
-    vec2 c=unpackPair(mix(textureLod(level4,st,0.),textureLod(level5,st,0.),frac));
+    vec2 a=unpackPair(mix(decodedBilinear(level0,st),decodedBilinear(level1,st),frac));
+    vec2 b=unpackPair(mix(decodedBilinear(level2,st),decodedBilinear(level3,st),frac));
+    vec2 c=unpackPair(mix(decodedBilinear(level4,st),decodedBilinear(level5,st),frac));
     float fine=(lum-a.r)*guard(a,.0018,.100);
     float medium=(a.r-b.r)*guard(b,.0024,.133);
     float broad=(b.r-c.r)*guard(c,.003,.185);
@@ -470,7 +479,8 @@ async function start(){
   // All intermediate images use WebGL 2 core RGBA8. Pack each luminance moment in 16 bits.
   // Cache the single projection independently of the display adjustments.
   const fbo=gl.createFramebuffer(),buffer=[];
-  let dims='';
+  const maxEdge=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
+  let dims='',full=compact?1500000:9000000;
   function allocate(w,h){
     gl.activeTexture(gl.TEXTURE2);
     for(const b of buffer)gl.deleteTexture(b.texture);
@@ -542,14 +552,25 @@ async function start(){
     if(stopped||gl.isContextLost())return;
     const cw=canvas.clientWidth,ch=canvas.clientHeight;
     if(Math.min(cw,ch)<32)return;
-    const full=compact?1500000:3600000;
     const moving=hdr?.current?280000:360000;
-    const dpr=save?3000/Math.max(cw,ch):Math.min(devicePixelRatio||1,2,Math.sqrt((preview?moving:full)/(cw*ch)));
+    const native=Math.min(devicePixelRatio||1,compact?2:3,Math.sqrt((preview?moving:full)/(cw*ch)));
+    const dpr=Math.min(maxEdge/Math.max(cw,ch),save?Math.max(native,3000/Math.max(cw,ch)):native);
     const w=Math.max(1,Math.round(cw*dpr)),h=Math.max(1,Math.round(ch*dpr));
     const next=[w,h].join(',');
     if(dims!==next){
       sizeCanvas(canvas,w,h);
-      allocate(w,h);dims=next;toneKey='';
+      allocate(w,h);toneKey='';dims='';
+      if(gl.isContextLost())return;
+      if(gl.getError()===gl.OUT_OF_MEMORY){
+        if(!compact&&full>3600000&&!preview&&!save){
+          full=3600000;
+          return draw(false);
+        }
+        if(recover())stopped=true;
+        else fail('Insufficient graphics memory to render this view.');
+        return;
+      }
+      dims=next;
     }
     const span=frame(h,w),[r,v,d]=basis();
     const displayed=project(preview,r,v,d,span,h,ch,save);
@@ -749,6 +770,7 @@ async function start(){
   $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}};
   $('save').onclick=()=>{
     interrupt();draw(false,true);
+    if(stopped||gl.isContextLost())return;
     const file='V838-Monocerotis.png';
     canvas.toBlob(blob=>{
       if(!blob)return;

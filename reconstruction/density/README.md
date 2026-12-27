@@ -29,7 +29,18 @@ On Linux, use GCC with OpenMP. On macOS, install libomp and use Apple Clang. The
 | `work/density/red.npy` | Steady red projection along telescope rays, increasing north along rows |
 | `work/density/web.npy` | Earth-directed red emissivity averaged onto 360 × 1,200 × 1,200 cells |
 | `work/density/support.npy` | Relative sensitivity to the fitted echoes on a 360³ grid |
-| `model/data.gz` and `model/emissivityScale.json` | Square-root encoded emissivity bytes and the scale used to decode them |
+| `model/data.gz` and `model/emissivityScale.json` | Differences between cube-root emissivity codes in successive depth planes and the scale used to decode them |
 | `model/sampling.gz` | Sensitivity bytes for the interpolation control |
 
 The 3D web arrays are unsigned bytes in z, y, x order with x varying fastest. The star is at the origin, and positive z points toward Earth. The model gives relative scattering density without an absolute dust mass calibration. Sensitivity describes sampling strength and cannot assign a probability to a reconstructed filament.
+
+## Web emissivity
+
+The web build averages three depth cells per plane and resamples each plane by area. To compensate for some of the softness from averaging and linear interpolation, the packer applies a small correction in the sky plane. It leaves the scientific density, depth sampling and separate Earth projection unchanged.
+
+$$J' = \max(0,J-0.10\,\Delta_{xy}J), \qquad
+q = \min\!\left(255,\left\lfloor255\sqrt[3]{J'/S}+0.5\right\rfloor\right).$$
+
+Here $J$ is the averaged emissivity, $\Delta_{xy}J$ is the sum of the four adjacent samples in the plane minus four times the central value, and $S = \max(3.75,1.01\max J)$ is the common scale. The byte code $q$ allocates more levels to faint dust. All six outside faces are set to zero.
+
+After gzip decompression, reconstruct each plane by adding its bytes to the previous decoded plane modulo 256, starting with a zero plane. This step is lossless. Decode emissivity as $S(q/255)^3$ before interpolating the final view. The sampling and color streams use independent encodings.

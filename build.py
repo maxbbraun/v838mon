@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
-RELEASE_SHA256 = "84dd8337c52892f9c683900a59d7be667c985126714840bec6e82116f81da0e1"
+RELEASE_SHA256 = "8530be0746e526ddd6a6593b65eea18a66b3585d50e9a5b9feb6fc6e853d7f1d"
 SIZES = {"earthData": 1800**2 * 4, "data": 1200**2 * 360,
          "sampling": 360**3, "bandRatios": 360**3 * 2}
 
@@ -26,12 +26,15 @@ def model():
         scale = json.loads((folder / "emissivityScale.json").read_text())
     elif archive.is_file():
         if hashlib.sha256(archive.read_bytes()).hexdigest() != RELEASE_SHA256:
-            raise ValueError("Unexpected model.zip checksum. See the model-v1 release.")
+            raise ValueError("Unexpected model.zip checksum. See the model-v2 release.")
         with ZipFile(archive) as f:
             arrays = {k: f.read(k + ".gz") for k in SIZES}
             scale = json.loads(f.read("emissivityScale.json"))
     else:
         raise SystemExit("Run the reconstruction or download model.zip into build/. See README.md.")
+    if not isinstance(scale, dict) or scale.get("encoding") != "cbrt-delta-v2":
+        raise ValueError("Outdated model. Repack the density fit or use the model-v2 release.")
+    scale = scale["scale"]
     for key, data in arrays.items():
         if data[:3] != b"\x1f\x8b\x08" or int.from_bytes(data[-4:], "little") != SIZES[key]:
             raise ValueError(f"Unexpected volume format for {key}")
@@ -77,6 +80,12 @@ def site_parts(arrays):
             name = f"model/{key}-{i}-{digest}.bin"
             (DIST / name).write_bytes(block)
             manifest[key].append(dict(name=name, bytes=len(block)))
+    # Only prune obsolete, generated parts from earlier local builds.
+    active = {part["name"] for parts in manifest.values() for part in parts}
+    for part in (DIST / "model").glob("*.bin"):
+        if (re.fullmatch(r"(?:earthData|data|sampling|bandRatios)-[0-9]+-[a-f0-9]{14}\.bin", part.name)
+                and part.relative_to(DIST).as_posix() not in active):
+            part.unlink()
     return manifest
 
 

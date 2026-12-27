@@ -7,14 +7,14 @@ V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followed the lig
 With Python 3 and the GitHub CLI signed in, run these commands from a clone.
 
 ~~~sh
-gh release download model-v1 --pattern model.zip --dir build
+gh release download model-v2 --pattern model.zip --dir build
 python3 build.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ~~~
 
-Open [localhost:8000](http://localhost:8000) or the standalone file in `build/offline/`. The [model download](https://github.com/maxbbraun/v838mon/releases/tag/model-v1) is 66 MB. The build checks its SHA-256 digest. Only the Python standard library is needed for this step.
+Open [localhost:8000](http://localhost:8000) or the standalone file in `build/offline/`. The [model download](https://github.com/maxbbraun/v838mon/releases/tag/model-v2) is 63 MB. The build checks its SHA-256 digest. Only the Python standard library is needed for this step.
 
-[The viewer](web/) renders the volume in WebGL 2. On compatible HDR displays, the browser adapts a [JPEG gain map](reconstruction/palette/README.md#display) to the available brightness. The viewer generates each image locally. PNG exports use SDR. Orbiting and camera presets preserve pan and zoom. Reset restores the initial Earth framing.
+[The viewer](web/) renders the volume in WebGL 2. On compatible HDR displays, the browser adapts a [JPEG gain map](reconstruction/palette/README.md#display) to the available brightness. The viewer generates each image locally. At rest it renders at up to three device pixels per CSS pixel and nine megapixels. Movement and low-memory devices use smaller buffers. PNG exports use SDR. Orbiting and camera presets preserve pan and zoom. Reset restores the initial Earth framing.
 
 Exposure adjusts brightness in steps of 0.01 stops. Contrast adjusts local differences in steps of 0.002. With a slider focused, arrow keys move by 0.1. Hold Shift for fine steps or double-click the slider to reset it.
 
@@ -45,7 +45,7 @@ cd ..
 python build.py
 ~~~
 
-The builder prefers the locally fitted streams in `build/model/` over the release archive.
+The builder prefers the locally fitted streams in `build/model/` over the release archive. Repack older fits using the current density stage or move the old folder aside before using the v2 archive.
 
 | Stage | Output |
 | --- | --- |

@@ -12,10 +12,10 @@ function reduceSlab(raw,nx,ny,planes,kind){
   for(let row=0;row<bytes;row+=2*stride){
     const end=row+stride;
     if(kind==='data'){
-      // Codes are proportional to sqrt(emissivity). Average in linear light.
+      // Cube-root codes must be averaged in linear light.
       for(let i=row;i<end;i+=2){
         const a=raw[i],b=raw[i+1],c=raw[i+stride],d=raw[i+stride+1];
-        out[k++]=Math.round(.5*Math.sqrt(a*a+b*b+c*c+d*d));
+        out[k++]=Math.round(Math.cbrt((a*a*a+b*b*b+c*c*c+d*d*d)/4));
       }
     }else if(kind==='sampling'){
       for(let i=row;i<end;i+=2)
