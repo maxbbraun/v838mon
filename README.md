@@ -2,11 +2,11 @@
 
 The star V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followed its light echo through 2012 as the flash illuminated successive layers of dust. Here we combine 23 sets of images to show the cloud as if it were lit all at once.
 
-[![The V838 Monocerotis viewer showing the reconstructed dust cloud from Earth, with camera, exposure, contrast and slice controls](docs/viewer.jpg)](https://v838mon.cloud/)
+[![The V838 Monocerotis viewer showing the reconstructed dust cloud from Earth, with camera, exposure, contrast and slice controls](docs/viewer.jpg)](https://v838mon.cloud)
 
 ## Run the viewer
 
-[Explore the hosted site](https://v838mon.cloud/) or build the viewer locally with Python 3. Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/model/model.zip) (63 MB) into `build/` and leave it zipped. From the repository root, run
+[Explore the hosted site](https://v838mon.cloud) or build the viewer locally with Python 3. Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/model/model.zip) (63 MB) into `build/` and leave it zipped. From the repository root, run
 
 ```sh
 python3 build.py
@@ -19,14 +19,14 @@ Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan. The opening turn 
 
 The viewer needs WebGL 2 and gzip support through `DecompressionStream`. The first visit downloads about 63 MB of model data. The browser caches the model in parts of up to 8 MiB and can retry individual parts. On devices with limited graphics memory, the viewer can reduce the resolution across the sky while keeping all depth layers.
 
-The [renderer](web/) integrates scattered light through the volume. The default Earth view uses a higher-resolution projection of the same model. Exposure changes overall brightness. Contrast emphasizes local differences at three scales. On compatible displays, the browser uses a [JPEG gain map](reconstruction/palette/README.md#display) to show brighter highlights. PNG exports use standard dynamic range.
+The [renderer](web/) integrates scattered light through the volume. The default Earth view uses a higher-resolution projection of the same model. Exposure changes overall brightness. Contrast emphasizes local differences at three scales. On compatible displays, the browser uses a [JPEG gain map](reconstruction/palette/README.md#display) to show brighter highlights.
 
 - **Interpolate** shows dust inferred between observations. Turning it off dims poorly sampled regions of the same reconstruction.
 - **Color** switches between the Hubble palette and grayscale.
 - **Star** adds an illustrative core, red halo and diffraction spikes inspired by Hubble images.
-- **Slice** isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). Drag either handle to set a boundary or drag the white segment to move the layer. The range shows both boundaries in light-years from the star, which sits at the center tick. The layer stays fixed in the cloud as you orbit. Double-click the slider or press Escape to restore the full volume.
+- **Slice** isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). Drag the handles to resize it or the white segment to move it. The center tick marks the star.
 
-Each slider spans equal distances on either side of the star. The reconstruction extends about 8.4 light-years behind the star and 12.6 toward Earth, so the far end of the Z slider includes 4.2 light-years outside the model.
+PNG downloads use standard dynamic range. Each file includes the site URL in `Source`, a summary in `Description` and the camera, display and slice settings as JSON in `Viewer settings`.
 
 ## Reconstruct from the observations
 
@@ -67,14 +67,15 @@ python3 tests/website.py
 node tests/compact.cjs
 node tests/gestures.cjs
 node tests/layer.cjs
+node tests/png.cjs
 node tests/gainmap.cjs
 ```
 
 ## Publish the website
 
-The [Publish website](.github/workflows/pages.yml) workflow runs when a direct push or a merged pull request changes `web/`, `README.md`, `build.py`, `tests/*.py`, `tests/*.cjs` or the workflow itself on `main`. The viewer uses the opening paragraph of this README as its introduction. It links directly to the tables in [data/](data/), so edits to those tables need no deployment.
+The [Publish website](.github/workflows/pages.yml) workflow runs when a direct push or a merged pull request changes `web/`, `README.md`, `build.py`, `tests/*.py`, `tests/*.cjs` or the workflow itself on `main`. The viewer uses this README’s introduction and Slice description. It links directly to the tables in [data/](data/), so edits to those tables need no deployment.
 
-GitHub Actions builds and tests the viewer, uploads `dist/` to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) and checks every live file against the build over HTTPS. The model filenames include content hashes, so browsers can reuse unchanged parts. Google Analytics runs only on [v838mon.cloud](https://v838mon.cloud/).
+GitHub Actions builds and tests the viewer, uploads `dist/` to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) and checks every live file against the build over HTTPS. The model filenames include content hashes, so browsers can reuse unchanged parts. Google Analytics runs only on [v838mon.cloud](https://v838mon.cloud).
 
 Deployment uses the `cloudflare-pages` environment, restricted to `main`, with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set as environment secrets. The token needs Pages Edit permission. Set the repository variable `CLOUDFLARE_PAGES_ENABLED` to `true` to publish. The workflow downloads `model.zip` from the [3D model release](https://github.com/maxbbraun/v838mon/releases/tag/model). The build verifies its SHA-256 checksum against `RELEASE_SHA256` in [`build.py`](build.py).
 

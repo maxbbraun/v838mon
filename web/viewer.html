@@ -105,7 +105,7 @@ __SITE_HEAD__
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> shows dust inferred by smoothing across surfaces of equal light delay. Several shapes can fit the same images. Turn it off to dim the least constrained regions.</p>
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> uses a separate light curve for each of three filters. We fit the palette to the six Hubble composites above. Where measurements are sparse, colors rely more on the dust model.</p>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> adds a bright core and red halo inspired by Hubble images. The cross mimics the telescope’s diffraction spikes.</p>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 8v8"/><circle cx="4" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg><p><b>Slice</b> isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). The center tick marks the star at zero light-years. Drag the white segment to move the layer, or move both handles to the ends to see the full cloud.</p>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 8v8"/><circle cx="4" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg><p><b>Slice</b> __SLICE__</p>
   </div>
   <footer>
     <strong id="sources">Data &amp; code</strong><div aria-labelledby="sources" role="group">
@@ -133,6 +133,7 @@ const cfg=__CONFIG__;
 
 const $=id=>document.getElementById(id), canvas=$('sky'),stage=$('stage');
 __LOADER__
+__PNG__
 __HDR__
 function sizeCanvas(element,width,height){
   // Shrink the longer side first to limit memory use during screen rotation.
@@ -468,6 +469,7 @@ async function start(){
   }catch{}
   const limit=gl.getParameter(gl.MAX_3D_TEXTURE_SIZE);
   const compact=!!prior||limit<Math.max(cfg.nx,cfg.ny);
+  const reductions=limit<Math.max(cfg.nx,cfg.ny)/2?2:Number(compact);
   if(limit<Math.max(cfg.nx/4,cfg.ny/4,cfg.nz,cfg.supportSize))throw Error('This volume exceeds the 3D texture size available on this device.');
   function recover(){
     if(prior)return false;
@@ -608,6 +610,26 @@ async function start(){
     // Keep the same light-years per pixel as the camera orbits.
     return Math.max(base,base*h/w)/zoom;
   }
+  function currentView(){
+    return Object.keys(presets).find(id=>{
+      const [a,b]=presets[id];
+      return Math.cos(yaw-a*D)>.9999999&&Math.abs(pitch-b*D)<.0001;
+    })??'custom';
+  }
+  // Snapshot the rendered frame before toBlob yields to new input.
+  function exportSettings(span,lo,hi,useEarth,containsStar){
+    const {axis}=slice;
+    return {
+      camera:{view:currentView(),yawDeg:yaw/D,pitchDeg:pitch/D,zoom,centerLy:center.slice(),verticalSpanLy:span},
+      exposureStops:ev,contrast:detail,interpolate:!coverage,color:colorOn,star,
+      slice:{axis:'XYZ'[axis],active:slice.lo!==0||slice.hi!==steps,containsStar,
+        handles:[slice.lo,slice.hi],steps,rangeLy:[position(slice.lo),position(slice.hi)],
+        clippedRangeLy:lo[axis]<=hi[axis]?[lo[axis],hi[axis]]:null},
+      render:{widthPx:canvas.width,heightPx:canvas.height,dynamicRange:'SDR',
+        projection:useEarth?'earth':'volume',
+        grid:useEarth?[cfg.earthSize,cfg.earthSize]:[cfg.nx>>reductions,cfg.ny>>reductions,cfg.nz]}
+    };
+  }
   function readout(span,d){
     const height=canvas.clientHeight;
     const targetLy=span/height*clamp(canvas.clientWidth*.09,59,133);
@@ -618,7 +640,8 @@ async function start(){
     $('color').setAttribute('aria-pressed',colorOn);
     $('star').setAttribute('aria-pressed',star);
     $('coverage').setAttribute('aria-pressed',!coverage);
-    for(const [id,[a,b]] of Object.entries(presets))$(id).setAttribute('aria-pressed',Math.cos(yaw-a*D)>.9999999&&Math.abs(pitch-b*D)<.0001);
+    const view=currentView();
+    for(const id of Object.keys(presets))$(id).setAttribute('aria-pressed',id===view);
     $('exposure').style.setProperty('--pos',((ev+5)*10)+'%');
     $('detail').style.setProperty('--pos',(100*detail/Number($('detail').max))+'%');
     const value=v=>Number.isInteger(v)?v.toFixed(1):String(v);
@@ -659,10 +682,11 @@ async function start(){
   }
   function project(preview,r,v,d,span,h,ch,save=false){
     const [lo,hi]=sliceBounds();
+    const fullDepth=lo[2]===cfg.min[2]&&hi[2]===cfg.max[2];
+    const useEarth=front&&d[2]>.99999999&&!coverage&&fullDepth;
     const key=[span,yaw,pitch,...center,coverage,preview,...lo,...hi].join(',');
     if(key!==buffer[0].key){
-      const fullDepth=lo[2]===cfg.min[2]&&hi[2]===cfg.max[2];
-      if(front&&d[2]>.99999999&&!coverage&&fullDepth){
+      if(useEarth){
         targetPass(front,0);
         gl.uniform2f(front.clipMin,lo[0],lo[1]);gl.uniform2f(front.clipMax,hi[0],hi[1]);
         gl.uniform2f(front.center,center[0],center[1]);gl.uniform1f(front.span,span);
@@ -704,6 +728,7 @@ async function start(){
     };
     if(hdr?.current&&!save)return hdr.current.present(drawPass);
     drawPass(false);
+    if(save)return exportSettings(span,lo,hi,useEarth,containsStar);
   }
   if(front){
     await draw(false);
@@ -713,7 +738,6 @@ async function start(){
   try{
     gl.activeTexture(gl.TEXTURE0);
     texture(gl.TEXTURE_3D);
-    const reductions=limit<Math.max(cfg.nx,cfg.ny)/2?2:Number(compact);
     await upload(gl,'data',cfg,reductions);
     gl.activeTexture(gl.TEXTURE1);
     texture(gl.TEXTURE_3D);
@@ -904,12 +928,13 @@ async function start(){
   $('full').hidden=!document.fullscreenEnabled;
   $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}};
   $('save').onclick=()=>{
-    interrupt();draw(false,true);
-    if(stopped||gl.isContextLost())return;
+    interrupt();
+    const view=draw(false,true);
+    if(!view||stopped||gl.isContextLost())return;
     const file='V838-Monocerotis.png';
     canvas.toBlob(blob=>{
       if(!blob)return;
-      const url=URL.createObjectURL(blob),link=document.createElement('a');
+      const url=URL.createObjectURL(pngWithMetadata(blob,cfg.source,view)),link=document.createElement('a');
       link.href=url;link.download=file;link.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
     },'image/png');

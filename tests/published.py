@@ -4,13 +4,13 @@ from pathlib import Path
 from time import sleep
 from urllib.request import Request, urlopen
 
-SITE = "https://v838mon.cloud/"
+SITE = "https://v838mon.cloud"
 DIST = Path("dist")
 
 
 def verify(path):
     name = path.relative_to(DIST).as_posix()
-    url = SITE if name == "index.html" else SITE + name
+    url = SITE if name == "index.html" else f"{SITE}/{name}"
     request = Request(url, headers={"User-Agent": "V838Mon-Deployment-Verification/1.0 (+https://v838mon.cloud)"})
     expected = path.read_bytes()
     # Retry each file independently while the deployment propagates.

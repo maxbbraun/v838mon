@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
+SITE_URL = "https://v838mon.cloud"
 RELEASE_SHA256 = "8530be0746e526ddd6a6593b65eea18a66b3585d50e9a5b9feb6fc6e853d7f1d"
 SIZES = {"earthData": 1800**2 * 4, "data": 1200**2 * 360,
          "sampling": 360**3, "bandRatios": 360**3 * 2}
@@ -47,6 +48,7 @@ def model():
 def template(scale):
     cfg = json.loads((WEB / "config.json").read_text())
     cfg["emissivityScale"] = scale
+    cfg["source"] = SITE_URL
     palette = json.loads((WEB / "palette.json").read_text())
     v = ["vec2(%.9f,%.9f)" % tuple(row) for row in palette]
     coefficients = (f"  vec2 offset={v[0]}+x.x*{v[1]}+x.y*{v[2]};\n"
@@ -56,11 +58,13 @@ def template(scale):
     for path in fonts.glob("*.woff2"):
         css = css.replace(path.name, "data:font/woff2;base64," + base64.b64encode(path.read_bytes()).decode())
     html = (WEB / "viewer.html").read_text()
-    intro = (ROOT / "README.md").read_text().split("\n\n", 2)[1]
-    fields = dict(INTRO=escape(intro, quote=False), FONTS=css,
+    readme = (ROOT / "README.md").read_text()
+    intro = readme.split("\n\n", 2)[1]
+    slice_help = readme.split("- **Slice** ", 1)[1].splitlines()[0]
+    fields = dict(INTRO=escape(intro, quote=False), SLICE=escape(slice_help, quote=False), FONTS=css,
                   CONFIG=json.dumps(cfg), COEFFICIENTS=coefficients)
     for key, name in (("CSS", "style.css"), ("LOADER", "load.js"),
-                      ("HDR", "hdr.js"), ("COMPACT", "compact.js")):
+                      ("HDR", "hdr.js"), ("PNG", "png.js"), ("COMPACT", "compact.js")):
         fields[key] = (WEB / name).read_text()
     for key, value in fields.items():
         html = html.replace(f"__{key}__", value)
@@ -113,7 +117,7 @@ def write_viewer(html, arrays, manifest, offline):
             html = html.replace(f'src="echoes/{image.name}"', f'src="data:image/jpeg;base64,{encoded}"')
     else:
         shutil.copytree(WEB / "echoes", dest / "echoes", dirs_exist_ok=True)
-        head += '<link rel="canonical" href="https://v838mon.cloud/">\n'
+        head += f'<link rel="canonical" href="{SITE_URL}">\n'
         head += "<script>\n" + (WEB / "analytics.js").read_text() + "</script>"
         for name in ("_headers", "_redirects"):
             shutil.copyfile(WEB / name, dest / name)

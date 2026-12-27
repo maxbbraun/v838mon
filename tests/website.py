@@ -40,6 +40,8 @@ assert "https://creativecommons.org/licenses/by/4.0/" in palette
 for doc in (site, local):
     info = doc[doc.index(b'<dialog id="info"'):doc.index(b'</dialog>')].decode()
     assert f"<p>{intro}</p>" in info
+    slice_help = re.search(r"^- \*\*Slice\*\* (.+)$", readme, re.M)[1]
+    assert f"<p><b>Slice</b> {escape(slice_help, quote=False)}</p>" in info
     assert re.findall(r'title="(Hubble composite, [^"]+)"', info) == labels
     formulas = re.findall(r'<annotation encoding="application/x-tex">(.*?)</annotation>', info)
     assert len(formulas) == 3 and all(f"$${formula}$$" in density for formula in formulas), (
@@ -60,8 +62,11 @@ for image in images:
     assert b"data:image/jpeg;base64," + base64.b64encode(data) in local
 
 assert b"googletagmanager.com" in site and b"googletagmanager.com" not in local
-assert b'<link rel="canonical" href="https://v838mon.cloud/">' in site
-assert b'v838mon.cloud' not in local
+assert b'<link rel="canonical" href="https://v838mon.cloud">' in site
+for doc in (site, local):
+    config = json.loads(re.search(rb'const cfg=(.*?);', doc)[1])
+    assert config["source"] == "https://v838mon.cloud"
+assert local.count(b"v838mon.cloud") == 1  # PNG attribution only
 for name in ("_headers", "_redirects", "favicon.svg", "favicon.ico"):
     assert (web / name).read_bytes() == (Path("web") / name).read_bytes()
 for icon, mime in (("favicon.ico", "image/x-icon"), ("favicon.svg", "image/svg+xml")):

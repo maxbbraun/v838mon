@@ -50,6 +50,7 @@ jobs:
           node tests/compact.cjs
           node tests/gestures.cjs
           node tests/layer.cjs
+          node tests/png.cjs
           node tests/gainmap.cjs
 
       - name: Install Wrangler

@@ -11,7 +11,7 @@
     region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
   gtag('js',new Date());
   // Report the canonical URL without a query string, fragment or referrer.
-  gtag('config',id,{page_location:location.origin+'/',page_referrer:'',
+  gtag('config',id,{page_location:location.origin,page_referrer:'',
     allow_google_signals:false,allow_ad_personalization_signals:false,cookie_domain:location.hostname});
   const script=document.createElement('script');
   script.async=true;script.referrerPolicy='origin';
