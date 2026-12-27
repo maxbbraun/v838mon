@@ -91,9 +91,9 @@ dialog #dismiss{width:44px;height:44px;border-radius:0;color:white;background:no
 dialog #dismiss:focus-visible{outline-offset:-3px;outline-width:1px}
 dialog #dismiss svg{width:21px;height:21px}
 dialog #dismiss:hover svg{stroke-width:2}
-.echoes{display:flex;gap:clamp(3px,.85vw,7px);margin-bottom:15px;pointer-events:none;user-select:none}
+.echoes{display:flex;gap:clamp(3px,.85vw,7px);margin-bottom:15px;user-select:none}
 .echoes span{position:relative;flex:1;min-width:0;aspect-ratio:1;overflow:hidden}
-.echoes img{display:block;position:absolute;width:100%;transform-origin:0 0}
+.echoes img{display:block;position:absolute;width:100%;transform-origin:0 0;pointer-events:none}
 /* Align the two wider 2004 fields to the scale and orientation of May 2002. */
 .echoes .feb04{width:174.7584%;left:59.8839%;top:-82.7341%;transform:rotate(48.85009deg)}
 .echoes .oct04{width:205.9155%;left:-56.7518%;top:-55.1027%;transform:rotate(.09144deg)}
