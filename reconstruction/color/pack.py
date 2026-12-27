@@ -1,4 +1,4 @@
-"""Encode the native Earth projection and the two 3D band corrections."""
+"""Encode the native Earth views and the two 3D band corrections."""
 
 import gzip
 from pathlib import Path
@@ -52,10 +52,11 @@ def pack():
     output = Path("model")
     output.mkdir(exist_ok=True)
     earth = earth_codes(np.load(ROOT / "projection.npy"))
+    sampled = earth_codes(np.load(ROOT / "sampled.npy"))
     colors = np.load(ROOT / "colors.npy", mmap_mode="r")
     if colors.shape != (360, 360, 360, 2) or colors.dtype != np.uint8:
         raise ValueError("Expected a 360 × 360 × 360 × 2 uint8 band grid")
-    for name, array in (("earthData", earth), ("bandRatios", colors)):
+    for name, array in (("earthData", earth), ("earthSampled", sampled), ("bandRatios", colors)):
         path = output / (name + ".gz")
         data = gzip.compress(array.tobytes(), compresslevel=4, mtime=0)
         path.write_bytes(data)

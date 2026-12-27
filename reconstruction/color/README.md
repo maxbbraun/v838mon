@@ -10,7 +10,7 @@ Run from `build/` after the [observations](../observations/) and [density](../de
 python ../reconstruction/color/run.py
 ```
 
-The fit reads the calibrated images, masks, exposure headers, light curves and density along telescope rays. It uses the density solver’s C++17 and OpenMP configuration. To rebuild the compressed files from `projection.npy` and `colors.npy`, add `--pack-only`.
+The fit reads the calibrated images, masks, exposure headers, light curves, density along telescope rays and sampling grid. It uses the density solver’s C++17 and OpenMP configuration. To rebuild the compressed files from `projection.npy`, `sampled.npy` and `colors.npy`, add `--pack-only`.
 
 ## Estimate local color
 
@@ -44,7 +44,9 @@ We multiply each weight by the optical depth and single-scattering albedo, then 
 | F606W | Green | 0.249 | 0.677 | 0.918 | 0.60 |
 | F435W | Blue | 0.306 | 0.664 | 0.270 | 0.64 |
 
-The asymmetry is the mean cosine of the scattering angle in the Henyey–Greenstein phase function. The Earth projection integrates the three bands along the original telescope rays. The fit checks 2,048 F814W sightlines against an independent double-precision integral.
+The asymmetry is the mean cosine of the scattering angle in the Henyey–Greenstein phase function.
+
+Both Earth views integrate the three bands along the same telescope rays. With **Interpolate** off, each depth contributes in proportion to $\min(1, 2.3w)$, where $w$ is the relative sensitivity from the [density fit](../density/), trilinearly interpolated at that point. The fit checks both projections against independent double-precision integrals along 2,048 F814W sightlines.
 
 ## Output files
 
@@ -54,5 +56,5 @@ Paths are relative to `build/`.
 | --- | --- |
 | `work/color/visits.json` | 38 ACS filter maps from 61 Hubble products, with product midpoints as Modified Julian Dates |
 | `work/color/colors.npy` and `model/bandRatios.gz` | A 360³ grid in z, y, x order with two unsigned bytes per cell. Each byte decodes to a natural-log correction as `(code - 128) / 160`, in F606W, F435W order. |
-| `work/color/projection.npy` | 1,800 × 1,800 × 3 single-precision intensity integrals before applying the relative weights. The row index increases northward. |
-| `model/earthData.gz` | Four bytes per pixel. The first two store big-endian log luminance. The last two encode the natural logs of the unweighted filter ratios to F814W as `(code - 128) / 112`. |
+| `work/color/projection.npy` and `work/color/sampled.npy` | Earth views with **Interpolate** on and off, respectively. Each holds 1,800 × 1,800 × 3 single-precision intensity integrals before applying the relative filter weights. The row index increases northward. |
+| `model/earthData.gz` and `model/earthSampled.gz` | The corresponding views encoded with four bytes per pixel. The first two store big-endian log luminance. The last two encode the natural logs of the unweighted filter ratios to F814W as `(code - 128) / 112`. |

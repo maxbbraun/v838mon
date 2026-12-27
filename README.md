@@ -6,7 +6,7 @@ The star V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followe
 
 ## Run the viewer
 
-[Explore the hosted site](https://v838mon.cloud) or build the viewer locally with Python 3. Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/model/model.zip) (63 MB) into `build/` and leave it zipped. From the repository root, run
+[Explore the hosted site](https://v838mon.cloud) or build the viewer locally with Python 3. Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/model/model.zip) (68 MB) into `build/` and leave it zipped. From the repository root, run
 
 ```sh
 python3 build.py
@@ -17,9 +17,9 @@ Open [localhost:8000](http://localhost:8000). The build checks the archive’s S
 
 Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan. The opening turn stops as soon as you interact. Select **Earth**, **Oblique** or **Side** to change direction while keeping your framing. **Reset** returns to the original Earth view.
 
-The viewer needs WebGL 2 and gzip support through `DecompressionStream`. The first visit downloads about 63 MB of model data. The browser caches the model in parts of up to 8 MiB and can retry individual parts. On devices with limited graphics memory, the viewer can reduce the resolution across the sky while keeping all depth layers.
+The viewer needs WebGL 2 and gzip support through `DecompressionStream`. The first visit downloads about 68 MB of model data. The browser caches the model in parts of up to 8 MiB and can retry individual parts. On devices with limited graphics memory, the viewer can reduce the resolution across the sky while keeping all depth layers.
 
-The [renderer](web/) integrates scattered light through the volume. The default Earth view uses a higher-resolution projection of the same model. Exposure changes overall brightness. Contrast emphasizes local differences at three scales. On compatible displays, the browser uses a [JPEG gain map](reconstruction/palette/README.md#display) to show brighter highlights.
+The [renderer](web/) integrates scattered light through the volume. The Earth view uses matching high-resolution projections with and without interpolation when the full depth is visible. Exposure changes overall brightness. Contrast emphasizes local differences at three scales. On compatible displays, the browser uses a [JPEG gain map](reconstruction/palette/README.md#display) to show brighter highlights.
 
 - **Interpolate** shows dust inferred between observations. Turning it off dims poorly sampled regions of the same reconstruction.
 - **Color** switches between the Hubble palette and grayscale.

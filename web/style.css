@@ -60,6 +60,10 @@ h1{font-size:1em;line-height:1.14;font-weight:550;letter-spacing:-.04em;margin:0
   content:"";height:var(--stroke);border-radius:1px;background:currentColor;position:absolute;left:-6px;right:-6px;bottom:1px
 }
 #controls button.icon[aria-pressed=true]::after{width:16px;left:50%;right:auto;transform:translateX(-50%)}
+@media(pointer:coarse){
+ #controls .settings button::before{content:"";position:absolute;inset:-2px 0}
+ #controls .settings button:active{background:#ffffff20}
+}
 #help{bottom:calc(var(--bottom) + 68px);left:50%;transform:translateX(-50%);font-size:12px;color:var(--muted);white-space:nowrap}
 #help.fade{opacity:0;transition:opacity .8s ease-in-out}
 .separator{width:1px;height:20px;background:#ffffff45;margin:0 5px}

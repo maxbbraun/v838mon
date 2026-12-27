@@ -1,4 +1,4 @@
-// Both viewers measure progress in compressed bytes across four model streams.
+// Both viewers measure progress in compressed bytes across all model streams.
 const manifest=__MANIFEST__;
 const embedded=__EMBEDDED__;
 const totalBytes=Object.values(manifest).flat().reduce((sum,item)=>sum+item.bytes,0);

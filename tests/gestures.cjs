@@ -59,11 +59,30 @@ for(const ramp of [.22,.38]){
 }
 const initial=framing();
 assert.deepEqual(initial,[...cfg.center,1,cfg.span*844/390,cfg.span]);
+// A finger landing just outside the controls must not nudge the camera.
+down();move(103);move(106);up(106);
+assert.equal(camera.snapshot().yaw,0);
+assert.deepEqual(framing(),initial);
+// Small mouse drags still allow fine adjustments.
+down(100,1,{pointerType:'mouse'});move(102,1,{pointerType:'mouse'});up(102);
+assert.equal(camera.snapshot().yaw,-.012);
+key('1');tick(time+520);
+function compare(){
+  const before=camera.snapshot();
+  for(const off of [true,false]){
+    $('coverage').onpointerdown();
+    $('coverage').click();
+    assert.equal($('coverage')['aria-pressed'],!off);
+    assert.deepEqual({...camera.snapshot()},{...before,coverage:off});
+  }
+}
+compare();
 key('+');down();move(135,1,{shiftKey:true});up(135);
 const locked=framing();
 assert.notEqual(locked[0],initial[0]);assert(locked[3]>1);
 down();move(362);up(362);assert.deepEqual(framing(),locked);
 assert(Math.abs(camera.snapshot().yaw)>1.5);
+compare();
 for(let i=0;i<24;i++){key('ArrowUp');assert.deepEqual(framing(),locked);}
 assert(camera.snapshot().pitch>1.5);
 for(const [id,degrees] of [['2',35],['3',90],['1',0]]){

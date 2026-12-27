@@ -513,15 +513,20 @@ async function start(){
   // The Earth projection can render while the volume is still loading.
   let interactive=false;
   try{hdr=highRange(()=>{if(interactive&&!pending&&!settle)refresh(false);});}catch{}
-  if(front){
+  async function uploadEarth(id,unit){
     const n=cfg.earthSize;
-    const pixels=new Uint8Array(await new Response(decompress('earthData')).arrayBuffer());
+    const pixels=new Uint8Array(await new Response(decompress(id)).arrayBuffer());
     if(pixels.length!==n*n*4)throw Error('Invalid Earth projection size.');
-    gl.activeTexture(gl.TEXTURE10);
+    gl.activeTexture(gl.TEXTURE0+unit);
     texture(gl.TEXTURE_2D);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-    if(gl.getError()!==gl.NO_ERROR)throw Error('Could not load the Earth projection.');
-    gl.useProgram(front.id);gl.uniform1i(front.source,10);
+    const error=gl.getError();
+    if(error===gl.OUT_OF_MEMORY)throw new RangeError('Not enough graphics memory for the Earth projection.');
+    if(error!==gl.NO_ERROR)throw Error('Could not load the Earth projection.');
+  }
+  if(front){
+    await uploadEarth('earthData',10);
+    gl.useProgram(front.id);
     gl.uniform2fv(front.bmin,cfg.min.slice(0,2));gl.uniform2fv(front.bmax,cfg.max.slice(0,2));
   }
   gl.useProgram(stretch.id);
@@ -530,10 +535,10 @@ async function start(){
   // WebGL 2 supports RGBA8 buffers with two 16-bit luminance moments per pixel.
   const fbo=gl.createFramebuffer(),buffer=[];
   const maxEdge=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
-  let dims='',full=compact?1500000:9000000;
+  let dims='',full=compact?1500000:9000000,alternate=null;
   function allocate(w,h){
     gl.activeTexture(gl.TEXTURE2);
-    for(const b of buffer)gl.deleteTexture(b.texture);
+    for(const b of buffer)if(b!==alternate)gl.deleteTexture(b.texture);
     buffer.length=0;
     function blank(){
       const t=texture(gl.TEXTURE_2D);
@@ -657,6 +662,20 @@ async function start(){
     const native=Math.min(devicePixelRatio||1,compact?2:3,Math.sqrt((preview?moving:full)/(cw*ch)));
     const dpr=Math.min(maxEdge/Math.max(cw,ch),save&&!compact?Math.max(native,3000/Math.max(cw,ch)):native);
     const w=Math.max(1,Math.round(cw*dpr)),h=Math.max(1,Math.round(ch*dpr));
+    const [r,v,d]=basis(),[lo,hi]=sliceBounds();
+    const fullDepth=lo[2]===cfg.min[2]&&hi[2]===cfg.max[2];
+    const useEarth=front&&d[2]>.99999999&&fullDepth;
+    const key=[w,h,zoom,yaw,pitch,...center,preview,...lo,...hi].join(',');
+    if(!preview&&alternate&&alternate.key!==key){
+      gl.deleteTexture(alternate.texture);alternate=null;
+    }
+    // Keep one extra projection only while comparing the same volume view.
+    // Show a preview on the first switch while the full integral is pending.
+    if(!preview&&!save&&!useEarth&&!alternate&&buffer[0]?.key===key&&buffer[0].coverage!==coverage){
+      alternate=buffer[0];dims='';
+      refresh(false);
+      return draw(true);
+    }
     const next=[w,h].join(',');
     if(dims!==next){
       sizeCanvas(canvas,w,h);
@@ -673,22 +692,26 @@ async function start(){
       }
       dims=next;
     }
-    const span=frame(h,w),[r,v,d]=basis();
-    const displayed=project(preview,r,v,d,span,h,ch,save);
+    if(alternate?.key===key&&alternate.coverage===coverage){
+      const current=buffer[0];
+      buffer[0]=alternate;
+      alternate=current.key===key?current:null;
+      if(!alternate)gl.deleteTexture(current.texture);
+      toneKey='';
+    }
+    const span=frame(h,w);
+    const displayed=project(preview,r,v,d,span,h,save,{lo,hi,useEarth,key});
     if(fence)gl.deleteSync(fence);
     fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
     readout(span,d);
     if(first&&interactive&&!stopped){first=false;$('status').hidden=true;$('hud').hidden=false;document.body.dataset.ready='true';}
     return displayed;
   }
-  function project(preview,r,v,d,span,h,ch,save=false){
-    const [lo,hi]=sliceBounds();
-    const fullDepth=lo[2]===cfg.min[2]&&hi[2]===cfg.max[2];
-    const useEarth=front&&d[2]>.99999999&&!coverage&&fullDepth;
-    const key=[span,yaw,pitch,...center,coverage,preview,...lo,...hi].join(',');
-    if(key!==buffer[0].key){
+  function project(preview,r,v,d,span,h,save,{lo,hi,useEarth,key}){
+    if(key!==buffer[0].key||buffer[0].coverage!==coverage){
       if(useEarth){
         targetPass(front,0);
+        gl.uniform1i(front.source,coverage?12:10);
         gl.uniform2f(front.clipMin,lo[0],lo[1]);gl.uniform2f(front.clipMax,hi[0],hi[1]);
         gl.uniform2f(front.center,center[0],center[1]);gl.uniform1f(front.span,span);
       }else{
@@ -699,7 +722,7 @@ async function start(){
         gl.uniform1f(ray.maxCount,preview?144:2048);gl.uniform1f(ray.stepFactor,preview ? .72 : 1.48);
         gl.uniform1i(ray.coverage,coverage);
       }
-      render();buffer[0].key=key;toneKey='';
+      render();buffer[0].key=key;buffer[0].coverage=coverage;toneKey='';
     }
     // Match local contrast scales across display sizes, with a cap at high zoom.
     const lod=clamp(Math.log2((h/span)*.057/.74),1,4);
@@ -747,6 +770,7 @@ async function start(){
     gl.activeTexture(gl.TEXTURE11);
     texture(gl.TEXTURE_3D);
     await upload(gl,'bandRatios',{nx:360,ny:360,nz:360},Number(compact));
+    if(front)await uploadEarth('earthSampled',12);
   }catch(e){
     if(e instanceof RangeError && !compact && !gl.isContextLost() && recover())return;
     throw e;
@@ -786,8 +810,8 @@ async function start(){
   if(intro){
     const stop=e=>{
       endIntro();
-      // Keep preview resolution if a drag interrupts the orbit.
-      refresh(e.type==='pointerdown'&&stage.contains(e.target));
+      // Avoid a full render between touching the control and releasing it.
+      refresh(e.type==='pointerdown'&&(stage.contains(e.target)||!!e.target.closest?.('#coverage')));
     };
     const options={capture:true,passive:true,signal:intro.signal};
     for(const type of ['pointerdown','wheel','keydown','click','input'])window.addEventListener(type,stop,options);
@@ -874,10 +898,9 @@ async function start(){
     motion=requestAnimationFrame(tick);
   }
   const pointers=new Map(),hud=$('hud');
-  let restoreTap=null,restoredAt=-Infinity;
+  let tap=null,restoredAt=-Infinity;
   function withinTap(e){
-    return restoreTap?.id===e.pointerId &&
-      Math.hypot(e.clientX-restoreTap.x,e.clientY-restoreTap.y)<=restoreTap.radius;
+    return tap?.id===e.pointerId && Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=tap.radius;
   }
   function gesture(){
     const p=Array.from(pointers.values());
@@ -887,14 +910,15 @@ async function start(){
   stage.onpointerdown=e=>{
     interrupt();stage.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId,[e.clientX,e.clientY]);
-    // Releasing a pinch must not count as a tap to restore the controls.
-    restoreTap=hud.inert && pointers.size===1 && e.isPrimary && e.button===0 && !e.shiftKey
+    // Ignore small finger movements even when the controls are visible.
+    // A second finger starts a pinch immediately and cancels tap recognition.
+    tap=(hud.inert||e.pointerType==='touch') && pointers.size===1 && e.isPrimary && e.button===0 && !e.shiftKey
       ? {id:e.pointerId,x:e.clientX,y:e.clientY,radius:e.pointerType==='touch'?8:3} : null;
   };
   stage.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;
     if(withinTap(e))return;
-    restoreTap=null;
+    tap=null;
     const [ox,oy,od]=gesture();pointers.set(e.pointerId,[e.clientX,e.clientY]);
     const [x,y,d]=gesture();
     if(od>0&&d>0){dolly(d/od,ox,oy);pan(x-ox,y-oy);}
@@ -908,15 +932,15 @@ async function start(){
       restoredAt=performance.now();
       quiet();
     }
-    restoreTap=null;
+    tap=null;
   };
   stage.addEventListener('wheel',e=>{
-    restoreTap=null;e.preventDefault();interrupt();
+    tap=null;e.preventDefault();interrupt();
     const step=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?300:1);
     if(dolly(Math.exp(-clamp(step*(e.ctrlKey ? .009 : .0016),-.4,.4)),e.clientX,e.clientY))refresh();
   },{passive:false});
   function quiet(){
-    restoreTap=null;
+    tap=null;
     hud.inert=document.body.classList.toggle('quiet');
     canvas.focus();
   }
@@ -945,7 +969,15 @@ async function start(){
   };
   $('reset').onclick=()=>preset('earth',true);
   for(const id of Object.keys(presets))$(id).onclick=()=>preset(id);
-  $('coverage').onclick=()=>{coverage=!coverage;refresh(false);};
+  $('coverage').onpointerdown=()=>{
+    if(motion){interrupt();refresh(true);}
+  };
+  $('coverage').onclick=()=>{
+    interrupt();
+    coverage=!coverage;
+    $('coverage').setAttribute('aria-pressed',!coverage);
+    refresh(fastFrame);
+  };
   $('color').onclick=()=>{colorOn=!colorOn;refresh(false);};
   $('star').onclick=()=>{star=!star;refresh(false);};
   $('detail').oninput=e=>{detail=Number(e.target.value);refresh(!!e.target.matches?.(':active'));};

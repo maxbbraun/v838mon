@@ -85,7 +85,8 @@ for name, count in [("Observations.csv", 78), ("Light-curves.csv", 120)]:
         assert f'href="{target}"'.encode() in doc
 
 parts = json.loads(re.search(rb'const manifest=(.*?);', site).group(1))
-sizes = {"data": 1200**2 * 360, "sampling": 360**3, "bandRatios": 360**3 * 2, "earthData": 1800**2 * 4}
+sizes = {"data": 1200**2 * 360, "sampling": 360**3, "bandRatios": 360**3 * 2,
+         "earthData": 1800**2 * 4, "earthSampled": 1800**2 * 4}
 assert parts.keys() == sizes.keys()
 for key, files in parts.items():
     stream = io.BytesIO()
@@ -103,4 +104,4 @@ for key, files in parts.items():
     stream.seek(0)
     with gzip.GzipFile(fileobj=stream) as f:
         assert sum(map(len, iter(lambda: f.read(1024 * 1024), b""))) == sizes[key]
-print("Both viewer builds contain identical data. All four model streams passed.")
+print(f"Both viewer builds contain identical data. All {len(parts)} model streams passed.")

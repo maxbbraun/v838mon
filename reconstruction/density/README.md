@@ -90,7 +90,7 @@ The star is at the origin. Positive x points west, y north and z toward Earth. T
 
 For each cell, the sensitivity map takes the largest response across observations after dividing each response by its peak along the ray and multiplying by the fit weight. The map averages blocks of 5 × 5 × 3 cells before resampling to Cartesian coordinates. This indicates how strongly the observations sample each region. It cannot assign a probability to a reconstructed filament.
 
-Turning off **Interpolate** multiplies the emissivity by $\min(1, 2.3w)$, where $w$ is the interpolated sensitivity on a scale from zero to one. This display choice leaves the fitted density unchanged. The Earth view switches from the high-resolution projection to the volume renderer so it can apply the weight at each depth.
+Turning off **Interpolate** multiplies the emissivity by $\min(1, 2.3w)$, where $w$ is the interpolated sensitivity on a scale from zero to one. This display choice leaves the fitted density unchanged. Both the [Earth projection](../color/) and the volume renderer apply the weight at each depth before integrating along the line of sight.
 
 ## Web emissivity
 

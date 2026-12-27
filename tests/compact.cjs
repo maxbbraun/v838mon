@@ -32,13 +32,13 @@ for(const kind of ['data','sampling','bandRatios']){
 }
 assert.throws(()=>reduceSlab(new Uint8Array(4),2,2,1,'other'),/encoding/);
 
-// Only emissivity uses depth differences. Check all four streams in both viewers.
+// Only emissivity uses depth differences. Check every stream in both viewers.
 const {gzipSync}=require('node:zlib');
 const {createHash,webcrypto}=require('node:crypto');
 const loader=fs.readFileSync(__dirname+'/../web/load.js','utf8');
 const original=Uint8Array.of(255,0,127,128, 0,255,126,129, 253,254,255,0, 1,0,2,255);
 const deltas=original.map((v,i)=>i<4?v:v-original[i-4]);
-const streams=['data','earthData','sampling','bandRatios'];
+const streams=['data','earthData','earthSampled','sampling','bandRatios'];
 function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
   const manifest={},chunks=new Map(),progress=[];
   const bar={set value(v){progress.push(v)}};
