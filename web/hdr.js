@@ -57,16 +57,19 @@ function highRange(onChange){
   if(!canvas.toBlob || !Image.prototype.decode)return null;
   const range=matchMedia('(dynamic-range: high)');
   let active=null;
-  function update(){
-    active?.close();active=null;
-    if(range.matches&&!stopped)active=presenter();
+  // A gain-map JPEG already contains its SDR rendition. Once we need one,
+  // leave it in place across screen changes and let the browser composite it.
+  function enable(){
+    if(!range.matches||stopped)return;
+    range.removeEventListener('change',enable);
+    active=presenter();
     onChange();
   }
   function presenter(){
     let shown=null,pending=0,serial=0,latest=0,closed=false;
     function close(){
       closed=true;
-      shown?.remove();shown=null;
+      if(shown){shown.remove();URL.revokeObjectURL(shown.src);shown=null;}
       canvas.style.visibility='';
       if(active?.close===close)active=null;
     }
@@ -84,20 +87,20 @@ function highRange(onChange){
     async function present(draw){
       const frame=++serial;
       pending++;
-      let url,timer;
+      let url,timer,finished=false;
       try{
-        // Both snapshots must happen during the same WebGL drawing task.
-        if(!shown)canvas.style.visibility='hidden';
-        draw(true);
-        const map=jpeg();
-        draw(false);
+        // Suppress the SDR preview only at startup. A visible canvas must
+        // stay on screen until the first gain-map image has decoded.
+        if(!shown&&!document.body.dataset.earth&&!document.body.dataset.ready)canvas.style.visibility='hidden';
+        let map;
+        try{draw(true);map=jpeg();}finally{draw(false);}
         const base=jpeg();
         const image=new Image();
         image.alt='';image.draggable=false;
         image.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;dynamic-range-limit:no-limit';
         const decode=async()=>{
           const [sdr,extra]=await Promise.all([base,map]);
-          if(closed||frame<latest)return;
+          if(finished||closed||frame<latest)return;
           url=URL.createObjectURL(gainMapJPEG(sdr,extra));
           image.src=url;
           await image.decode();
@@ -106,12 +109,16 @@ function highRange(onChange){
         await Promise.race([decode(),timeout]);
         if(closed||frame<latest)return;
         latest=frame;
-        if(shown)shown.replaceWith(image);else stage.append(image);
-        shown=image;
+        if(shown){
+          shown.replaceWith(image);
+          URL.revokeObjectURL(shown.src);
+        }else stage.append(image);
+        shown=image;url=null;
         canvas.style.visibility='';
       }catch{
-        if(!closed&&frame>=latest){close();onChange();}
+        if(!closed&&frame===serial){close();onChange();}
       }finally{
+        finished=true;
         clearTimeout(timer);
         if(url)URL.revokeObjectURL(url);
         pending--;
@@ -119,7 +126,7 @@ function highRange(onChange){
     }
     return {present,close,get full(){return pending>=2;}};
   }
-  range.addEventListener('change',update);
   if(range.matches)active=presenter();
-  return {get current(){return active;},stop(){range.removeEventListener('change',update);active?.close();active=null;}};
+  else range.addEventListener('change',enable);
+  return {get current(){return active;},stop(){range.removeEventListener('change',enable);active?.close();active=null;}};
 }

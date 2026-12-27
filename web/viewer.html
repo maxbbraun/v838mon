@@ -794,7 +794,21 @@ async function start(){
       refresh();
     }
   });
-  window.addEventListener('resize',()=>refresh());
+  // Crossing displays may change the pixel ratio without changing the CSS
+  // viewport. Keep the sharp frame until the new dimensions settle.
+  let resizeTimer;
+  function resized(){
+    clearTimeout(resizeTimer);
+    resizeTimer=setTimeout(()=>refresh(false),120);
+  }
+  function watchPixelRatio(){
+    const query=matchMedia('(resolution: '+(devicePixelRatio||1)+'dppx)');
+    query.addEventListener?.('change',()=>{
+      if(!stopped){watchPixelRatio();resized();}
+    },{once:true});
+  }
+  watchPixelRatio();
+  window.addEventListener('resize',resized);
   setTimeout(()=>$('help').classList.add('fade'),10000);
   refresh(false);
 }

@@ -33,7 +33,7 @@ With $t=\sqrt{\mathrm{clip}(Y,0.15,0.80)}$, the regression uses the row $(1,u,v,
 
 ## Display
 
-WebGL renders one sRGB image with a soft chroma limit near the gamut boundary. On a display that reports high dynamic range, a second pass supplies a monochrome gain map. The viewer packages both as a JPEG with [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. A browser that understands the map can adapt the image as the available brightness changes. Other decoders show the SDR base.
+WebGL renders one sRGB image with a soft chroma limit near the gamut boundary. On a display that reports high dynamic range, a second pass supplies a monochrome gain map. The viewer packages both as a JPEG with [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. A browser that understands the map can adapt the image as the available brightness changes. Other decoders show the SDR base. Once the viewer encounters an HDR display, it keeps the paired image on screen across display changes until a replacement is ready. A session that stays on SDR uses the WebGL canvas directly.
 
 For available headroom $H$ (peak brightness divided by SDR white) and the normalized map value $w$ at a pixel, the intended linear RGB output is
 

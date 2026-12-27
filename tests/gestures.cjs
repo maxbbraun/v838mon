@@ -38,7 +38,7 @@ const camera=vm.runInNewContext([
   src.slice(src.indexOf('  function interrupt()'),end),
   src.slice(src.indexOf("  $('reset').onclick="),src.indexOf("  window.addEventListener('resize'")),
   '({snapshot,frame,readout})'
-].join('\n'),{cfg,canvas,stage,$,window:win,Event,refresh:noop,performance:{now:()=>time},
+].join('\n'),{cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,refresh:noop,performance:{now:()=>time},
   document:{body:{classList:{contains:()=>false}}},matchMedia:()=>({matches:false}),
   requestAnimationFrame:fn=>{tick=fn;return 1},cancelAnimationFrame:noop});
 const key=k=>win.keydown({key:k,target:canvas,preventDefault:noop});

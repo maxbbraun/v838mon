@@ -43,5 +43,60 @@ for(const bad of [jpg.subarray(1),jpg.subarray(0,-1),Buffer.from('ffd8ffe00001ff
   assert.throws(()=>pack(bad,jpg),/JPEG/);
   assert.throws(()=>pack(jpg,bad),/JPEG/);
 }
-Promise.all([check(jpg,bare),check(bare,jpg),check(jpg,jpg),check(bare,bare)])
-  .then(()=>console.log('JPEG gain map headers, offsets and input validation passed.'));
+
+// Move an already visible viewer between screens, controlling decode order.
+async function switching(){
+  const range=Object.assign(new EventTarget(),{matches:false}),urls=new Set(),passes=[];
+  const canvas={width:900,height:600,style:{},toBlob:cb=>cb(new Blob([jpg],{type:'image/jpeg'}))};
+  const document={body:{dataset:{earth:'true',ready:'true'}}};
+  let shown=null,changes=0,serial=0,decoding;
+  const stage={append:image=>{shown=image;}};
+  class Image{
+    style={};
+    decode(){return new Promise(done=>decoding({image:this,done}));}
+    replaceWith(image){if(shown===this)shown=image;}
+    remove(){if(shown===this)shown=null;}
+  }
+  const URL={
+    createObjectURL(){const url='blob:'+(++serial);urls.add(url);return url;},
+    revokeObjectURL:url=>urls.delete(url)
+  };
+  function move(high){range.matches=high;range.dispatchEvent(new Event('change'));}
+  const highRange=vm.runInNewContext(src+'\nhighRange',{Blob,TextEncoder,Image,URL,canvas,stage,
+    document,matchMedia:()=>range,stopped:false,setTimeout,clearTimeout});
+  const hdr=highRange(()=>changes++);
+  assert.equal(hdr.current,null);
+  move(true);
+  assert.equal(changes,1);
+  const presenter=hdr.current;
+  async function frame(){
+    const started=new Promise(resolve=>decoding=resolve);
+    const finished=presenter.present(map=>passes.push(map));
+    const job=await Promise.race([started,finished]);
+    assert.ok(job?.image,'Missing decode');
+    return {image:job.image,finish(){job.done();return finished;}};
+  }
+  const first=await frame();
+  assert.deepEqual(passes,[true,false]);
+  assert.notEqual(canvas.style.visibility,'hidden');
+  await first.finish();
+  for(const high of [false,true,false,true]){
+    move(high);
+    assert.equal(hdr.current,presenter);
+    assert.equal(shown,first.image);
+    assert.ok(urls.has(shown.src));
+  }
+  assert.equal(changes,1);
+  const old=await frame(),recent=await frame();
+  await recent.finish();await old.finish();
+  assert.equal(shown,recent.image);
+  assert.deepEqual([...urls],[shown.src]);
+  const last=await frame();
+  hdr.stop();await last.finish();
+  assert.equal(shown,null);
+  assert.equal(urls.size,0);
+  move(false);move(true);
+  assert.equal(hdr.current,null);
+}
+Promise.all([check(jpg,bare),check(bare,jpg),check(jpg,jpg),check(bare,bare),switching()])
+  .then(()=>console.log('JPEG gain map packaging and display switching passed.'));
