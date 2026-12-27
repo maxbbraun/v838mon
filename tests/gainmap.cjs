@@ -1,7 +1,8 @@
 // Check the JPEG container independently of the browser's HDR support.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync(__dirname+'/../web/hdr.js','utf8');
-const pack=vm.runInNewContext(src+'\ngainMapJPEG',{Blob,TextEncoder});
+const srgb=fs.readFileSync(__dirname+'/../web/sRGB.icc');
+const pack=vm.runInNewContext(src+'\ngainMapJPEG',{Blob,TextEncoder,srgb});
 // Synthetic 1x1 gray JPEG with and without its 18-byte JFIF segment.
 const jpg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAICAgICAQICAgIDAgIDAwYEAwMDAwcFBQQGCAcJCAgHCAgJCg0LCQoMCggICw8LDA0ODg8OCQsQERAOEQ0ODg7/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AO//Z','base64');
 const scan=jpg.subarray(20),bare=Buffer.concat([jpg.subarray(0,2),scan]);
@@ -11,8 +12,7 @@ function packet(image,signature,marker){
   assert.equal(image.readUInt16BE(i-4),marker);
   return image.subarray(i+signature.length,i+image.readUInt16BE(i-2)-2);
 }
-async function check(base,map){
-  const blob=pack(base,map);
+async function check(base,map,blob=pack(base,map)){
   assert.equal(blob.type,'image/jpeg');
   const bytes=Buffer.from(await blob.arrayBuffer());
   const tiff=packet(bytes,'MPF\0',0xffe2),start=tiff.byteOffset-bytes.byteOffset;
@@ -29,6 +29,10 @@ async function check(base,map){
     assert.deepEqual(image.subarray(0,input.length-scan.length),input.subarray(0,-scan.length));
     assert.deepEqual(image.subarray(-scan.length),scan);
   }
+  const signature='ICC_PROFILE\0';
+  const profile=packet(primary,signature,0xffe2);
+  assert.equal(primary.indexOf(signature),primary.lastIndexOf(signature));
+  assert.deepEqual(profile.subarray(2),srgb);
   const xml=image=>packet(image,'http://ns.adobe.com/xap/1.0/\0',0xffe1).toString();
   assert.equal(Number(xml(primary).match(/Item:Length="(\d+)"/)[1]),secondary.length);
   assert.match(xml(secondary),/hdrgm:HDRCapacityMax="4"/);
@@ -38,6 +42,7 @@ async function check(base,map){
   assert.equal(info.length,61);
   assert.deepEqual([...info.subarray(0,5)],[0,0,0,0,64]);
   assert.deepEqual(Array.from({length:14},(_,i)=>info.readUInt32BE(5+4*i)),[0,1,4,1,0,1,4,1,1,1,0,1,0,1]);
+  return {primary,xml:xml(primary)};
 }
 for(const bad of [jpg.subarray(1),jpg.subarray(0,-1),Buffer.from('ffd8ffe00001ffd9','hex'),Buffer.from('ffd8ffe0ffffffd9','hex')]){
   assert.throws(()=>pack(bad,jpg),/JPEG/);
@@ -62,7 +67,7 @@ async function switching(){
     revokeObjectURL:url=>urls.delete(url)
   };
   function move(high){range.matches=high;range.dispatchEvent(new Event('change'));}
-  const highRange=vm.runInNewContext(src+'\nhighRange',{Blob,TextEncoder,Image,URL,canvas,stage,
+  const highRange=vm.runInNewContext(src+'\nhighRange',{Blob,TextEncoder,Image,URL,canvas,stage,srgb,
     document,matchMedia:()=>range,stopped:false,setTimeout,clearTimeout});
   const hdr=highRange(()=>changes++);
   assert.equal(hdr.current,null);
@@ -98,5 +103,67 @@ async function switching(){
   move(false);move(true);
   assert.equal(hdr.current,null);
 }
-Promise.all([check(jpg,bare),check(bare,jpg),check(jpg,jpg),check(bare,bare),switching()])
-  .then(()=>console.log('JPEG gain map packaging and display switching passed.'));
+
+// Capture both layers before the asynchronous encoder returns either one.
+async function downloads(){
+  const site=fs.readFileSync('dist/index.html','utf8');
+  const cfg=JSON.parse(site.match(/const cfg=(.*?);/)[1]);
+  const passes=[];
+  let current;
+  const canvas={width:900,height:600,toBlob(callback,type,quality){
+    assert.equal(type,'image/jpeg');
+    assert.equal(quality,1);
+    const blob=new Blob([current],{type});
+    setImmediate(()=>callback(blob));
+  }};
+  const {save,initial,layer}=vm.runInNewContext([
+    site.slice(site.indexOf('const srgb='),site.indexOf('function sizeCanvas(')),
+    site.slice(site.indexOf('  const D=Math.PI/180'),site.indexOf('  function readout(')),
+    'const initial=exportSettings(frame(1,1),...sliceBounds(),true,true);',
+    'yaw=35*D;pitch=-12*D;zoom=2;center[0]=1;coverage=true;colorOn=false;detail=2.254;ev=-0.75;',
+    'slice.lo=100;slice.hi=750;',
+    'const layer=exportSettings(frame(1,1),...sliceBounds(),false,false);',
+    'slice.lo=0;center[0]=0;({save:exportJPEG,initial,layer})'
+  ].join('\n'),{cfg,Blob,TextEncoder,atob,canvas,reductions:1,$:()=>({})});
+  async function read(view){
+    passes.length=0;
+    const image=save(map=>{passes.push(map);current=map?bare:jpg;},cfg.source,view);
+    assert.deepEqual(passes,[true,false]);
+    const {xml}=await check(jpg,bare,await image);
+    assert(xml.includes('<dc:source>https://v838mon.cloud</dc:source>'));
+    assert.match(xml,/<dc:title>.*V838 Monocerotis/);
+    const description=xml.match(/<dc:description>.*?<rdf:li[^>]*>(.*?)<\/rdf:li>/s)[1];
+    const settings=JSON.parse(xml.match(/<v838:Settings[^>]*>(.*?)<\/v838:Settings>/)[1]);
+    assert(description.includes(cfg.source));
+    assert.equal(settings.render.dynamicRange,'HDR');
+    assert.deepEqual(settings,JSON.parse(JSON.stringify(view)));
+    return [description,settings];
+  }
+  const [full,a]=await read(initial),[cut,b]=await read(layer);
+  assert.match(full,/Earth view.*\n.*\n.*\nSlice Z, full volume/);
+  assert.equal(a.slice.active,false);
+  assert.equal(a.interpolate,true);
+  assert.deepEqual(a.camera.centerLy,cfg.center);
+  assert.deepEqual(a.render.grid,[1800,1800]);
+  assert.match(cut,/Oblique view \(yaw 35 deg, pitch -12 deg\)/);
+  assert.match(cut,/Exposure -0.75 stops, contrast 2.254/);
+  assert.match(cut,/Interpolate off, color off, star on \(outside slice\)/);
+  assert.deepEqual(b.camera.centerLy,[1,0,1.65]);
+  assert.equal(b.camera.verticalSpanLy,cfg.span/2);
+  assert.equal(b.slice.active,true);
+  assert.deepEqual(b.slice.handles,[100,750]);
+  assert.deepEqual(b.slice.rangeLy,[-.9*cfg.max[2],-.25*cfg.max[2]]);
+  assert.deepEqual(b.slice.clippedRangeLy,[cfg.min[2],-.25*cfg.max[2]]);
+  assert.deepEqual(b.render.grid,[600,600,360]);
+}
+
+(async()=>{
+  for(const base of [jpg,bare])for(const map of [jpg,bare])await check(base,map);
+  // Preserve an encoder-supplied profile without inserting a duplicate.
+  const {primary}=await check(jpg,bare);
+  const icc=primary.subarray(20,22+primary.readUInt16BE(22));
+  await check(Buffer.concat([jpg.subarray(0,20),icc,scan]),bare);
+  await switching();
+  await downloads();
+  console.log('JPEG gain maps, color profiles, display switching and view metadata passed.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -43,7 +43,7 @@ The underlying reconstruction uses all six dates, so this checks how well the pa
 
 ## Display
 
-WebGL renders a standard dynamic range (SDR) image in sRGB and limits saturation gradually near the gamut boundary. On displays that report high dynamic range (HDR), a separate rendering pass supplies a monochrome gain map. The viewer packages both as a JPEG with [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. A browser that understands the map can adapt the image as the available brightness changes. Other decoders show the SDR base. Once the viewer encounters an HDR display, it keeps the paired image on screen across display changes until a replacement is ready. A session that stays on SDR uses the WebGL canvas directly.
+WebGL renders a standard dynamic range (SDR) image in sRGB and limits saturation gradually near the gamut boundary. For high dynamic range (HDR) displays and all JPEG downloads, a second rendering pass supplies a monochrome gain map. The viewer packages both as a JPEG with [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. Compatible apps adapt the image to the available brightness. Other decoders show the SDR base. The viewer uses the WebGL canvas directly until it encounters an HDR display, then keeps the paired image on screen across display changes until a replacement is ready.
 
 For available headroom $H$ (peak brightness divided by SDR white) and the normalized map value $w$ at a pixel, the intended linear RGB output is
 

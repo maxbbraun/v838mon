@@ -26,7 +26,7 @@ __SITE_HEAD__
   <div class="heading"><h1>V838 Monocerotis</h1><p id="meta">Light echo tomography</p></div>
   <div class="tools">
     <button class="icon" id="about" title="Methods and sources (I)" aria-label="Methods and sources"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1 0h2"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg></button>
-    <button class="icon" id="save" title="Save this view as a PNG" aria-label="Save the current view as a PNG"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
+    <button class="icon" id="save" title="Save this view as an HDR JPEG" aria-label="Save this view as an HDR JPEG"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
     <button class="icon" id="full" title="Full screen (F)" aria-label="Toggle full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
     <button class="icon" id="hide" title="Hide controls (H) · Tap or click the view to restore" aria-label="Hide controls" aria-description="Tap or click the view to restore controls." aria-keyshortcuts="H"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M4.5 8.5A17 17 0 0 0 2 12s4 7 10 7c1.2 0 2.5-.2 3.5-.7M9 5.5A10 10 0 0 1 12 5c6 0 10 7 10 7s-1 1.8-3 3.5M9.3 9.3a3.8 3.8 0 0 0 5.4 5.4"/></svg></button>
   </div>
@@ -133,8 +133,10 @@ const cfg=__CONFIG__;
 
 const $=id=>document.getElementById(id), canvas=$('sky'),stage=$('stage');
 __LOADER__
-__PNG__
+// Little CMS sRGB profile for JPEG encoders that omit the canvas color space.
+const srgb=Uint8Array.from(atob('__SRGB__'),c=>c.charCodeAt(0));
 __HDR__
+__EXPORT__
 function sizeCanvas(element,width,height){
   // Shrink the longer side first to limit memory use during screen rotation.
   if(element.height>height)element.height=height;
@@ -403,8 +405,7 @@ __COEFFICIENTS__
     }
   }
   if(!colorOn) rgb=vec3(dot(clamp(rgb,0.,1.),yweights));
-  // The HDR gain map stores a fraction of the available stops. All displays
-  // and PNG exports share the same SDR base image.
+  // The HDR gain map stores a fraction of the available stops.
   if(extended)rgb=vec3(weight);
   outColor=vec4(rgb,1.);
 }`;
@@ -625,7 +626,7 @@ async function start(){
       slice:{axis:'XYZ'[axis],active:slice.lo!==0||slice.hi!==steps,containsStar,
         handles:[slice.lo,slice.hi],steps,rangeLy:[position(slice.lo),position(slice.hi)],
         clippedRangeLy:lo[axis]<=hi[axis]?[lo[axis],hi[axis]]:null},
-      render:{widthPx:canvas.width,heightPx:canvas.height,dynamicRange:'SDR',
+      render:{widthPx:canvas.width,heightPx:canvas.height,dynamicRange:'HDR',
         projection:useEarth?'earth':'volume',
         grid:useEarth?[cfg.earthSize,cfg.earthSize]:[cfg.nx>>reductions,cfg.ny>>reductions,cfg.nz]}
     };
@@ -726,9 +727,9 @@ async function start(){
       }
       render();
     };
-    if(hdr?.current&&!save)return hdr.current.present(drawPass);
+    if(save)return exportJPEG(drawPass,cfg.source,exportSettings(span,lo,hi,useEarth,containsStar));
+    if(hdr?.current)return hdr.current.present(drawPass);
     drawPass(false);
-    if(save)return exportSettings(span,lo,hi,useEarth,containsStar);
   }
   if(front){
     await draw(false);
@@ -927,18 +928,20 @@ async function start(){
   $('info').onclick=e=>{if(e.target===$('info')){const b=e.target.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)e.target.close();}};
   $('full').hidden=!document.fullscreenEnabled;
   $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}};
-  $('save').onclick=()=>{
+  const save=$('save');
+  save.onclick=async()=>{
     interrupt();
-    const view=draw(false,true);
-    if(!view||stopped||gl.isContextLost())return;
-    const file='V838-Monocerotis.png';
-    canvas.toBlob(blob=>{
-      if(!blob)return;
-      const url=URL.createObjectURL(pngWithMetadata(blob,cfg.source,view)),link=document.createElement('a');
-      link.href=url;link.download=file;link.click();
+    save.disabled=true;
+    try{
+      const image=draw(false,true);
+      if(!image)return;
+      refresh(false);
+      const url=URL.createObjectURL(await image),link=document.createElement('a');
+      link.href=url;link.download='V838-Monocerotis.jpg';link.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
-    },'image/png');
-    refresh(false);
+    }catch{
+      if(!stopped)alert('Could not save the JPEG. Please try again.');
+    }finally{save.disabled=false;}
   };
   $('reset').onclick=()=>preset('earth',true);
   for(const id of Object.keys(presets))$(id).onclick=()=>preset(id);

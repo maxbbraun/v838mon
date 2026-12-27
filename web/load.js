@@ -69,7 +69,9 @@ async function fetchPart({name,bytes}){
     let count=0;
     try {
       watch();
-      const response=await fetch(name,{signal:request.signal,cache:attempt?'reload':'default'});
+      // Refresh the browser cache first, then use a separate CDN cache key.
+      const url=attempt===2?name+'?retry':name;
+      const response=await fetch(url,{signal:request.signal,cache:attempt?'reload':'default'});
       if(!response.ok||!response.body){
         permanent=response.status>=400&&response.status<500&&![408,429].includes(response.status);
         throw Error('The model download failed ('+response.status+'). Please try again.');

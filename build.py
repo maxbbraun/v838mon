@@ -62,9 +62,10 @@ def template(scale):
     intro = readme.split("\n\n", 2)[1]
     slice_help = readme.split("- **Slice** ", 1)[1].splitlines()[0]
     fields = dict(INTRO=escape(intro, quote=False), SLICE=escape(slice_help, quote=False), FONTS=css,
-                  CONFIG=json.dumps(cfg), COEFFICIENTS=coefficients)
+                  CONFIG=json.dumps(cfg), COEFFICIENTS=coefficients,
+                  SRGB=base64.b64encode((WEB / "sRGB.icc").read_bytes()).decode())
     for key, name in (("CSS", "style.css"), ("LOADER", "load.js"),
-                      ("HDR", "hdr.js"), ("PNG", "png.js"), ("COMPACT", "compact.js")):
+                      ("HDR", "hdr.js"), ("EXPORT", "export.js"), ("COMPACT", "compact.js")):
         fields[key] = (WEB / name).read_text()
     for key, value in fields.items():
         html = html.replace(f"__{key}__", value)

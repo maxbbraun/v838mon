@@ -57,7 +57,7 @@ function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
     // Trigger stalled reads and retry delays on the next event loop turn.
     setTimeout:setImmediate,clearTimeout:clearImmediate,$:id=>id==='progress'?bar:{},
     document:{addEventListener(){}},location:{protocol:embedded?'file:':'https:'},
-    fetch:async (name,options)=>respond(chunks.get(name),options,name)
+    fetch:async (url,options)=>respond(chunks.get(url.split('?')[0]),options,url)
   });
   if(embedded)for(const [id,item] of api.incoming){
     for(const part of manifest[id])item.sink.enqueue(chunks.get(part.name));
@@ -97,6 +97,7 @@ async function checkRetry(failures,error){
     const fault=failures[calls.length-2];
     if(typeof fault==='number')return new Response(null,{status:fault});
     if(fault==='offline')throw new TypeError('Failed to fetch');
+    if(fault==='html')return new Response('<!doctype html>');
     if(fault==='short')return new Response(bytes.subarray(0,4));
     if(fault==='corrupt')return new Response(bytes.map(x=>x^1));
     if(fault==='stall')return new Response(new ReadableStream({start(controller){
@@ -115,7 +116,8 @@ async function checkRetry(failures,error){
   if(error)await assert.rejects(body,error);
   else assert.deepEqual(new Uint8Array(await body),original);
   const retries=failures.length-(error?1:0);
-  assert.deepEqual(calls,[[first.name,'default'],[last.name,'default'],...Array(retries).fill([last.name,'reload'])]);
+  const retryCalls=[[last.name,'reload'],[last.name+'?retry','reload']];
+  assert.deepEqual(calls,[[first.name,'default'],[last.name,'default'],...retryCalls.slice(0,retries)]);
   assert.deepEqual(aborted,failures.filter(x=>x==='stall').map(()=>last.name));
   assert.equal(progress[0],0);
   assert(progress.every((v,i)=>v<=1&&(!i||v>progress[i-1])));
@@ -126,6 +128,7 @@ test('Resuming a download preserves data and counts each byte once',async()=>{
   await checkRetry(['offline',429]);
   await checkRetry([503,'short']);
   await checkRetry(['stall','corrupt']);
+  await checkRetry(['html','html']);
 });
 test('Missing and persistently damaged parts stop retrying',async()=>{
   await checkRetry([404],/404/);

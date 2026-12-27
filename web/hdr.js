@@ -1,17 +1,18 @@
 // Combine the SDR image and gain map without recompressing either JPEG.
 // Map values 0–255 encode 0–4 stops of gain, shared by all linear RGB channels.
-function gainMapJPEG(base,map){
+function gainMapJPEG(base,map,metadata=''){
   function split(j){
     if(j[0]!==255||j[1]!==216||j[j.length-2]!==255||j[j.length-1]!==217)
       throw Error('Incomplete JPEG');
     // Keep the encoder's JFIF, EXIF and ICC headers in their original order.
-    let i=2;
+    let i=2,hasProfile=false;
     while(j[i]===255&&j[i+1]>=224&&j[i+1]<=239){
       const n=j[i+2]*256+j[i+3];
       if(!(n>=2&&i+2+n<j.length))throw Error('Invalid JPEG header');
+      if(j[i+1]===226&&String.fromCharCode(...j.subarray(i+4,i+16))==='ICC_PROFILE\0')hasProfile=true;
       i+=2+n;
     }
-    return [j.subarray(0,i),j.subarray(i)];
+    return [j.subarray(0,i),j.subarray(i),hasProfile];
   }
   const u16=n=>[n>>>8,n&255],u32=n=>[...u16(n>>>16),...u16(n&65535)];
   const app=(id,text,data=[])=>{
@@ -23,7 +24,8 @@ function gainMapJPEG(base,map){
     '<rdf:Description rdf:about="" xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0" '+
     attrs+'>'+body+'</rdf:Description></rdf:RDF></x:xmpmeta>');
   const iso=fields=>app(226,'urn:iso:std:iso:ts:21496:-1\0',[0,0,0,0,...fields]);
-  const [mh,ms]=split(map),[bh,bs]=split(base);
+  const [mh,ms]=split(map),[bh,bs,hasProfile]=split(base);
+  const profile=hasProfile?new Uint8Array():app(226,'ICC_PROFILE\0',[1,1,...srgb]);
   const info=xmp('hdrgm:GainMapMin="0" hdrgm:GainMapMax="4" hdrgm:Gamma="1" '+
     'hdrgm:OffsetSDR="0" hdrgm:OffsetHDR="0" hdrgm:HDRCapacityMin="0" '+
     'hdrgm:HDRCapacityMax="4" hdrgm:BaseRenditionIsHDR="False"');
@@ -34,13 +36,13 @@ function gainMapJPEG(base,map){
   const item=(role,attrs='')=>'<rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="'+
     role+'" Item:Mime="image/jpeg"'+attrs+'/></rdf:li>';
   const directory=xmp('xmlns:Container="http://ns.google.com/photos/1.0/container/" '+
-    'xmlns:Item="http://ns.google.com/photos/1.0/container/item/"',
+    'xmlns:Item="http://ns.google.com/photos/1.0/container/item/" xmlns:dc="http://purl.org/dc/elements/1.1/"',
     '<Container:Directory><rdf:Seq>'+item('Primary')+item('GainMap',' Item:Length="'+
-    secondary.size+'"')+'</rdf:Seq></Container:Directory>');
+    secondary.size+'"')+'</rdf:Seq></Container:Directory>'+metadata);
   const version=iso([]);
   // MPF offsets are relative to the TIFF header. Its 50-byte prefix holds
   // the byte order, the IFD and its three tags, followed by two 16-byte entries.
-  const primarySize=base.length+directory.length+version.length+90;
+  const primarySize=base.length+profile.length+directory.length+version.length+90;
   const index=app(226,'MPF\0MM',[
     ...u16(42),...u32(8),...u16(3),
     ...u16(0xb000),...u16(7),...u32(4),48,49,48,48,
@@ -48,7 +50,27 @@ function gainMapJPEG(base,map){
     ...u16(0xb002),...u16(7),...u32(32),...u32(50),...u32(0),
     ...u32(0x030000),...u32(primarySize),...u32(0),...u32(0),
     ...u32(0),...u32(secondary.size),...u32(82+bs.length),...u32(0)]);
-  return new Blob([bh,directory,version,index,bs,secondary],{type:'image/jpeg'});
+  return new Blob([bh,profile,directory,version,index,bs,secondary],{type:'image/jpeg'});
+}
+
+function canvasJPEG(){
+  // Encode small previews synchronously to reduce latency. Larger frames
+  // use asynchronous encoding to keep pointer events responsive.
+  if(canvas.width*canvas.height<=280800&&Uint8Array.fromBase64){
+    const data=canvas.toDataURL('image/jpeg',1);
+    return Uint8Array.fromBase64(data.slice(data.indexOf(',')+1));
+  }
+  return new Promise((resolve,reject)=>{
+    canvas.toBlob(b=>b?.type==='image/jpeg'?resolve(b):reject(Error('JPEG unavailable')),'image/jpeg',1);
+  }).then(b=>b.arrayBuffer()).then(data=>new Uint8Array(data));
+}
+
+// Start both snapshots in the same task. Restore the SDR image before
+// yielding so interaction can continue while the two JPEGs are encoded.
+async function captureJPEG(draw){
+  let map;
+  try{draw(true);map=canvasJPEG();}finally{draw(false);}
+  return Promise.all([canvasJPEG(),map]);
 }
 
 // The browser adapts the gain to display brightness even when the camera is still.
@@ -72,17 +94,6 @@ function highRange(onChange){
       canvas.style.visibility='';
       if(active?.close===close)active=null;
     }
-    function jpeg(){
-      // Encode small previews synchronously to reduce latency. Larger frames
-      // use asynchronous encoding to keep pointer events responsive.
-      if(canvas.width*canvas.height<=280800&&Uint8Array.fromBase64){
-        const data=canvas.toDataURL('image/jpeg',1);
-        return Uint8Array.fromBase64(data.slice(data.indexOf(',')+1));
-      }
-      return new Promise((resolve,reject)=>{
-        canvas.toBlob(b=>b?.type==='image/jpeg'?resolve(b):reject(Error('JPEG unavailable')),'image/jpeg',1);
-      }).then(b=>b.arrayBuffer()).then(data=>new Uint8Array(data));
-    }
     async function present(draw){
       const frame=++serial;
       pending++;
@@ -91,14 +102,11 @@ function highRange(onChange){
         // Hide the canvas only at startup. During a display change, keep the
         // previous image visible until the new gain map finishes decoding.
         if(!shown&&!document.body.dataset.earth&&!document.body.dataset.ready)canvas.style.visibility='hidden';
-        let map;
-        try{draw(true);map=jpeg();}finally{draw(false);}
-        const base=jpeg();
         const image=new Image();
         image.alt='';image.draggable=false;
         image.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;dynamic-range-limit:no-limit';
         const decode=async()=>{
-          const [sdr,extra]=await Promise.all([base,map]);
+          const [sdr,extra]=await captureJPEG(draw);
           if(finished||closed||frame<latest)return;
           url=URL.createObjectURL(gainMapJPEG(sdr,extra));
           image.src=url;

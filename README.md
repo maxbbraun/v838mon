@@ -26,7 +26,7 @@ The [renderer](web/) integrates scattered light through the volume. The default 
 - **Star** adds an illustrative core, red halo and diffraction spikes inspired by Hubble images.
 - **Slice** isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). Drag the handles to resize it or the white segment to move it. The center tick marks the star.
 
-PNG downloads use standard dynamic range. Each file includes the site URL in `Source`, a summary in `Description` and the camera, display and slice settings as JSON in `Viewer settings`.
+**Save** downloads a JPEG with an HDR gain map, even on an SDR screen. Apps that don’t support HDR display the SDR image. The file’s XMP metadata includes the site URL, a description and the camera, display and slice settings as JSON in `v838:Settings`.
 
 ## Reconstruct from the observations
 
@@ -67,7 +67,6 @@ python3 tests/website.py
 node tests/compact.cjs
 node tests/gestures.cjs
 node tests/layer.cjs
-node tests/png.cjs
 node tests/gainmap.cjs
 ```
 

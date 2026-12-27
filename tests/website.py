@@ -66,7 +66,7 @@ assert b'<link rel="canonical" href="https://v838mon.cloud">' in site
 for doc in (site, local):
     config = json.loads(re.search(rb'const cfg=(.*?);', doc)[1])
     assert config["source"] == "https://v838mon.cloud"
-assert local.count(b"v838mon.cloud") == 1  # PNG attribution only
+assert local.count(b"v838mon.cloud") == 1  # Image attribution only
 for name in ("_headers", "_redirects", "favicon.svg", "favicon.ico"):
     assert (web / name).read_bytes() == (Path("web") / name).read_bytes()
 for icon, mime in (("favicon.ico", "image/x-icon"), ("favicon.svg", "image/svg+xml")):
