@@ -23,7 +23,9 @@ We used field stars to align the composites and compared diffuse regions with th
 | 2004-02-08 | [ESA/Hubble, heic0405a](https://esahubble.org/images/heic0405a/) | 15,848 |
 | 2004-10-23 to 2004-10-24 | [NASA/STScI, October 2004](https://science.nasa.gov/asset/hubble/light-echoes-from-red-supergiant-star-v838-monocerotis-october-2004/) | 16,052 |
 
-The [images in the viewer](../../web/echoes/) show the six composites in this order. We aligned and cropped the two wider 2004 images to match the 2002 field. The [February 2004 image](https://esahubble.org/images/heic0405a/) is credited to NASA, the Hubble Heritage Team (AURA/STScI) and ESA under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The other five are credited to NASA, ESA and H.E. Bond (STScI).
+The [viewer thumbnails](../../web/echoes/) show these six composites in order. We aligned and cropped the two wider 2004 images to match the 2002 field. The [February 2004 thumbnail](https://science.nasa.gov/asset/hubble/light-echo-illuminates-dust-around-supergiant-star-v838-monocerotis-v838-mon/) is by NASA and the Hubble Heritage Team (AURA/STScI). The other five are by NASA, ESA and H.E. Bond (STScI).
+
+For the February 2004 palette samples we used [ESA/Hubble’s release of the same composite](https://esahubble.org/images/heic0405a/), credited to NASA, the Hubble Heritage Team (AURA/STScI) and ESA under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Fit the palette
 

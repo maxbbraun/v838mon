@@ -18,6 +18,7 @@ local = (offline / "V838 Explorer.html").read_bytes()
 
 readme = Path("README.md").read_text()
 density = Path("reconstruction/density/README.md").read_text()
+palette = Path("reconstruction/palette/README.md").read_text()
 intro = escape(readme.split("\n\n", 2)[1], quote=False)
 references = readme.split("\n## References\n", 1)[1]
 citations = re.findall(r"^\d+\. \[.*?\]\((https://[^)]+)\)", references, re.M)
@@ -28,7 +29,14 @@ with Path("data/Observations.csv").open(newline="") as f:
 program_list = "HST programs " + ", ".join(programs[:-1]) + " and " + programs[-1]
 assert program_list in references
 images = sorted(Path("web/echoes").glob("*.jpg"))
-labels = [f"Hubble composite, {date.fromisoformat(image.stem):%B %Y}" for image in images]
+labels = []
+for image in images:
+    credit = ("NASA and the Hubble Heritage Team (AURA/STScI)" if image.stem == "2004-02-08"
+              else "NASA, ESA and H.E. Bond (STScI)")
+    assert credit in palette
+    labels.append(f"Hubble composite, {date.fromisoformat(image.stem):%B %Y}&#10;{credit}")
+assert "https://esahubble.org/images/heic0405a/" in palette
+assert "https://creativecommons.org/licenses/by/4.0/" in palette
 for doc in (site, local):
     info = doc[doc.index(b'<dialog id="info"'):doc.index(b'</dialog>')].decode()
     assert f"<p>{intro}</p>" in info
@@ -41,8 +49,6 @@ for doc in (site, local):
     links = re.findall(r'href="([^"]+)"', refs)
     assert links == citations, "Keep the viewer and README references in the same order"
     assert 'reconstruction/palette#reference-samples' in info
-    assert 'https://esahubble.org/images/heic0405a/' in info
-    assert 'https://creativecommons.org/licenses/by/4.0/' in info
     assert program_list in info
 
 assert len(images) == 6
