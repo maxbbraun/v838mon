@@ -66,7 +66,7 @@ node tests/gainmap.cjs
 
 ## Publish the website
 
-[Publish website](.github/workflows/pages.yml) runs when a direct push or a merged pull request changes `web/`, `README.md`, `build.py`, `tests/*.py`, `tests/*.cjs` or the workflow itself on `main`. The viewer uses the opening paragraph of this README as its introduction. It links directly to the tables in [data/](data/), so edits to those tables need no deployment.
+The [Publish website](.github/workflows/pages.yml) workflow runs when a direct push or a merged pull request changes `web/`, `README.md`, `build.py`, `tests/*.py`, `tests/*.cjs` or the workflow itself on `main`. The viewer uses the opening paragraph of this README as its introduction. It links directly to the tables in [data/](data/), so edits to those tables need no deployment.
 
 GitHub Actions builds and tests the viewer, uploads `dist/` to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) and checks every live file against the build over HTTPS. The model filenames include content hashes, so browsers can reuse unchanged parts. Google Analytics runs only on [v838mon.cloud](https://v838mon.cloud/).
 
