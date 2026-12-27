@@ -20,6 +20,12 @@ Exposure adjusts brightness in steps of 0.01 stops. Contrast adjusts local diffe
 
 The web build enables Analytics only on the two production hostnames. The offline viewer contains no Analytics tag.
 
+## Publish
+
+[GitHub Actions](.github/workflows/pages.yml) builds and tests changes to the viewer, data tables, builder and workflow on `main`. Only the contents of `dist/` go to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/). These include the public model files. The repository and release archive stay private. Model URLs include content hashes so repeat visits can reuse each unchanged part.
+
+The `cloudflare-pages` environment restricts deployment to `main`. It supplies `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` with Pages Edit on that account. The repository variable `CLOUDFLARE_PAGES_ENABLED` must be `true` to publish. The manual workflow can create the project on its first run. For a new model, publish its release before changing the workflow tag and the digest in `build.py` together.
+
 ## Reconstruct from the observations
 
 The [inventory](data/Observations.csv) identifies 78 Hubble products by archive URL and checksum. The [light curves](data/Light-curves.csv) describe the changing brightness of the 2002 outburst in three filters. Each image combines light emitted on different days and scattered at different depths.

@@ -1,0 +1,74 @@
+name: Publish V838 Monocerotis
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - web/**
+      - build.py
+      - data/*.csv
+      - tests/website.py
+      - tests/*.cjs
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+    inputs:
+      create_project:
+        description: Create the Pages project on first deployment
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: cloudflare-pages
+    timeout-minutes: 10
+    concurrency:
+      group: v838mon-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Fetch the private model release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download model-v2 --repo "$GITHUB_REPOSITORY" --pattern model.zip --dir build
+
+      - name: Build and verify the viewer
+        run: |
+          python3 build.py
+          python3 tests/website.py
+          node tests/compact.cjs
+          node tests/gestures.cjs
+          node tests/gainmap.cjs
+
+      - name: Install Wrangler
+        run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund wrangler@4.177.0
+
+      - name: Prepare cache rules
+        run: cp web/_headers dist/_headers
+
+      - name: Publish the static site
+        if: vars.CLOUDFLARE_PAGES_ENABLED == 'true'
+        working-directory: ${{ runner.temp }}
+        env:
+          CREATE_PROJECT: ${{ inputs.create_project }}
+          WRANGLER_SEND_METRICS: "false"
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
+          if [ "$CREATE_PROJECT" = true ]; then
+            "$cli" pages project create v838mon --production-branch=main
+          fi
+          "$cli" pages deploy "$GITHUB_WORKSPACE/dist" \
+            --project-name=v838mon --branch=main --commit-hash="$GITHUB_SHA"
