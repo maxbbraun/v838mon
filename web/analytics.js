@@ -1,7 +1,6 @@
 // Dedicated GA4 web stream. Never instrument local files or previews.
 (()=>{
-  const hosts=['v838mon.cloud','v838-monocerotis.glossymango23.chatgpt.site'];
-  if(location.protocol!=='https:' || !hosts.includes(location.hostname) ||
+  if(location.origin!=='https://v838mon.cloud' ||
      navigator.globalPrivacyControl ||
      navigator.doNotTrack==='1')return;
   const id='G-HQ79EQ629P';

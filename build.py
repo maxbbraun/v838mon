@@ -96,8 +96,12 @@ def write_viewer(html, arrays, manifest, offline):
         shutil.copyfile(ROOT / "data" / csv, dest / csv)
     if offline:
         manifest = {key: [dict(bytes=len(data))] for key, data in arrays.items()}
-    analytics = "" if offline else "<script>\n" + (WEB / "analytics.js").read_text() + "</script>"
-    html = html.replace("__ANALYTICS__", analytics).replace("__EMBEDDED__", json.dumps(offline))
+    head = ""
+    if not offline:
+        head = '<link rel="canonical" href="https://v838mon.cloud/">\n'
+        head += "<script>\n" + (WEB / "analytics.js").read_text() + "</script>"
+        shutil.copyfile(WEB / "_headers", dest / "_headers")
+    html = html.replace("__SITE_HEAD__", head).replace("__EMBEDDED__", json.dumps(offline))
     begin, end = html.replace("__MANIFEST__", json.dumps(manifest)).split("__PAYLOAD__")
     if re.search(r"__[A-Z0-9]+__", begin + end):
         raise ValueError("Unresolved viewer template field")

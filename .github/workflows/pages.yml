@@ -7,7 +7,7 @@ on:
       - web/**
       - build.py
       - data/*.csv
-      - tests/website.py
+      - tests/*.py
       - tests/*.cjs
       - .github/workflows/pages.yml
   workflow_dispatch:
@@ -54,9 +54,6 @@ jobs:
       - name: Install Wrangler
         run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund wrangler@4.177.0
 
-      - name: Prepare cache rules
-        run: cp web/_headers dist/_headers
-
       - name: Publish the static site
         if: vars.CLOUDFLARE_PAGES_ENABLED == 'true'
         working-directory: ${{ runner.temp }}
@@ -72,3 +69,7 @@ jobs:
           fi
           "$cli" pages deploy "$GITHUB_WORKSPACE/dist" \
             --project-name=v838mon --branch=main --commit-hash="$GITHUB_SHA"
+
+      - name: Verify the production domain
+        if: vars.CLOUDFLARE_PAGES_ENABLED == 'true'
+        run: python3 tests/published.py

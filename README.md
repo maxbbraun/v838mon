@@ -18,11 +18,11 @@ Open [localhost:8000](http://localhost:8000) or the standalone file in `build/of
 
 Exposure adjusts brightness in steps of 0.01 stops. Contrast adjusts local differences in steps of 0.002. With a slider focused, arrow keys move by 0.1. Hold Shift for fine steps or double-click the slider to reset it.
 
-The web build enables Analytics only on the two production hostnames. The offline viewer contains no Analytics tag.
+The web build enables Analytics only at [v838mon.cloud](https://v838mon.cloud/). The offline viewer contains no Analytics tag.
 
 ## Publish
 
-[GitHub Actions](.github/workflows/pages.yml) builds and tests changes to the viewer, data tables, builder and workflow on `main`. Only the contents of `dist/` go to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/). These include the public model files. The repository and release archive stay private. Model URLs include content hashes so repeat visits can reuse each unchanged part.
+[GitHub Actions](.github/workflows/pages.yml) builds and tests changes to the viewer, data tables, builder and workflow on `main`. Only the contents of `dist/` go to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/). These include the public model files. The repository and release archive stay private. Model URLs include content hashes so repeat visits can reuse each unchanged part. After deployment, the workflow downloads the live site over HTTPS and compares it with the build.
 
 The `cloudflare-pages` environment restricts deployment to `main`. It supplies `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` with Pages Edit on that account. The repository variable `CLOUDFLARE_PAGES_ENABLED` must be `true` to publish. The manual workflow can create the project on its first run. For a new model, publish its release before changing the workflow tag and the digest in `build.py` together.
 

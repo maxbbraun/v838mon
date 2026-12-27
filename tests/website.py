@@ -15,6 +15,9 @@ site = (web / "index.html").read_bytes()
 local = (offline / "V838 Explorer.html").read_bytes()
 
 assert b"googletagmanager.com" in site and b"googletagmanager.com" not in local
+assert b'<link rel="canonical" href="https://v838mon.cloud/">' in site
+assert b'v838mon.cloud' not in local
+assert (web / "_headers").read_bytes() == Path("web/_headers").read_bytes()
 for name, count in [("Observations.csv", 78), ("Light-curves.csv", 120)]:
     assert (web / name).read_bytes() == (offline / name).read_bytes() == (Path("data") / name).read_bytes()
     with (web / name).open(newline="") as f:
