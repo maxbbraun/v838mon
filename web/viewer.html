@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>V838 Monocerotis · Light echo tomography</title>
+<meta name="description" content="Explore the dust around V838 Monocerotis in 3D, reconstructed from Hubble observations of its light echo from 2002 to 2012.">
+<style>
+__FONTS__
+__CSS__
+</style>
+__ANALYTICS__
+</head>
+<body>
+<main id="stage"><canvas id="sky" tabindex="0" aria-label="Interactive three-dimensional reconstruction of dust around V838 Monocerotis. Drag to orbit or use arrow keys. Scroll to zoom. Press I for methods and sources. Press H to toggle controls. Tap the view to restore hidden controls."></canvas></main>
+<div id="status">
+  <div class="loaderText"><span id="loadLabel" role="status">Loading 3D model</span><span id="percent" aria-hidden="true">0%</span></div>
+  <progress id="progress" aria-labelledby="loadLabel" max="1" value="0"></progress>
+  <button id="retry" hidden>Try again</button>
+</div>
+<div id="hud" hidden>
+<header>
+  <div><h1>V838 Monocerotis</h1><p id="meta">Light echo tomography · 2002–2012</p></div>
+  <div class="tools">
+    <button class="icon" id="about" title="Methods and sources (I)" aria-label="Methods and sources"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1 0h2"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg></button>
+    <button class="icon" id="save" title="Save this view as a PNG" aria-label="Save the current view as a PNG"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
+    <button class="icon" id="full" title="Full screen (F)" aria-label="Toggle full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+    <button class="icon" id="hide" title="Hide controls (H) · Tap or click the view to restore" aria-label="Hide controls" aria-description="Tap or click the view to restore controls." aria-keyshortcuts="H"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M4.5 8.5A17 17 0 0 0 2 12s4 7 10 7c1.2 0 2.5-.2 3.5-.7M9 5.5A10 10 0 0 1 12 5c6 0 10 7 10 7s-1 1.8-3 3.5M9.3 9.3a3.8 3.8 0 0 0 5.4 5.4"/></svg></button>
+  </div>
+</header>
+<div id="readout">
+  <div id="scale"><span id="length"></span><span id="bar"></span></div>
+</div>
+<div id="help">Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Shift-drag to pan</div>
+<div id="dock">
+  <div id="controls">
+    <div class="choices"><div class="group views" role="group" aria-label="Camera view">
+      <button id="earth" title="View from Earth (1)" aria-pressed="true"><span>Earth</span></button>
+      <button id="oblique" title="Oblique view (2)" aria-pressed="false"><span>Oblique</span></button>
+      <button id="side" title="View from the west (3)" aria-pressed="false"><span>Side</span></button>
+    </div>
+    <span class="separator" id="firstSep"></span>
+    <div class="group settings" role="group" aria-label="Display settings">
+      <button class="icon" id="coverage" title="Interpolate · Include dust inferred between observations (E)" aria-label="Interpolate" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg></button>
+      <button class="icon" id="color" title="Color · Switch between the Hubble palette and monochrome (C)" aria-label="Color" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg></button>
+      <button class="icon" id="star" title="Star · Show the bright core, red halo and diffraction spikes (S)" aria-label="Star" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg></button>
+      <button class="icon" id="reset" title="Reset all settings (R)" aria-label="Reset camera and display"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg></button>
+    </div>
+    </div><span class="separator" id="secondSep"></span>
+    <div class="group slider" id="exposureGroup">
+      <label title="Brightness in stops"><span>Exposure</span><input type="range" min="-5" max="5" value="0" step=".1" id="exposure" aria-label="Exposure offset in stops"></label>
+    </div>
+    <span class="separator"></span>
+    <div class="group slider" id="detailGroup">
+      <label title="Contrast · Bring out local brightness differences. Slide to zero to switch off."><span>Contrast</span><input type="range" min="0" max="3" value="1.5" step=".1" id="detail" aria-label="Contrast"></label>
+    </div>
+  </div>
+</div>
+</div>
+<dialog id="info" aria-labelledby="info-title">
+  <h2 id="info-title" tabindex="-1" autofocus>V838 Monocerotis<button id="dismiss" class="icon" aria-label="Close methods and sources"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button></h2>
+  <p>V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followed its light echo through 2012 as it swept across the surrounding dust. We combine 23 sets of images to show the cloud as if it were lit all at once.</p>
+  <h3>Depth from the echo</h3>
+  <div class="formula"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" aria-label="s equals c times delta t equals r plus L minus D"><semantics><mrow><mi>s</mi><mo>=</mo><mi>c</mi><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>=</mo><mi>r</mi><mo>+</mo><mi>L</mi><mo>−</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">s=c\Delta t=r+L-D</annotation></semantics></math><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" aria-label="z approximately equals rho squared minus s squared, divided by two s"><semantics><mrow><mi>z</mi><mo>≃</mo><mfrac><mrow><msup><mi>ρ</mi><mn>2</mn></msup><mo>−</mo><msup><mi>s</mi><mn>2</mn></msup></mrow><mrow><mn>2</mn><mi>s</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">z\simeq\frac{\rho^2-s^2}{2s}</annotation></semantics></math></div>
+  <p>Light travels from star to dust (<i>r</i>) and dust to Earth (<i>L</i>). Compared with the direct path <i>D</i> (5.9 kpc), the extra distance <i>s</i> delays the light by Δ<i>t</i>. This delay and projected separation <i>ρ</i> give depth <i>z</i> toward Earth. We fit the exact path.</p>
+  <h3>From brightness to dust density</h3>
+  <div class="formula"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" aria-label="Brightness is the integral of dust density, angular scattering and delayed starlight divided by squared distance."><semantics><mrow>
+<msub><mi>I</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>∝</mo><mo>∫</mo>
+<mfrac><mrow><mi>n</mi><msub><mi mathvariant="normal">Φ</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>α</mi><mo stretchy="false">)</mo></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac>
+<mspace width="0.22em"/><msub><mi>F</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo>−</mo><mi>s</mi><mo>/</mo><mi>c</mi><mo stretchy="false">)</mo><mspace width="0.2em"/><mi mathvariant="normal">d</mi><mi>L</mi>
+</mrow><annotation encoding="application/x-tex">I_b(t)\propto\int \frac{n\,\Phi_b(\alpha)}{r^2}\,F_b(t-s/c)\,\mathrm{d}L</annotation></semantics></math></div>
+  <p>Brightness <i>I</i><sub>b</sub> at time <i>t</i> in filter <i>b</i> sums contributions from each path segment d<i>L</i>. Each depends on dust density <i>n</i>, stellar flux <i>F</i><sub>b</sub> at the earlier time <i>t</i> − <i>s</i>/<i>c</i>, and the scattering law Φ<sub>b</sub> at deflection angle <i>α</i>.</p>
+  <p style="margin-top:7px">We fit a 3D volume to 27 brightness maps and trace rays through it. As you orbit, dust brightens or dims because it scatters more light forward.</p>
+  <div class="guides">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> uses the slope of the echo surfaces to estimate where dust lies between observations. Turn it off to dim poorly sampled regions.</p>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> uses three filters and accounts for the star’s changing spectrum. We fit the palette to six Hubble images and use a shared dust model where data are sparse.</p>
+    <svg viewBox="0 0 24 24"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> shows a bright core and red halo modeled on Hubble’s October 2004 image. The cross comes from the telescope’s optics.</p>
+  </div>
+  <footer>
+    <strong id="sources">Data</strong><div aria-labelledby="sources" role="group">
+      <a href="Observations.csv" download aria-description="Download the CSV inventory with links to 78 calibrated FITS files in MAST" title="78 calibrated FITS files in the Mikulski Archive for Space Telescopes · CSV inventory">Hubble observations</a>
+      <a href="Light-curves.csv" download aria-description="Download the adopted light curves as a CSV" title="Daily light curves for the three filters, with links to the source papers · CSV">Light curves</a>
+      <a href="https://science.nasa.gov/asset/hubble/flash-from-star-v838-monocerotis-echoes-through-space/" target="_blank" rel="noopener noreferrer" title="NASA’s Hubble images and the filters used for the color composite">Color images</a>
+    </div>
+    <strong id="refs">References</strong><div aria-labelledby="refs" role="group">
+      <a href="https://arxiv.org/abs/astro-ph/0303513" target="_blank" rel="noopener noreferrer" title="Bond et al. · Original light echo observations and changing colors">Bond et al.</a>
+      <a href="https://arxiv.org/abs/0711.1495" target="_blank" rel="noopener noreferrer" title="Sparks et al. · Polarization and outburst photometry">Sparks et al.</a>
+      <a href="https://arxiv.org/abs/1210.4330" target="_blank" rel="noopener noreferrer" title="Tylenda &amp; Kamiński · Light curves and dust scattering">Tylenda &amp; Kamiński</a>
+      <a href="https://arxiv.org/abs/2004.01488" target="_blank" rel="noopener noreferrer" title="Ortiz-León et al. · Distance to V838 Monocerotis">Ortiz-León et al.</a>
+      <a href="https://arxiv.org/abs/astro-ph/0312483" target="_blank" rel="noopener noreferrer" title="Lupton et al. · Mapping astronomical data to RGB">Lupton et al.</a>
+    </div>
+    <strong id="contact">Contact</strong><div aria-labelledby="contact" role="group"><a href="https://braun.design" target="_blank" rel="noopener noreferrer">Max Braun</a></div>
+  </footer>
+</dialog>
+<script>
+'use strict';
+const cfg=__CONFIG__;
+
+
+const $=id=>document.getElementById(id), canvas=$('sky'),stage=$('stage');
+__LOADER__
+__HDR__
+function sizeCanvas(element,width,height){
+  // Shrink first so rotating a phone never allocates a temporary square.
+  if(element.height>height)element.height=height;
+  if(element.width!==width)element.width=width;
+  if(element.height!==height)element.height=height;
+}
+const vert=`#version 300 es
+void main() {
+  vec2 pos=vec2(gl_VertexID==1 ? 3.0:-1.0, gl_VertexID==2 ? 3.0:-1.0);
+  gl_Position=vec4(pos,0,1);
+}`;
+const bandCodec=`
+const vec3 bandGain=vec3(1.,.9175063,.27016687);
+const vec3 yweights=vec3(.2126,.7152,.0722);
+vec3 relativeColor(vec2 ba){
+  return vec3(1.,exp((ba*255.-128.)/112.))*bandGain;
+}
+vec4 packLight(vec3 bands){
+  float y=dot(bands,yweights);
+  vec2 ratio=(clamp(log(max(bands.gb,vec2(1.e-18))/max(bands.r,1.e-18)*vec2(1./.9175063,1./.27016687)),-1.12,1.12)*112.+128.)/255.;
+  float v=floor(clamp(log2(1.+4096.*y)/24.,0.,1.)*65535.+.5);
+  return vec4(floor(v/256.)/255.,mod(v,256.)/255.,ratio);
+}
+`;
+const frag=`#version 300 es
+precision highp float;
+precision highp sampler3D;
+uniform sampler3D tex;
+uniform highp sampler3D support,chromatic;
+${bandCodec}
+uniform vec3 bmin,bmax,center,rightAxis,upAxis,eyeDir;
+uniform vec2 res;
+uniform float span,scale,g,maxCount,stepFactor;
+uniform bool coverage;
+out vec4 outColor;
+float noise(vec2 p) {
+  return fract(52.9829189*fract(dot(p, vec2(.06711056,.00583715))));
+}
+// The R8 grid holds sqrt(j). Interpolating it before decoding would dim sharp
+// transitions by the local variance of sqrt(j). Decode each corner first at rest.
+float voxel(ivec3 i){
+  float v=texelFetch(tex,i,0).r;
+  return v*v;
+}
+float sampleJ(vec3 st,ivec3 size){
+  vec3 p=clamp(st*vec3(size)-.5,vec3(0),vec3(size-1));
+  ivec3 i=min(ivec3(p),size-2);
+  vec3 f=p-vec3(i);
+  float a=mix(voxel(i),voxel(i+ivec3(1,0,0)),f.x);
+  float b=mix(voxel(i+ivec3(0,1,0)),voxel(i+ivec3(1,1,0)),f.x);
+  float c=mix(voxel(i+ivec3(0,0,1)),voxel(i+ivec3(1,0,1)),f.x);
+  float d=mix(voxel(i+ivec3(0,1,1)),voxel(i+ivec3(1,1,1)),f.x);
+  return mix(mix(a,b,f.y),mix(c,d,f.y),f.z);
+}
+void main(){
+  vec2 uv=(gl_FragCoord.xy-.5*res)/res.y;
+  vec3 offset=rightAxis*uv.x+upAxis*uv.y;
+  vec3 origin=center+span*offset;
+  vec3 invD=1./mix(eyeDir,vec3(1e-8),lessThan(abs(eyeDir),vec3(1e-8)));
+  vec3 a=(bmin-origin)*invD,b=(bmax-origin)*invD;
+  vec3 back=min(a,b),front=max(a,b);
+  float nearT=max(back.x,max(back.y,back.z)),farT=min(front.x,min(front.y,front.z));
+  vec3 totals=vec3(0);
+  if(farT>nearT){
+    vec3 ext=bmax-bmin;
+    vec3 dp=eyeDir/ext;
+    ivec3 size=textureSize(tex,0);
+    vec3 vox=abs(dp)*vec3(size);
+    float speed=max(vox.x,max(vox.y,vox.z));
+    bool axial=maxCount>500. && max(abs(eyeDir.x),max(abs(eyeDir.y),abs(eyeDir.z)))>.9999999;
+    float count=clamp(axial?floor((farT-nearT)*speed+.5):ceil((farT-nearT)*speed*stepFactor),1.,maxCount);
+    // Sample at least twice per diagnostic cell in the final view.
+    if(coverage&&maxCount>500.)count=max(count,min(maxCount,ceil(2.*(farT-nearT)*speed)));
+    float dt=(farT-nearT)/count;
+    float t0=nearT+dt*(.5+(noise(gl_FragCoord.xy)-.5)*(maxCount<500.?.94:0.));
+    vec3 tc0=(origin+eyeDir*t0-bmin)/ext;
+    vec3 delta=dt*dp;
+    for(int i=0;i<2048;i++){
+      if(float(i)>=count) break;
+      vec3 st=tc0+float(i)*delta;
+      float code=textureLod(tex,st,0.).r;
+      if(code<=0.)continue;
+      vec3 p=origin+eyeDir*(t0+float(i)*dt);
+      float r=length(p);
+      float j=maxCount<500.?code*code:sampleJ(st,size);
+      if(coverage) j*=min(1.,2.3*textureLod(support,st,0.).r);
+      float mu=clamp(dot(p/max(r,1e-7),eyeDir),-1.,1.);
+      vec3 denom=vec3(1.+g*g,1.36,1.4096)-vec3(2.*g,1.20,1.28)*mu;
+      float base=1.+g*g-2.*g*p.z/max(r,1e-7);
+      vec3 rel=base/denom;
+      vec2 logOffset=(textureLod(chromatic,st,0.).rg*255.-128.)/160.;
+      vec3 band=vec3(1.,exp(logOffset))*bandGain;
+      totals+=j*band*(vec3(1.,.64/.6864,.5904/.6864)*rel*sqrt(rel));
+    }
+    totals*=scale*dt;
+  }
+  outColor=packLight(totals);
+}`;
+const head=`#version 300 es
+precision highp float;
+precision highp sampler2D;
+out vec4 outColor;
+float decode(vec2 p){return dot(p,vec2(256.,1.))/257.;}
+vec2 encode(float v){float x=floor(clamp(v,0.,1.)*65535.+.5);return vec2(floor(x/256.),mod(x,256.))/255.;}
+vec2 unpackPair(vec4 v){return vec2(decode(v.rg),decode(v.ba));}
+vec4 packPair(vec2 v){return vec4(encode(v.r),encode(v.g));}
+`;
+// Decode and integrate each linear channel before any brightness adjustment.
+const lightMoments=head+bandCodec+`
+uniform sampler2D source;
+uniform vec2 res;
+vec3 moment(ivec2 ij){
+  vec4 s=texelFetch(source,ij,0);
+  vec3 c=relativeColor(s.ba);
+  float y=(exp2(24.*decode(s.rg))-1.)/4096.;
+  return c*(y/dot(c,yweights));
+}
+`;
+const earthProjection=lightMoments+`
+uniform vec2 center,bmin,bmax;
+uniform float span;
+void main(){
+  vec2 xy=center+span*(gl_FragCoord.xy-.5*res)/res.y;
+  ivec2 size=textureSize(source,0);
+  vec2 density=vec2(size)/(bmax-bmin);
+  vec2 p=(xy-bmin)*density;
+  // Exact area weights for minification. A one-texel box gives bilinear
+  // interpolation when magnified. Contributions outside the grid are zero.
+  vec2 footprint=max(vec2(1.),density*span/res.y);
+  vec2 lo=p-.5*footprint,hi=p+.5*footprint;
+  // At wide zoom most pixels miss the entire image. Skip both area loops.
+  if(any(lessThanEqual(hi,vec2(0.)))||any(greaterThanEqual(lo,vec2(size)))){
+    outColor=packLight(vec3(0.));return;
+  }
+  ivec2 a=max(ivec2(floor(lo)),ivec2(0)),b=min(ivec2(ceil(hi)),size);
+  vec3 sum=vec3(0.);
+  for(int j=a.y;j<b.y;j++){
+    float wy=min(hi.y,float(j+1))-max(lo.y,float(j));
+    for(int i=a.x;i<b.x;i++){
+      float wx=min(hi.x,float(i+1))-max(lo.x,float(i));
+      sum+=(wx*wy)*moment(ivec2(i,j));
+    }
+  }
+  outColor=packLight(sum/(footprint.x*footprint.y));
+}`;
+const tone=head+`
+uniform sampler2D source;
+uniform float knee,gammaOut,gain;
+void main(){
+  float y=(exp2(24.*decode(texelFetch(source,ivec2(gl_FragCoord.xy),0).rg))-1.)*(gain/4096.);
+  float v=pow(max(asinh(knee*y)/asinh(knee),0.),1./gammaOut);
+  // A shallow toe and a soft shoulder preserve darkness and the bright inner structure.
+  v=max(0.,(v-.003)*1.035);
+  if(v>.76)v=.76+.24*(1.-exp(-((v-.76)/.24)));
+  outColor=packPair(vec2(v,v*v));
+}`;
+// Local contrast pyramid, computed entirely in the image plane.
+const reduce=head+`
+uniform sampler2D source;
+uniform vec2 res;
+void main(){
+  vec2 st=gl_FragCoord.xy/res,stepUV=(5./3.)/vec2(textureSize(source,0));
+  vec4 m=vec4(0);
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+    float a=(i==0?.625:.1875)*(j==0?.625:.1875);
+    m+=a*texture(source,st+vec2(float(i),float(j))*stepUV);
+  }
+  outColor=packPair(unpackPair(m));
+}`;
+const finish=head+bandCodec+`
+uniform sampler2D source,fullRes,level0,level1,level2,level3,level4,level5;
+uniform vec3 center,rightAxis,upAxis;
+uniform vec2 res;
+uniform float span,frac,detail;
+uniform bool star,colorOn,extended;
+uniform float exposureGain,knee,gammaOut;
+// Reject near-uniform areas, then temper contrast around high-variance edges.
+float guard(vec2 m,float floorSigma,float edgeSigma){
+  float var=max(0.,m.g-m.r*m.r);
+  return smoothstep(floorSigma*floorSigma,16.*floorSigma*floorSigma,var)/(1.+var/(edgeSigma*edgeSigma));
+}
+void main(){
+  vec2 pixel=gl_FragCoord.xy;
+  vec2 st=pixel/res,uv=(pixel-.5*res)/res.y;
+  float lum=decode(texelFetch(fullRes,ivec2(pixel),0).rg);
+  // Robust display fit on corresponding diffuse areas in six HST composites.
+  // Evaluate the chromaticity at fixed exposure so the sliders affect brightness only.
+  vec4 light=texelFetch(source,ivec2(pixel),0);
+  vec2 x=log(relativeColor(light.ba).gb);
+  float y=(exp2(24.*decode(light.rg))-1.)/4096.;
+  float tone0=pow(max(asinh(176.*y)/asinh(176.),0.),1./1.022)*1.035-.003;
+  float t=sqrt(clamp(tone0,.15,.8));
+__COEFFICIENTS__
+  vec3 hue=vec3(1.,exp(clamp(offset+t*slope,-1.3,1.3)));
+  vec2 starXY=-vec2(dot(center,rightAxis),dot(center,upAxis))/span;
+  float core=length(uv-starXY)*span;
+  if(detail>0.&&lum>.008){
+    vec2 a=unpackPair(mix(textureLod(level0,st,0.),textureLod(level1,st,0.),frac));
+    vec2 b=unpackPair(mix(textureLod(level2,st,0.),textureLod(level3,st,0.),frac));
+    vec2 c=unpackPair(mix(textureLod(level4,st,0.),textureLod(level5,st,0.),frac));
+    float fine=(lum-a.r)*guard(a,.0018,.100);
+    float medium=(a.r-b.r)*guard(b,.0024,.133);
+    float broad=(b.r-c.r)*guard(c,.003,.185);
+    float boost=detail*(3.02*fine+1.93*medium+1.22*broad)*smoothstep(.008,.083,lum);
+    boost*=.12+.88*smoothstep(.21,.68,core);
+    float cap=max(.001,boost>0.?min(.23,.78*(1.-lum)):min(.23,.84*lum));
+    lum+=cap*tanh(boost/cap);
+  }
+  vec3 rgb=hue*(lum/dot(hue,vec3(.2126,.7152,.0722)));
+  // The empirical palette is defined in sRGB. Compress only the end
+  // of its saturation range, preserving display luma and hue direction.
+  float delta=max(rgb.r,max(rgb.g,rgb.b))-lum;
+  float room=max(1.-lum,0.);
+  if(delta>.75*room){
+    float width=max(.25*room,1e-6);
+    float span=room-width*exp(-((delta-.75*room)/width));
+    rgb=vec3(lum)+(rgb-lum)*(max(span,0.)/max(delta,1e-6));
+  }
+  float gain=1.;
+  if(extended){
+    float pre=pow(max(asinh(knee*y*exposureGain)/asinh(knee),0.),1./gammaOut);
+    float flux=smoothstep(.50,1.25,(pre-.003)*1.035);
+    float ridge=smoothstep(.55,.94,lum);
+    gain+=ridge*(.21+.14*flux);
+  }
+  if(star){
+    // An illustrative optical overlay, fixed to the detector orientation.
+    // Keep the image small enough to preserve the central cloud at high zoom.
+    float pp=min(res.y*.0085,max(.64,res.y*.0932938/span));
+    vec2 xy=(uv-starXY)*res.y/pp;
+    float r=length(xy);
+    if(r<65.){
+      vec2 ax=abs(mat2(.9063078,-.4226183,.4226183,.9063078)*xy);
+      float q=min(ax.x,ax.y);
+      float s=.106+.07*exp(-r/10.);
+      float sig=sqrt(s*s+1./(12.*pp*pp));
+      float line=exp(-.5*q*q/(sig*sig))*s/sig+.10*exp(-q/.35);
+      line*=.19*exp(-pow(r/17.,3.));
+      float halo=exp(-.5*pow(r/6.5,1.45));
+      float cool=exp(-.5*pow(r/2.8,2.));
+      float disc=exp(-.5*pow(r/2.13,3.));
+      float hot=exp(-.5*pow(r/1.7,2.));
+      if(extended)gain=mix(mix(gain,1.,halo),2.,disc);
+      rgb*=1.-(.92*halo+.08*cool);
+      rgb+=halo*vec3(1.07,.015,.065)+cool*vec3(.5,.31,.3);
+      rgb+=disc*vec3(.74,1.04,.9)+hot*vec3(.36,.28,.36);
+      rgb+=line*vec3(1.,.093,.048)+(.48*line*exp(-r/6.3))*vec3(.8,1.72,1.12);
+    }
+  }
+  if(!colorOn) rgb=vec3(dot(clamp(rgb,0.,1.),yweights));
+  // The first pass stores just the extra light. The next pass produces
+  // the normal SDR image shared by both displays and by PNG export.
+  if(extended)rgb=vec3(clamp(gain-1.,0.,1.));
+  outColor=vec4(rgb,1.);
+}`;
+function compile(gl,type,src){
+  const shader=gl.createShader(type);gl.shaderSource(shader,src);gl.compileShader(shader);
+  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+  return shader;
+}
+__COMPACT__
+async function upload(gl,id,{nx,ny,nz},pair=false,compact=false){
+  // Stream through gzip straight into z slabs and avoid a second full copy of the volume.
+  const stream=decompress(id).getReader();
+  const slice=nx*ny*(pair?2:1);
+  const raw=new Uint8Array(slice*Math.max(1,Math.ceil(1048576/slice)));
+  let z=0,pos=0;
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  const w=compact?nx/2:nx,h=compact?ny/2:ny;
+  gl.texStorage3D(gl.TEXTURE_3D,1,pair?gl.RG8:gl.R8,w,h,nz);
+  if(gl.getError()!==gl.NO_ERROR){
+    stream.cancel().catch(()=>{});
+    throw new RangeError('Insufficient graphics memory to load the model.');
+  }
+  function transfer(){
+    if(pos%slice!==0||z+pos/slice>nz)throw Error('Invalid embedded volume size.');
+    const bytes=compact?reduceSlab(raw,nx,ny,pos/slice,id):raw;
+    gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,z,w,h,pos/slice,pair?gl.RG:gl.RED,gl.UNSIGNED_BYTE,bytes);
+    z+=pos/slice;pos=0;
+  }
+  while(true){
+    if(stopped||gl.isContextLost()){
+      stream.cancel().catch(()=>{});
+      throw Error('Graphics context interrupted.');
+    }
+    const {done,value}=await stream.read();if(done)break;
+    let i=0;
+    while(i<value.length){
+      const n=Math.min(value.length-i,raw.length-pos);
+      raw.set(value.subarray(i,i+n),pos);i+=n;pos+=n;
+      if(pos===raw.length)transfer();
+    }
+  }
+  if(pos)transfer();
+  if(z!==nz)throw Error('The embedded volume has the wrong size. Check that the file downloaded completely.');
+}
+async function start(){
+  let hdr=null;
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false});
+  if(!gl)throw Error('This viewer needs WebGL 2. Try a current browser with hardware acceleration enabled.');
+  // One fresh load can replay both the streaming site and the embedded file.
+  // A one-use tab-local ticket avoids an endless reload cycle on weak GPUs.
+  const ticket='v838:recover:'+location.pathname;
+  let prior=null,snapshot=()=>null;
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(ticket));
+    sessionStorage.removeItem(ticket);
+    if(saved && Math.abs(Date.now()-saved.time)<60000)prior=saved;
+  }catch{}
+  const limit=gl.getParameter(gl.MAX_3D_TEXTURE_SIZE);
+  const compact=!!prior||limit<Math.max(cfg.nx,cfg.ny);
+  if(limit<Math.max(cfg.nx/2,cfg.ny/2,cfg.nz,cfg.supportSize))throw Error('This volume exceeds the 3D texture size available on this device.');
+  function recover(){
+    if(prior)return false;
+    try{
+      sessionStorage.setItem(ticket,JSON.stringify({time:Date.now(),state:snapshot()}));
+      location.reload();
+      return true;
+    }catch{return false;}
+  }
+  canvas.addEventListener('webglcontextlost',e=>{
+    e.preventDefault();hdr?.stop();delete document.body.dataset.ready;
+    fail('Graphics interrupted. Waiting for the display to recover.');
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+    if(!recover())$('loadLabel').textContent='Graphics interrupted. Close other 3D views and try again.';
+  },{once:true});
+  function program(src){
+    const id=gl.createProgram();
+    gl.attachShader(id,compile(gl,gl.VERTEX_SHADER,vert));
+    gl.attachShader(id,compile(gl,gl.FRAGMENT_SHADER,src));
+    gl.linkProgram(id);
+    if(!gl.getProgramParameter(id,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(id));
+    const u={id};
+    for(let i=0;i<gl.getProgramParameter(id,gl.ACTIVE_UNIFORMS);i++){
+      const n=gl.getActiveUniform(id,i).name;u[n]=gl.getUniformLocation(id,n);
+    }
+    return u;
+  }
+  gl.disable(gl.DITHER);
+  const ray=program(frag),stretch=program(tone),downsample=program(reduce),display=program(finish);
+  const front=cfg.earthSize?program(earthProjection):null;
+  function texture(target){
+    const t=gl.createTexture();
+    gl.bindTexture(target,t);
+    for(const mode of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(target,mode,gl.CLAMP_TO_EDGE);
+    if(target===gl.TEXTURE_3D)gl.texParameteri(target,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
+    for(const f of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(target,f,gl.LINEAR);
+    return t;
+  }
+  // Prepare extended output while the first image downloads, before the 3D textures.
+  let interactive=false;
+  try{hdr=highRange(()=>{if(interactive&&!pending&&!settle)refresh(false);});}catch{}
+  if(front){
+    const n=cfg.earthSize;
+    const pixels=new Uint8Array(await new Response(decompress('earthData')).arrayBuffer());
+    if(pixels.length!==n*n*4)throw Error('Invalid Earth projection size.');
+    gl.activeTexture(gl.TEXTURE10);
+    texture(gl.TEXTURE_2D);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    if(gl.getError()!==gl.NO_ERROR)throw Error('Could not load the Earth projection.');
+    gl.useProgram(front.id);gl.uniform1i(front.source,10);
+    gl.uniform2fv(front.bmin,cfg.min.slice(0,2));gl.uniform2fv(front.bmax,cfg.max.slice(0,2));
+  }
+  gl.useProgram(stretch.id);
+  gl.uniform1f(stretch.knee,cfg.knee??157);gl.uniform1f(stretch.gammaOut,cfg.gamma??1.055);
+  // All intermediate images use WebGL 2 core RGBA8. Pack each luminance moment in 16 bits.
+  // Cache the single projection independently of the display adjustments.
+  const fbo=gl.createFramebuffer(),buffer=[];
+  let dims='';
+  function allocate(w,h){
+    gl.activeTexture(gl.TEXTURE2);
+    for(const b of buffer)gl.deleteTexture(b.texture);
+    buffer.length=0;
+    function blank(){
+      const t=texture(gl.TEXTURE_2D);
+      gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,w,h);
+      return {texture:t,w,h,key:''};
+    }
+    buffer.push(blank(),blank());
+    for(let i=2;i<=10;i++){
+      w=Math.max(1,Math.ceil(w/2));h=Math.max(1,Math.ceil(h/2));buffer.push(blank());
+    }
+  }
+  function targetPass(u,i){
+    gl.useProgram(u.id);
+    if(i==null){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.viewport(0,0,buffer[1].w,buffer[1].h);gl.uniform2f(u.res,buffer[1].w,buffer[1].h);
+    }else{
+      const b=buffer[i];
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,b.texture,0);
+      gl.viewport(0,0,b.w,b.h);if(u.res)gl.uniform2f(u.res,b.w,b.h);
+    }
+  }
+  function bind(loc,i,unit){
+    gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,buffer[i].texture);
+    gl.uniform1i(loc,unit);
+  }
+  const render=()=>gl.drawArrays(gl.TRIANGLES,0,3);
+  let toneKey='';
+  const D=Math.PI/180,clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+  const bounds=cfg.max.map((x,i)=>x-cfg.min[i]),target=cfg.center||cfg.max.map((x,i)=>(x+cfg.min[i])*.5);
+  const presets={earth:[0,0],oblique:[35,-12],side:[90,0]};
+  let yaw=0,pitch=0,zoom=1,center=target.slice(),star=cfg.star??true,coverage=false,colorOn=true,ev=0;
+  const defaultDetail=cfg.detail??1;
+  let detail=defaultDetail;
+  $('detail').value=detail;
+  let motion=0,pending=0,settle=0,fastFrame=false,first=true,fence=null;
+  snapshot=()=>({yaw,pitch,zoom,center,star,colorOn,coverage,detail,ev,quiet:document.body.classList.contains('quiet')});
+  function basis(){
+    const co=Math.cos(yaw),si=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+    return [[co,0,-si],[-si*sp,cp,-co*sp],[si*cp,sp,co*cp]];
+  }
+  function frame(h=canvas.clientHeight,w=canvas.clientWidth){
+    const base=cfg.span||Math.max(...bounds)*1.10;
+    // Fit the entire depth axis from the side, including on portrait displays.
+    const [r,v]=basis();
+    const depth=2*Math.max(cfg.max[2]-target[2],target[2]-cfg.min[2])+.6;
+    return Math.max(base,base*h/w,depth*Math.abs(r[2])*h/w,depth*Math.abs(v[2]))/zoom;
+  }
+  function readout(span,d){
+    const height=canvas.clientHeight;
+    const targetLy=span/height*clamp(canvas.clientWidth*.09,59,133);
+    const unit=Math.pow(10,Math.floor(Math.log10(targetLy)));
+    const ly=([1,2,5,10].reduce((r,x)=>Math.abs(targetLy/unit-x)<Math.abs(targetLy/unit-r)?x:r))*unit;
+    $('bar').style.width=ly*height/span+'px';
+    $('length').textContent=+ly.toPrecision(3)+' ly';
+    $('color').setAttribute('aria-pressed',colorOn);
+    $('star').setAttribute('aria-pressed',star);
+    $('coverage').setAttribute('aria-pressed',!coverage);
+    for(const [id,[a,b]] of Object.entries(presets))$(id).setAttribute('aria-pressed',Math.cos(yaw-a*D)>.9999999&&Math.abs(pitch-b*D)<.0001);
+    $('exposure').style.setProperty('--pos',((ev+5)*10)+'%');
+    $('detail').style.setProperty('--pos',(100*detail/Number($('detail').max))+'%');
+    $('exposure').setAttribute('aria-valuetext',(ev>0?'+':'')+ev.toFixed(1)+' stops');
+    $('detail').setAttribute('aria-valuetext',detail>0?detail.toFixed(1):'Off');
+  }
+  function draw(preview,save=false){
+    if(stopped||gl.isContextLost())return;
+    const cw=canvas.clientWidth,ch=canvas.clientHeight;
+    if(Math.min(cw,ch)<32)return;
+    const full=compact?1500000:3600000;
+    const dpr=save?3000/Math.max(cw,ch):Math.min(devicePixelRatio||1,2,Math.sqrt((preview?360000:full)/(cw*ch)));
+    const w=Math.max(1,Math.round(cw*dpr)),h=Math.max(1,Math.round(ch*dpr));
+    const next=[w,h].join(',');
+    if(dims!==next){
+      sizeCanvas(canvas,w,h);
+      allocate(w,h);dims=next;toneKey='';
+    }
+    const span=frame(h,w),[r,v,d]=basis();
+    project(preview,r,v,d,span,h,ch,save);
+    if(fence)gl.deleteSync(fence);
+    fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    readout(span,d);
+    if(first&&interactive&&!stopped){first=false;$('status').hidden=true;$('hud').hidden=false;document.body.dataset.ready='true';}
+  }
+  function project(preview,r,v,d,span,h,ch,save=false){
+    const key=[span,yaw,pitch,...center,coverage,preview].join(',');
+    if(key!==buffer[0].key){
+      if(front&&d[2]>.99999999&&!coverage){
+        targetPass(front,0);
+        gl.uniform2f(front.center,center[0],center[1]);gl.uniform1f(front.span,span);
+      }else{
+        targetPass(ray,0);
+        gl.uniform3fv(ray.center,center);gl.uniform3fv(ray.rightAxis,r);gl.uniform3fv(ray.upAxis,v);gl.uniform3fv(ray.eyeDir,d);
+        gl.uniform1f(ray.span,span);
+        gl.uniform1f(ray.maxCount,preview?144:2048);gl.uniform1f(ray.stepFactor,preview ? .72 : 1.48);
+        gl.uniform1i(ray.coverage,coverage);
+      }
+      render();buffer[0].key=key;toneKey='';
+    }
+    // Match local contrast scales across display sizes, with a cap at high zoom.
+    const lod=clamp(Math.log2((h/span)*.057/.74),1,4);
+    const firstLevel=Math.floor(lod);
+    if(toneKey!==ev){
+      targetPass(stretch,1);bind(stretch.source,0,2);
+      gl.uniform1f(stretch.gain,Math.pow(2,ev));render();
+      for(let i=2;i<=firstLevel+6;i++){
+        targetPass(downsample,i);bind(downsample.source,i-1,2);render();
+      }
+      toneKey=ev;
+    }
+    targetPass(display);
+    bind(display.source,0,2);bind(display.fullRes,1,3);
+    for(let i=0;i<6;i++)bind(display['level'+i],firstLevel+i+1,4+i);
+    gl.uniform3fv(display.center,center);gl.uniform3fv(display.rightAxis,r);gl.uniform3fv(display.upAxis,v);
+    gl.uniform1f(display.span,span);gl.uniform1i(display.star,star);gl.uniform1i(display.colorOn,colorOn);
+    gl.uniform1f(display.frac,lod-firstLevel);gl.uniform1f(display.detail,detail);
+    // Export and the fallback canvas always receive the regular SDR image.
+    if(hdr?.current&&!save){
+      gl.uniform1i(display.extended,1);
+      gl.uniform1f(display.exposureGain,Math.pow(2,ev));
+      gl.uniform1f(display.knee,cfg.knee??157);gl.uniform1f(display.gammaOut,cfg.gamma??1.055);
+      render();
+      hdr.current.captureGain();
+      gl.uniform1i(display.extended,0);
+    }
+    render();
+    if(hdr?.current&&!save)hdr.current.show();
+  }
+  if(front){
+    // A slow or unavailable adapter must never hold up the fallback image.
+    if(hdr&&!hdr.current)await Promise.race([hdr.ready,new Promise(r=>setTimeout(r,150))]);
+    if(stopped)return;
+    draw(false);
+    document.body.dataset.earth='true';
+  }
+  try{
+    gl.activeTexture(gl.TEXTURE0);
+    texture(gl.TEXTURE_3D);
+    await upload(gl,'data',cfg,false,compact);
+    const error=gl.getError();if(error!==gl.NO_ERROR)throw Error('Could not load the 3D texture. WebGL error '+error+'.');
+    gl.activeTexture(gl.TEXTURE1);
+    texture(gl.TEXTURE_3D);
+    const nSupport=cfg.supportSize;
+    await upload(gl,'sampling',{nx:nSupport,ny:nSupport,nz:nSupport});
+    if(gl.getError()!==gl.NO_ERROR)throw Error('Could not load the sampling volume.');
+    gl.activeTexture(gl.TEXTURE11);
+    texture(gl.TEXTURE_3D);
+    await upload(gl,'bandRatios',{nx:360,ny:360,nz:360},true);
+    if(gl.getError()!==gl.NO_ERROR)throw Error('Could not load the band ratios.');
+  }catch(e){
+    if(e instanceof RangeError && !gl.isContextLost() && recover())return;
+    throw e;
+  }
+  gl.useProgram(ray.id);
+  gl.uniform1i(ray.chromatic,11);
+  gl.uniform1i(ray.tex,0);gl.uniform1i(ray.support,1);
+  gl.uniform3fv(ray.bmin,cfg.min);gl.uniform3fv(ray.bmax,cfg.max);
+  gl.uniform1f(ray.g,cfg.g??.56);gl.uniform1f(ray.scale,cfg.emissivityScale*cfg.exposure);
+  if(stopped)return;
+  const saved=prior?.state;
+  if(saved&&Array.isArray(saved.center)&&saved.center.length===3&&
+     [saved.yaw,saved.pitch,saved.zoom,saved.detail,saved.ev,...saved.center].every(Number.isFinite)){
+    yaw=saved.yaw;pitch=clamp(saved.pitch,-Math.PI/2,Math.PI/2);
+    center=saved.center;zoom=clamp(saved.zoom,.24,20);
+    star=!!saved.star;colorOn=!!saved.colorOn;coverage=!!saved.coverage;
+    $('exposure').value=ev=clamp(saved.ev,-5,5);
+    $('detail').value=detail=clamp(saved.detail,0,3);
+    if(saved.quiet){document.body.classList.add('quiet');$('hud').inert=true;}
+  }
+  interactive=true;
+  function nextFrame(){
+    pending=0;
+    if(stopped||document.hidden||gl.isContextLost())return;
+    // Keep just the latest camera state. Never queue heavy passes behind a
+    // previous full render, or wait synchronously on the browser UI thread.
+    if(fence && gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
+      pending=requestAnimationFrame(nextFrame);return;
+    }
+    draw(fastFrame);
+  }
+  function refresh(fast=true){
+    if(stopped)return;
+    clearTimeout(settle);
+    fastFrame=fast;
+    settle=fast?setTimeout(()=>refresh(false),190):0;
+    if(!pending)pending=requestAnimationFrame(nextFrame);
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(false);});
+  function interrupt(){cancelAnimationFrame(motion);motion=0;$('help').classList.add('fade');}
+  function orbit(dx,dy){
+    yaw-=dx*.006;pitch=clamp(pitch+dy*.006,-Math.PI/2,Math.PI/2);
+  }
+  function pan(dx,dy){
+    const [r,v]=basis(),k=frame()/canvas.clientHeight;
+    center=center.map((x,i)=>x+k*(dy*v[i]-dx*r[i]));
+  }
+  function dolly(f,x,y=stage.clientHeight/2){
+    const prev=zoom;zoom=clamp(zoom*f,.24,20);
+    if(zoom===prev)return false;
+    const mid=stage.clientWidth/2;
+    const dx=x==null?0:x-mid;
+    const dy=y-stage.clientHeight/2;
+    pan(dx*(1-zoom/prev),dy*(1-zoom/prev));
+    return true;
+  }
+  function preset(id,reset=false){
+    interrupt();
+    const [a,b]=presets[id],start=performance.now(),from=yaw,elev=pitch,c0=center.slice(),z0=zoom;
+    const da=Math.atan2(Math.sin(a*D-yaw),Math.cos(a*D-yaw));
+    if(reset){star=cfg.star??true;coverage=false;colorOn=true;ev=0;$('exposure').value='0';detail=defaultDetail;$('detail').value=detail;}
+    const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:480;
+    function tick(now){
+      const t=duration?clamp((now-start)/duration,0,1):1,f=t*t*(3-2*t);
+      yaw=from+da*f;pitch=elev+(b*D-elev)*f;
+      center=c0.map((x,i)=>x+(target[i]-x)*f);zoom=z0+(1-z0)*f;
+      if(t<1){refresh();motion=requestAnimationFrame(tick);}
+      else{yaw=a*D;pitch=b*D;refresh(false);motion=0;}
+    }
+    motion=requestAnimationFrame(tick);
+  }
+  const pointers=new Map(),hud=$('hud');
+  let restoreTap=null,restoredAt=-Infinity;
+  function withinTap(e){
+    return restoreTap?.id===e.pointerId &&
+      Math.hypot(e.clientX-restoreTap.x,e.clientY-restoreTap.y)<=restoreTap.radius;
+  }
+  function gesture(){
+    const p=Array.from(pointers.values());
+    return p.length<2?[...p[0],0]:[(p[0][0]+p[1][0])/2,(p[0][1]+p[1][1])/2,Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])];
+  }
+  stage.oncontextmenu=e=>e.preventDefault();
+  stage.onpointerdown=e=>{
+    interrupt();stage.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId,[e.clientX,e.clientY]);
+    // A second finger disqualifies the whole gesture, even after it lifts.
+    restoreTap=hud.inert && pointers.size===1 && e.isPrimary && e.button===0 && !e.shiftKey
+      ? {id:e.pointerId,x:e.clientX,y:e.clientY,radius:e.pointerType==='touch'?8:3} : null;
+  };
+  stage.onpointermove=e=>{
+    if(!pointers.has(e.pointerId))return;
+    if(withinTap(e))return;
+    restoreTap=null;
+    const [ox,oy,od]=gesture();pointers.set(e.pointerId,[e.clientX,e.clientY]);
+    const [x,y,d]=gesture();
+    if(od>0&&d>0){dolly(d/od,ox,oy);pan(x-ox,y-oy);}
+    else if(e.shiftKey||e.buttons===2||e.buttons===4)pan(x-ox,y-oy);
+    else orbit(x-ox,y-oy);
+    refresh();
+  };
+  stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=e=>{
+    if(!pointers.delete(e.pointerId))return;
+    if(e.type==='pointerup' && withinTap(e) && hud.inert){
+      restoredAt=performance.now();
+      quiet();
+    }
+    restoreTap=null;
+  };
+  stage.addEventListener('wheel',e=>{
+    restoreTap=null;e.preventDefault();interrupt();
+    const step=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?300:1);
+    if(dolly(Math.exp(-clamp(step*(e.ctrlKey ? .009 : .0016),-.4,.4)),e.clientX,e.clientY))refresh();
+  },{passive:false});
+  function quiet(){
+    restoreTap=null;
+    hud.inert=document.body.classList.toggle('quiet');
+    canvas.focus();
+  }
+  $('hide').onclick=quiet;
+  // A double-click that started with hidden controls already restored them.
+  stage.ondblclick=()=>{if(!hud.inert && performance.now()-restoredAt>650)quiet();};
+  stage.onclick=e=>{if(e.detail===0 && hud.inert)quiet();}; // Assistive activation
+  $('about').onclick=()=>{const info=$('info');info.showModal();info.scrollTop=0;};$('dismiss').onclick=()=>$('info').close();
+  $('info').onclick=e=>{if(e.target===$('info')){const b=e.target.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)e.target.close();}};
+  $('full').hidden=!document.fullscreenEnabled;
+  $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}};
+  $('save').onclick=()=>{
+    interrupt();draw(false,true);
+    const file='V838-Monocerotis.png';
+    canvas.toBlob(blob=>{
+      if(!blob)return;
+      const url=URL.createObjectURL(blob),link=document.createElement('a');
+      link.href=url;link.download=file;link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+    },'image/png');
+    refresh(false);
+  };
+  $('reset').onclick=()=>preset('earth',true);
+  for(const id of Object.keys(presets))$(id).onclick=()=>preset(id);
+  $('coverage').onclick=()=>{coverage=!coverage;refresh(false);};
+  $('color').onclick=()=>{colorOn=!colorOn;refresh(false);};
+  $('star').onclick=()=>{star=!star;refresh(false);};
+  $('detail').oninput=e=>{detail=Number(e.target.value);refresh(false);};
+  $('detail').ondblclick=e=>{detail=defaultDetail;e.target.value=detail;refresh(false);};
+  $('exposure').oninput=e=>{ev=Number(e.target.value);refresh(false);};
+  $('exposure').ondblclick=e=>{ev=0;e.target.value='0';refresh(false);};
+  window.addEventListener('keydown',e=>{
+    if(e.metaKey||e.ctrlKey||e.altKey)return;
+    if($('info').open){if(!e.repeat && e.key.toLowerCase()==='i')$('info').close();return;}
+    if(e.target.tagName==='INPUT'&&e.key.startsWith('Arrow'))return;
+    const keys={'1':'earth','2':'oblique','3':'side',r:'reset',s:'star',c:'color',e:'coverage',i:'about',f:'full',h:'hide'};
+    const id=keys[e.key.toLowerCase()];
+    if(id){e.preventDefault();if(!e.repeat)$(id).click();return;}
+    if(e.key==='Escape'&&document.body.classList.contains('quiet')){quiet();return;}
+    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','_'].includes(e.key)){
+      e.preventDefault();interrupt();
+      const dx=(e.key==='ArrowLeft')-(e.key==='ArrowRight'),dy=(e.key==='ArrowUp')-(e.key==='ArrowDown');
+      if(dx||dy)orbit(dx*11,dy*11);else if(!dolly((e.key==='-'||e.key==='_') ? .88 : 1/.88))return;
+      refresh();
+    }
+  });
+  window.addEventListener('resize',()=>refresh());
+  setTimeout(()=>$('help').classList.add('fade'),10000);
+  refresh(false);
+}
+start().catch(e=>fail(e.message==='Failed to fetch'?'Could not download the model. Check your connection and try again.':e.message));
+</script>
+__PAYLOAD__
+</body>
+</html>

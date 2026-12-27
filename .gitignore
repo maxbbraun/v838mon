@@ -1,0 +1,9 @@
+/build/
+/dist/
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+*.so
+*.dylib
+*.blend[0-9]*

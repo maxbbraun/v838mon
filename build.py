@@ -1,0 +1,113 @@
+"""Assemble the website and a standalone viewer with the Python standard library."""
+
+import base64
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import shutil
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parent
+WEB = ROOT / "web"
+BUILD = ROOT / "build"
+DIST = ROOT / "dist"
+RELEASE_SHA256 = "84dd8337c52892f9c683900a59d7be667c985126714840bec6e82116f81da0e1"
+SIZES = {"earthData": 1800**2 * 4, "data": 1200**2 * 360,
+         "sampling": 360**3, "bandRatios": 360**3 * 2}
+
+
+def model():
+    """Prefer a local fit. The release archive lets the viewer build independently."""
+    folder, archive = BUILD / "model", BUILD / "model.zip"
+    if folder.is_dir():
+        arrays = {k: (folder / (k + ".gz")).read_bytes() for k in SIZES}
+        scale = json.loads((folder / "emissivityScale.json").read_text())
+    elif archive.is_file():
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != RELEASE_SHA256:
+            raise ValueError("Unexpected model.zip checksum. See the model-v1 release.")
+        with ZipFile(archive) as f:
+            arrays = {k: f.read(k + ".gz") for k in SIZES}
+            scale = json.loads(f.read("emissivityScale.json"))
+    else:
+        raise SystemExit("Run the reconstruction or download model.zip into build/. See README.md.")
+    for key, data in arrays.items():
+        if data[:3] != b"\x1f\x8b\x08" or int.from_bytes(data[-4:], "little") != SIZES[key]:
+            raise ValueError(f"Unexpected volume format for {key}")
+    if not math.isfinite(scale) or scale <= 0:
+        raise ValueError("Unexpected emissivity scale")
+    return arrays, scale
+
+
+def template(scale):
+    cfg = json.loads((WEB / "config.json").read_text())
+    cfg["emissivityScale"] = scale
+    palette = json.loads((WEB / "palette.json").read_text())
+    v = ["vec2(%.9f,%.9f)" % tuple(row) for row in palette]
+    coefficients = (f"  vec2 offset={v[0]}+x.x*{v[1]}+x.y*{v[2]};\n"
+                    f"  vec2 slope={v[3]}+x.x*{v[4]}+x.y*{v[5]};")
+    fonts = WEB / "font"
+    css = "/* " + (fonts / "OFL.txt").read_text() + " */\n" + (fonts / "inter.css").read_text()
+    for path in fonts.glob("*.woff2"):
+        css = css.replace(path.name, "data:font/woff2;base64," + base64.b64encode(path.read_bytes()).decode())
+    html = (WEB / "viewer.html").read_text()
+    fields = dict(FONTS=css, CONFIG=json.dumps(cfg), COEFFICIENTS=coefficients)
+    for key, name in (("CSS", "style.css"), ("LOADER", "load.js"),
+                      ("HDR", "hdr.js"), ("COMPACT", "compact.js")):
+        fields[key] = (WEB / name).read_text()
+    for key, value in fields.items():
+        html = html.replace(f"__{key}__", value)
+    return html
+
+
+def blocks(data, size):
+    for start in range(0, len(data), size):
+        yield data[start:start + size]
+
+
+def site_parts(arrays):
+    """Split each gzip stream into cacheable parts without recompressing it."""
+    (DIST / "model").mkdir(parents=True, exist_ok=True)
+    manifest = {}
+    for key, data in arrays.items():
+        manifest[key] = []
+        for i, block in enumerate(blocks(data, 8 * 1024**2)):
+            digest = hashlib.sha256(block).hexdigest()[:14]
+            name = f"model/{key}-{i}-{digest}.bin"
+            (DIST / name).write_bytes(block)
+            manifest[key].append(dict(name=name, bytes=len(block)))
+    return manifest
+
+
+def write_viewer(html, arrays, manifest, offline):
+    dest = BUILD / "offline" if offline else DIST
+    dest.mkdir(exist_ok=True, parents=True)
+    for csv in ("Light-curves.csv", "Observations.csv"):
+        shutil.copyfile(ROOT / "data" / csv, dest / csv)
+    if offline:
+        manifest = {key: [dict(bytes=len(data))] for key, data in arrays.items()}
+    analytics = "" if offline else "<script>\n" + (WEB / "analytics.js").read_text() + "</script>"
+    html = html.replace("__ANALYTICS__", analytics).replace("__EMBEDDED__", json.dumps(offline))
+    begin, end = html.replace("__MANIFEST__", json.dumps(manifest)).split("__PAYLOAD__")
+    if re.search(r"__[A-Z0-9]+__", begin + end):
+        raise ValueError("Unresolved viewer template field")
+    path = dest / ("V838 Explorer.html" if offline else "index.html")
+    with path.open("wb") as out:
+        out.write(begin.encode())
+        if offline:
+            for key, data in arrays.items():
+                for block in blocks(data, 384 * 1024):
+                    out.write(f'<script type="application/octet-stream" data-field="{key}">'.encode())
+                    out.write(base64.b64encode(block))
+                    out.write(f"</script><script>part('{key}')</script>\n".encode())
+        out.write(end.encode())
+    print(path.relative_to(ROOT))
+
+
+if __name__ == "__main__":
+    arrays, scale = model()
+    html = template(scale)
+    manifest = site_parts(arrays)
+    for offline in (False, True):
+        write_viewer(html, arrays, manifest, offline)

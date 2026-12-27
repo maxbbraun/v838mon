@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.woff2 binary
+*.npz binary
+data/Observations.csv -text whitespace=cr-at-eol
+web/font/OFL.txt whitespace=-blank-at-eol
