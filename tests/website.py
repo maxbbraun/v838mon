@@ -19,8 +19,13 @@ local = (offline / "V838 Explorer.html").read_bytes()
 readme = Path("README.md").read_text()
 intro = escape(readme.split("\n\n", 2)[1], quote=False)
 references = readme.split("\n## References\n", 1)[1]
-papers = re.findall(r"^\d+\. \[.*?\]\((https://[^)]+)\)", references, re.M)
-assert papers and len(set(papers)) == len(papers)
+citations = re.findall(r"^\d+\. \[.*?\]\((https://[^)]+)\)", references, re.M)
+assert citations[0] == "https://archive.stsci.edu/missions-and-data/hst"
+assert len(set(citations)) == len(citations)
+with Path("data/Observations.csv").open(newline="") as f:
+    programs = sorted({row["file"].split("_")[1] for row in csv.DictReader(f)}, key=int)
+program_list = "HST programs " + ", ".join(programs[:-1]) + " and " + programs[-1]
+assert program_list in references
 images = sorted(Path("web/echoes").glob("*.jpg"))
 labels = [f"Hubble composite, {date.fromisoformat(image.stem):%B %Y}" for image in images]
 for doc in (site, local):
@@ -30,7 +35,8 @@ for doc in (site, local):
     formulas = re.findall(r'<annotation encoding="application/x-tex">(.*?)</annotation>', info)
     assert formulas == re.findall(r"^\$\$(.+)\$\$$", readme, re.M)
     links = re.findall(r'href="([^"]+)"', info.split('aria-labelledby="refs"')[1])
-    assert links == papers, "Keep the viewer and README references in the same order"
+    assert links == citations, "Keep the viewer and README references in the same order"
+    assert program_list in info
 
 assert len(images) == 6
 assert re.findall(rb'src="echoes/([^"]+)"', site) == [p.name.encode() for p in images]

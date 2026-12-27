@@ -88,23 +88,26 @@ Deployment uses the `cloudflare-pages` environment, restricted to `main`, with `
 
 ## References
 
-1. [An energetic stellar outburst accompanied by circumstellar light echoes](https://arxiv.org/abs/astro-ph/0303513)\
+1. [NASA/ESA Hubble Space Telescope observations of V838 Monocerotis, 2002–2012](https://archive.stsci.edu/missions-and-data/hst)\
+   We obtained the observations from the Mikulski Archive for Space Telescopes (MAST) at the Space Telescope Science Institute (STScI). The Association of Universities for Research in Astronomy, Inc., operates STScI under NASA contract NAS5-26555. The [78 image products](data/Observations.csv) come from HST programs 9587, 9588, 9694, 10089, 10392, 10618, 10913, 11217, 11713, 11968, 12297 and 12599.
+
+2. [An energetic stellar outburst accompanied by circumstellar light echoes](https://arxiv.org/abs/astro-ph/0303513)\
    H. E. Bond, A. Henden, Z. G. Levay, N. Panagia, W. B. Sparks, S. Starrfield, R. M. Wagner, R. L. M. Corradi and U. Munari (2003). [*Nature* **422**, 405–408](https://doi.org/10.1038/nature01508).
 
-2. [V838 Monocerotis: A Geometric Distance from Hubble Space Telescope Polarimetric Imaging of Its Light Echo](https://arxiv.org/abs/0711.1495)\
+3. [V838 Monocerotis: A Geometric Distance from Hubble Space Telescope Polarimetric Imaging of Its Light Echo](https://arxiv.org/abs/0711.1495)\
    W. B. Sparks, H. E. Bond, M. Cracraft, Z. Levay, L. A. Crause, M. A. Dopita, A. A. Henden, U. Munari, N. Panagia, S. G. Starrfield, B. E. Sugerman, R. M. Wagner and R. L. White (2008). [*The Astronomical Journal* **135**, 605–617](https://doi.org/10.1088/0004-6256/135/2/605).
 
-3. [Light echo of V838 Monocerotis: properties of the echoing medium](https://arxiv.org/abs/1210.4330)\
+4. [Light echo of V838 Monocerotis: properties of the echoing medium](https://arxiv.org/abs/1210.4330)\
    R. Tylenda and T. Kamiński (2012). [*Astronomy & Astrophysics* **548**, A23](https://doi.org/10.1051/0004-6361/201219858).
 
-4. [SiO maser astrometry of the red transient V838 Monocerotis](https://arxiv.org/abs/2004.01488)\
+5. [SiO maser astrometry of the red transient V838 Monocerotis](https://arxiv.org/abs/2004.01488)\
    G. N. Ortiz-León, K. M. Menten, T. Kamiński, A. Brunthaler, M. J. Reid and R. Tylenda (2020). [*Astronomy & Astrophysics* **638**, A17](https://doi.org/10.1051/0004-6361/202037712).
 
-5. [Scattering by Interstellar Dust Grains. I. Optical and Ultraviolet](https://arxiv.org/abs/astro-ph/0304060)\
+6. [Scattering by Interstellar Dust Grains. I. Optical and Ultraviolet](https://arxiv.org/abs/astro-ph/0304060)\
    B. T. Draine (2003). [*The Astrophysical Journal* **598**, 1017–1025](https://doi.org/10.1086/379118).
 
-6. [The Photometric Performance and Calibration of the Hubble Space Telescope Advanced Camera for Surveys](https://arxiv.org/abs/astro-ph/0507614)\
+7. [The Photometric Performance and Calibration of the Hubble Space Telescope Advanced Camera for Surveys](https://arxiv.org/abs/astro-ph/0507614)\
    M. Sirianni, M. J. Jee, N. Benítez, J. P. Blakeslee, A. R. Martel, G. Meurer, M. Clampin, G. De Marchi, H. C. Ford, R. Gilliland, G. F. Hartig, G. D. Illingworth, J. Mack and W. J. McCann (2005). [*Publications of the Astronomical Society of the Pacific* **117**, 1049–1112](https://doi.org/10.1086/444553).
 
-7. [Preparing Red-Green-Blue Images from CCD Data](https://arxiv.org/abs/astro-ph/0312483)\
+8. [Preparing Red-Green-Blue Images from CCD Data](https://arxiv.org/abs/astro-ph/0312483)\
    R. Lupton, M. R. Blanton, G. Fekete, D. W. Hogg, W. O’Mullane, A. Szalay and N. Wherry (2004). [*Publications of the Astronomical Society of the Pacific* **116**, 133–137](https://doi.org/10.1086/382245).
