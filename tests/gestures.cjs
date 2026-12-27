@@ -94,7 +94,7 @@ function opening({reduce=false,restored=false}={}){
   const gl={isContextLost:()=>false,TIMEOUT_EXPIRED:1,clientWaitSync:()=>0};
   const init=`let yaw=0,stopped=false,fastFrame=false,pending=0,settle=0,hdr=null,fence=1; function draw(fast){frames.push([yaw,fast]);}\n`;
   vm.runInNewContext(init+introSource+'\nrefresh(false);',{
-    document,window,gl,prior:restored,matchMedia:()=>pref,clearTimeout,AbortController,
+    document,window,gl,stage:{contains:()=>false},prior:restored,matchMedia:()=>pref,clearTimeout,AbortController,
     requestAnimationFrame(fn){assert(!queued);queued=fn;return 1},
     frames,
   });
@@ -102,9 +102,11 @@ function opening({reduce=false,restored=false}={}){
   step(0);return {window,document,frames,step,gl,pref};
 }
 const lap=opening();
-for(let ms=0;ms<=4200;ms+=16)lap.step(ms);
+for(let ms=16;ms<=848;ms+=16)lap.step(ms);
+assert(lap.frames.at(-1)[1]);
+lap.step(850);lap.step(4200);
 const angles=lap.frames.slice(1,-1).map(([angle,fast])=>{assert(fast);return angle;});
-assert(angles.length>180 && angles[0]<.01 && angles.at(-1)>2*Math.PI-.01);
+assert(angles.length===53 && angles[0]>0 && angles[0]<.01 && angles.at(-1)>2*Math.PI-.01);
 assert(angles.every((angle,i)=>!i||angle>=angles[i-1]&&angle<=2*Math.PI));
 assert.equal(lap.frames.at(-1)[0],0);assert(!lap.frames.at(-1)[1]);
 for(const opts of [{reduce:true},{restored:true}]){
@@ -121,12 +123,12 @@ for(const event of ['pointerdown','keydown','wheel','input','click','change']){
   assert.equal(o.frames.at(-1)[0],yaw);assert(!o.frames.at(-1)[1]);
 }
 const delayed=opening();
-for(let ms=200;ms<1400;ms+=16)delayed.step(ms);
+for(let ms=16;ms<320;ms+=16)delayed.step(ms);
 const angle=delayed.frames.at(-1)[0];
 delayed.gl.clientWaitSync=()=>1;delayed.step(1600);
 delayed.gl.clientWaitSync=()=>0;delayed.step(2300);
 const delta=delayed.frames.at(-1)[0]-angle;
-assert(delta>0&&delta<10*Math.PI/180);
+assert(delta>0&&delta<25*Math.PI/180);
 for(let ms=2316;ms<5600;ms+=16)delayed.step(ms);
 assert.equal(delayed.frames.at(-1)[0],0);assert(!delayed.frames.at(-1)[1]);
 const background=opening();

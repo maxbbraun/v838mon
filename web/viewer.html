@@ -672,7 +672,11 @@ async function start(){
     intro.abort();intro=null;fastFrame=false;
   }
   if(intro){
-    const stop=()=>{endIntro();refresh(false);};
+    const stop=e=>{
+      endIntro();
+      // Keep the moving buffer during handoff so the first drag stays responsive.
+      refresh(e.type==='pointerdown'&&stage.contains(e.target));
+    };
     const options={capture:true,passive:true,signal:intro.signal};
     for(const type of ['pointerdown','wheel','keydown','click','input'])window.addEventListener(type,stop,options);
     reduced.addEventListener?.('change',stop,options);
@@ -694,16 +698,15 @@ async function start(){
       pending=requestAnimationFrame(nextFrame);return;
     }
     if(intro&&lastTurn!==null){
-      if(now<lastTurn){pending=requestAnimationFrame(nextFrame);return;}
       // A delayed frame must not skip past an entire view of the cloud.
-      turnMs+=Math.min(now-lastTurn,65);lastTurn=now;
-      const t=Math.min(1,turnMs/3250);
+      turnMs+=Math.min(now-lastTurn,48);lastTurn=now;
+      const t=Math.min(1,turnMs/850);
       if(t===1){yaw=0;endIntro();}
       else{yaw=2*Math.PI*turn(t);fastFrame=true;}
     }
     draw(fastFrame);
     if(intro&&!stopped){
-      lastTurn??=now+180;
+      lastTurn??=now;
       pending=requestAnimationFrame(nextFrame);
     }
   }
