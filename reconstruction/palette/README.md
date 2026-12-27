@@ -35,4 +35,4 @@ With $t=\sqrt{\mathrm{clip}(Y,0.15,0.80)}$, the regression uses the row $(1,u,v,
 
 Both modes use this palette with a soft limit on chroma near the sRGB boundary. HDR starts with the same displayed RGB values as SDR. It decodes the sRGB transfer function, multiplies all three linear channels by a single gain per pixel, then encodes extended sRGB. This preserves each pixel’s chromaticity before the operating system maps it to the display.
 
-The projected intensity and local brightness set the gain, up to 1.35× for dust and 2× for the illustrative stellar core. These are display choices. The model does not predict absolute screen luminance.
+The highlight layer is transparent wherever the SDR image stays unchanged. Projected intensity and local brightness set the gain, up to 1.35× for dust. A common limit keeps the brightest dust channel within 1.20× SDR white. The illustrative stellar core can reach 2× SDR white. These are display choices. The model does not predict absolute screen luminance.

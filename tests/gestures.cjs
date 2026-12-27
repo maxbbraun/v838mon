@@ -24,3 +24,41 @@ down(100,1,{button:2,pointerType:'mouse'});up();isHidden(true);
 down();up();isHidden(false);send('lostpointercapture');isHidden(false);
 hide.onclick();down(100,1,{pointerType:'mouse'});up(100,1,{pointerType:'mouse'});isHidden(false);
 console.log('Touch jitter, tap, double-click, orbit, two pinch release orders, pan, cancellation, capture loss, wheel, right-click and mouse restore passed.');
+
+// Exercise the real camera, including intermediate animation frames.
+const nodes={},win={addEventListener:stage.addEventListener};
+const $=id=>nodes[id]??={classList:{add:noop},click(){this.onclick()}};
+const canvas={clientWidth:390,clientHeight:844};
+Object.assign(stage,canvas);
+const cfg=JSON.parse(src.match(/const cfg=(.*?);/)[1]);
+let tick;
+const camera=vm.runInNewContext([
+  src.slice(src.indexOf('  const D=Math.PI/180'),src.indexOf('  function readout(')),
+  src.slice(src.indexOf('  function interrupt()'),end),
+  src.slice(src.indexOf("  $('reset').onclick="),src.indexOf("  window.addEventListener('resize'")),
+  '({snapshot,frame})'
+].join('\n'),{cfg,canvas,stage,$,window:win,refresh:noop,performance:{now:()=>time},
+  document:{body:{classList:{contains:()=>false}}},matchMedia:()=>({matches:false}),
+  requestAnimationFrame:fn=>{tick=fn;return 1},cancelAnimationFrame:noop});
+const key=k=>win.keydown({key:k,target:canvas,preventDefault:noop});
+function framing(){
+  const {center,zoom}=camera.snapshot();
+  return [...center,zoom,camera.frame(),camera.frame(800,1280)];
+}
+const initial=framing();
+assert.deepEqual(initial,[...cfg.center,1,cfg.span*844/390,cfg.span]);
+key('+');down();move(135,1,{shiftKey:true});up(135);
+const locked=framing();
+assert.notEqual(locked[0],initial[0]);assert(locked[3]>1);
+down();move(362);up(362);assert.deepEqual(framing(),locked);
+assert(Math.abs(camera.snapshot().yaw)>1.5);
+for(let i=0;i<24;i++){key('ArrowUp');assert.deepEqual(framing(),locked);}
+assert(camera.snapshot().pitch>1.5);
+for(const [id,degrees] of [['2',35],['3',90],['1',0]]){
+  key(id);
+  for(const dt of [120,240,480]){tick(time+dt);assert.deepEqual(framing(),locked);}
+  assert(Math.abs(camera.snapshot().yaw-degrees*Math.PI/180)<1e-9);
+  time+=480;
+}
+key('r');tick(time+480);assert.deepEqual(framing(),initial);
+console.log('Drag, arrow keys and animated presets preserve pan and scale. Reset restores the Earth framing.');

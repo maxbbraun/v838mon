@@ -518,10 +518,8 @@ async function start(){
   }
   function frame(h=canvas.clientHeight,w=canvas.clientWidth){
     const base=cfg.span||Math.max(...bounds)*1.10;
-    // Fit the entire depth axis from the side, including on portrait displays.
-    const [r,v]=basis();
-    const depth=2*Math.max(cfg.max[2]-target[2],target[2]-cfg.min[2])+.6;
-    return Math.max(base,base*h/w,depth*Math.abs(r[2])*h/w,depth*Math.abs(v[2]))/zoom;
+    // Keep the same light-years per pixel as the camera orbits.
+    return Math.max(base,base*h/w)/zoom;
   }
   function readout(span,d){
     const height=canvas.clientHeight;
@@ -688,7 +686,7 @@ async function start(){
     function tick(now){
       const t=duration?clamp((now-start)/duration,0,1):1,f=t*t*(3-2*t);
       yaw=from+da*f;pitch=elev+(b*D-elev)*f;
-      center=c0.map((x,i)=>x+(target[i]-x)*f);zoom=z0+(1-z0)*f;
+      if(reset){center=c0.map((x,i)=>x*(1-f)+target[i]*f);zoom=z0*(1-f)+f;}
       if(t<1){refresh();motion=requestAnimationFrame(tick);}
       else{yaw=a*D;pitch=b*D;refresh(false);motion=0;}
     }

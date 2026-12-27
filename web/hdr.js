@@ -1,6 +1,5 @@
-// Present a separate extended-sRGB canvas over the normal WebGL image. The
-// volume stays in WebGL. Copy the SDR frame and a gain map before the drawing buffer is
-// discarded. A missing API, a rejected format, or a device loss leaves SDR.
+// The WebGL canvas remains visible through a transparent HDR highlight layer.
+// Copy both inputs before the drawing buffer is discarded. Any failure leaves SDR.
 function highRange(onChange){
   if(!window.isSecureContext || !navigator.gpu)return null;
   const range=matchMedia('(dynamic-range: high)');
@@ -32,10 +31,11 @@ function highRange(onChange){
       device.addEventListener('uncapturederror',close);
       const format='rgba16float';
       device.pushErrorScope('validation');
-      context.configure({device,format,colorSpace:'srgb',alphaMode:'opaque',toneMapping:{mode:'extended'}});
+      context.configure({device,format,colorSpace:'srgb',alphaMode:'premultiplied',toneMapping:{mode:'extended'}});
       const config=context.getConfiguration();
       const error=await device.popErrorScope();
-      if(error||config?.toneMapping?.mode!=='extended'||config.format!==format)return close();
+      if(error||config?.toneMapping?.mode!=='extended'||config.format!==format||
+         config.alphaMode!=='premultiplied')return close();
       const module=device.createShaderModule({code:`
         @vertex fn vs(@builtin(vertex_index) i:u32) -> @builtin(position) vec4f {
           let p=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));
@@ -44,12 +44,18 @@ function highRange(onChange){
         @group(0) @binding(0) var inputFrame:texture_2d<f32>;
         @group(0) @binding(1) var gainMap:texture_2d<f32>;
         @fragment fn fs(@builtin(position) p:vec4f) -> @location(0) vec4f {
-          let c=textureLoad(inputFrame,vec2i(p.xy),0).rgb;
           let extra=textureLoad(gainMap,vec2i(p.xy),0).r;
-          if(extra==0.){return vec4f(c,1.);}
+          // Leave unchanged pixels on the original SDR surface. Only replace
+          // highlights, avoiding any blending in gamma-encoded space.
+          if(extra==0.){return vec4f(0.);}
+          let c=textureLoad(inputFrame,vec2i(p.xy),0).rgb;
           // One common gain on linear light keeps all RGB ratios fixed.
           let linear=select(c/12.92,pow((c+.055)/1.055,vec3f(2.4)),c>vec3f(.04045));
-          let light=linear*(1.+extra);
+          // Limit all three channels together before a display can clip the
+          // strongest one. Only the stellar core requests more than 35% gain.
+          let peak=max(linear.r,max(linear.g,linear.b));
+          let ceiling=1.20+.80*smoothstep(.35,1.,extra);
+          let light=linear*min(1.+extra,ceiling/max(peak,1e-6));
           let result=select(12.92*light,1.055*pow(light,vec3f(1./2.4))-.055,light>vec3f(.0031308));
           return vec4f(result,1.);
         }`});
@@ -77,7 +83,7 @@ function highRange(onChange){
           device.queue.copyExternalImageToTexture({source:canvas},{texture:image,colorSpace:'srgb'},[width,height]);
           const encoder=device.createCommandEncoder();
           const pass=encoder.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),
-            loadOp:'clear',clearValue:[0,0,0,1],storeOp:'store'}]});
+            loadOp:'clear',clearValue:[0,0,0,0],storeOp:'store'}]});
           pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.draw(3);pass.end();
           device.queue.submit([encoder.finish()]);
           if(!screen.isConnected)stage.append(screen);

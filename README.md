@@ -14,7 +14,9 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 
 Open [localhost:8000](http://localhost:8000) or the standalone file in `build/offline/`. The [model download](https://github.com/maxbbraun/v838mon/releases/tag/model-v1) is 66 MB. The build checks its SHA-256 digest. Only the Python standard library is needed for this step.
 
-[The viewer](web/) renders the volume in WebGL 2. On supported displays WebGPU extends bright filaments and the stellar core above SDR white. PNG exports use SDR. The web build enables Analytics only on the two production hostnames. The offline viewer contains no Analytics tag.
+[The viewer](web/) renders the volume in WebGL 2. On supported displays WebGPU extends bright filaments and the stellar core above SDR white. PNG exports use SDR. Orbiting and camera presets preserve pan and zoom. Reset restores the initial Earth framing.
+
+The web build enables Analytics only on the two production hostnames. The offline viewer contains no Analytics tag.
 
 ## Reconstruct from the observations
 
