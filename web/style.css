@@ -68,19 +68,17 @@ body:has(#status:not([hidden]))::before{content:"";position:fixed;inset:auto 0 0
 #status.error :is(#percent,progress){display:none}
 #retry{margin-top:9px;background:none;color:#fff;text-decoration:underline;text-decoration-thickness:var(--stroke);text-underline-offset:7px;border-radius:0}
 dialog{width:min(706px,100vw);max-width:none;max-height:100dvh;
-  padding:0 max(28px,env(safe-area-inset-right)) calc(27px + env(safe-area-inset-bottom)) max(28px,env(safe-area-inset-left));border:0;
+  padding:calc(27px + env(safe-area-inset-top)) max(28px,env(safe-area-inset-right)) calc(27px + env(safe-area-inset-bottom)) max(28px,env(safe-area-inset-left));border:0;
   background:black;color:#ccc;user-select:text;font:inherit;font-size:14px;line-height:1.53;scrollbar-color:#555 black;scrollbar-width:thin;overscroll-behavior:contain}
 dialog::backdrop{background:black}
-dialog h2{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:1;background:black;
-  margin:0 -9px 5px 0;padding:calc(20px + env(safe-area-inset-top)) 0 5px;
-  font-size:clamp(21px,2vw,26px);font-weight:550;letter-spacing:-.04em;color:white;line-height:1.14;outline:0}
-dialog #dismiss{border-radius:0;color:white;background:none}
+dialog .dialog-tools{position:fixed;top:var(--top);right:var(--right);z-index:1;display:flex;justify-content:flex-end}
+dialog #dismiss{width:44px;height:44px;border-radius:0;color:white;background:none}
 dialog #dismiss:focus-visible{outline-offset:-3px;outline-width:1px}
 dialog #dismiss svg{width:21px;height:21px}
 dialog #dismiss:hover svg{stroke-width:2}
-dialog h2+p{color:#eee}
+dialog > p:first-of-type{color:#eee}
 dialog p{margin:0;text-wrap:pretty}
-dialog h3{font-size:15px;color:white;letter-spacing:-.018em;margin:19px 0 5px;font-weight:560}
+dialog h2{font-size:15px;color:white;letter-spacing:-.018em;margin:19px 0 5px;font-weight:560}
 dialog i{font:italic 1.09em/1 Georgia,serif;color:#f3f3f3}
 dialog sub{line-height:0}
 dialog .formula{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px 38px;margin:9px 0 12px;color:var(--fg)}
@@ -107,6 +105,10 @@ dialog ::selection,#status::selection{background:#fff;color:#111}
  .slider label{width:100%;padding-inline:5px;gap:8px}
  .slider input[type=range]{flex:1;width:0;min-width:0}
 }
+@media(max-width:819px){
+ dialog{padding-top:0;scroll-padding-top:calc(48px + env(safe-area-inset-top))}
+ dialog .dialog-tools{position:sticky;top:0;right:auto;margin-right:-13px;padding-top:calc(4px + env(safe-area-inset-top));background:black}
+}
 @media(max-width:740px){
  .tools{gap:2px;padding:4px;border-radius:13px}
  .tools button.icon{width:38px}
@@ -129,7 +131,6 @@ dialog ::selection,#status::selection{background:#fff;color:#111}
  #detailGroup{grid-area:contrast}
  #readout{bottom:calc(var(--bottom) + 137px)}
  dialog{padding:0 max(20px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));font-size:14px;line-height:1.52}
- dialog h2{font-size:clamp(18px,5.1vw,22px);padding:calc(12px + env(safe-area-inset-top)) 0 5px}
  dialog .formula{gap:10px 19px}
  dialog math{font-size:clamp(15px,4.6vw,18px)}
  dialog footer{display:block}
