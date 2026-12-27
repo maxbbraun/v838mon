@@ -15,7 +15,9 @@ Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan. Choose **Earth**,
 - **Star** adds an illustrative core, red halo and diffraction spikes inspired by Hubble images.
 - **Slice** isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). Drag the handles to resize it or the white segment to move it. The center tick marks the star.
 - **Exposure** adjusts overall brightness. **Contrast** brings out local detail.
-- **Save** downloads a JPEG with the site link and your view settings in its metadata. Both the viewer and saved images support [HDR](reconstruction/palette/#display).
+- **Save** downloads a JPEG with the site link and your view settings in its metadata.
+
+Both the viewer and saved images support [HDR](reconstruction/palette/#display).
 
 ### Run locally
 
