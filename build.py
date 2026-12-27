@@ -98,7 +98,8 @@ def write_viewer(html, arrays, manifest, offline):
     if not offline:
         head = '<link rel="canonical" href="https://v838mon.cloud/">\n'
         head += "<script>\n" + (WEB / "analytics.js").read_text() + "</script>"
-        shutil.copyfile(WEB / "_headers", dest / "_headers")
+        for rule in ("_headers", "_redirects"):
+            shutil.copyfile(WEB / rule, dest / rule)
     html = html.replace("__SITE_HEAD__", head).replace("__EMBEDDED__", json.dumps(offline))
     begin, end = html.replace("__MANIFEST__", json.dumps(manifest)).split("__PAYLOAD__")
     if re.search(r"__[A-Z0-9]+__", begin + end):

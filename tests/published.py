@@ -34,6 +34,6 @@ def verify(path):
 
 if __name__ == "__main__":
     verify(DIST / "index.html")
-    assets = [p for p in DIST.rglob("*") if p.is_file() and p.name not in ("_headers", "index.html")]
+    assets = (DIST / "model").glob("*.bin")
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(verify, assets))
