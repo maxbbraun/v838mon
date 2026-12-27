@@ -58,7 +58,12 @@ def pack():
         raise ValueError("Expected a 360 × 360 × 360 × 2 uint8 band grid")
     for name, array in (("earthData", earth), ("earthSampled", sampled), ("bandRatios", colors)):
         path = output / (name + ".gz")
-        data = gzip.compress(array.tobytes(), compresslevel=4, mtime=0)
+        # Group like bytes in the Earth views. Difference successive rows
+        # in that stream, or successive depth planes in the color grid.
+        if name != "bandRatios":
+            array = np.moveaxis(array, -1, 0).reshape(-1, array.shape[1])
+        delta = np.diff(array, axis=0, prepend=np.zeros_like(array[:1]))
+        data = gzip.compress(delta.tobytes(), compresslevel=8, mtime=0)
         path.write_bytes(data)
         print(path, len(data), "bytes", flush=True)
 

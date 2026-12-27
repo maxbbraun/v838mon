@@ -32,7 +32,7 @@ for(const kind of ['data','sampling','bandRatios']){
 }
 assert.throws(()=>reduceSlab(new Uint8Array(4),2,2,1,'other'),/encoding/);
 
-// Only emissivity uses depth differences. Check every stream in both viewers.
+// Exercise the plane and row predictors in both viewers.
 const {gzipSync}=require('node:zlib');
 const {createHash,webcrypto}=require('node:crypto');
 const loader=fs.readFileSync(__dirname+'/../web/load.js','utf8');
@@ -43,7 +43,9 @@ function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
   const manifest={},chunks=new Map(),progress=[];
   const bar={set value(v){progress.push(v)}};
   for(const id of ids){
-    const compressed=gzipSync(id==='data'?deltas:original);
+    const stride={data:4,sampling:4,bandRatios:8,earthData:2,earthSampled:2}[id];
+    const raw=id.startsWith('earth')?original.map((_,i)=>original[(i%4)*4+(i>>2)]):original;
+    const compressed=gzipSync(raw.map((v,i)=>i<stride?v:v-raw[i-stride]));
     manifest[id]=[compressed.subarray(0,5),compressed.subarray(5)].map((part,i)=>{
       const hash=createHash('sha256').update(part).digest('hex').slice(0,14);
       const name=`model/${id}-${i}-${hash}.bin`;
@@ -51,8 +53,8 @@ function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
       return {name,bytes:part.length};
     });
   }
-  const api=vm.runInNewContext(loader+'\n({restoreDepthDeltas,decompress,incoming})',{
-    __MANIFEST__:manifest,__EMBEDDED__:embedded,cfg:{nx:2,ny:2,nz:4},
+  const api=vm.runInNewContext(loader+'\n({restoreDepthDeltas,decompress,earthPixels,remoteStream,incoming})',{
+    __MANIFEST__:manifest,__EMBEDDED__:embedded,cfg:{nx:2,ny:2,nz:2,earthSize:2,supportSize:2},
     ReadableStream,TransformStream,DecompressionStream,AbortController,crypto:webcrypto,
     // Trigger stalled reads and retry delays on the next event loop turn.
     setTimeout:setImmediate,clearTimeout:clearImmediate,$:id=>id==='progress'?bar:{},
@@ -67,9 +69,10 @@ function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
 }
 async function checkStreams(){
   for(const embedded of [false,true]){
-    const {decompress}=setup(embedded);
+    const {decompress,earthPixels}=setup(embedded);
     for(const id of streams){
-      const bytes=new Uint8Array(await new Response(decompress(id)).arrayBuffer());
+      const bytes=id.startsWith('earth')?new Uint8Array(await earthPixels(id)):
+        new Uint8Array(await new Response(decompress(id,id==='bandRatios'?8:4)).arrayBuffer());
       assert.deepEqual(bytes,original,id);
     }
   }
@@ -112,7 +115,7 @@ async function checkRetry(failures,error){
   }
   const {decompress,progress,manifest}=setup(false,respond,['data']);
   const [first,last]=manifest.data;
-  const body=new Response(decompress('data')).arrayBuffer();
+  const body=new Response(decompress('data',4)).arrayBuffer();
   if(error)await assert.rejects(body,error);
   else assert.deepEqual(new Uint8Array(await body),original);
   const retries=failures.length-(error?1:0);
@@ -135,4 +138,44 @@ test('Missing and persistently damaged parts stop retrying',async()=>{
   await checkRetry([403],/403/);
   await checkRetry([404,404,404],/Could not download/);
   await checkRetry(['corrupt','corrupt','corrupt'],/Could not download/);
+});
+test('Depth deltas wrap per byte across arbitrary chunk and plane boundaries',async()=>{
+  const {restoreDepthDeltas}=setup(false);
+  assert.throws(()=>restoreDepthDeltas(0),/plane size/);
+  // The first two planes cover all 65,536 pairs of byte values. Stagger
+  // adjacent lanes so a carry into the next byte changes the result.
+  const n=256*256;
+  const input=Uint8Array.from({length:2*n},(_,i)=>i<n?(i>>8)+67*(i%4):i);
+  for(const [planeSize,widths] of [[n,[2*n]],[1024,[1027,0,37,4096,1,7]],[31,[1,129,43,64]],[3,[7,1024]]]){
+    const expected=input.slice();
+    for(let i=planeSize;i<expected.length;i++)expected[i]+=expected[i-planeSize];
+    let pos=0,part=0;
+    const raw=new ReadableStream({pull(controller){
+      if(pos===input.length){controller.close();return;}
+      const length=Math.min(widths[part%widths.length],input.length-pos);
+      const padding=part++%4;
+      const chunk=new Uint8Array(length+7).subarray(padding,padding+length);
+      chunk.set(input.subarray(pos,pos+length));
+      controller.enqueue(chunk);
+      pos+=length;
+    }});
+    const decoded=new Response(raw.pipeThrough(restoreDepthDeltas(planeSize)));
+    assert.deepEqual(new Uint8Array(await decoded.arrayBuffer()),expected);
+  }
+});
+test('Cancelling the stream stops the pending download without retrying',async()=>{
+  let requests=0,aborted=false;
+  const {remoteStream}=setup(false,(bytes,{signal})=>{
+    if(++requests===1)return new Response(bytes);
+    return new Promise((resolve,reject)=>{
+      signal.addEventListener('abort',()=>{aborted=true;reject(signal.reason);});
+    });
+  },['data']);
+  const reader=remoteStream('data').getReader();
+  await reader.read();
+  assert.equal(requests,2);
+  await reader.cancel();
+  await new Promise(setImmediate);
+  assert(aborted);
+  assert.equal(requests,2);
 });

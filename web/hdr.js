@@ -67,9 +67,11 @@ function canvasJPEG(){
 
 // Start both snapshots in the same task. Restore the SDR image before
 // yielding so interaction can continue while the two JPEGs are encoded.
-async function captureJPEG(draw){
-  let map;
-  try{draw(true);map=canvasJPEG();}finally{draw(false);}
+async function captureJPEG(draw,map){
+  // Switching between color and grayscale leaves the gain map unchanged.
+  try{
+    if(!map){draw(true);map=canvasJPEG();}
+  }finally{draw(false);}
   return Promise.all([canvasJPEG(),map]);
 }
 
@@ -88,16 +90,24 @@ function highRange(onChange){
   }
   function presenter(){
     let shown=null,pending=0,serial=0,latest=0,closed=false;
+    // Keep the two most recent settled views compressed for comparisons.
+    // Only the visible image needs to stay decoded.
+    const recent=new Map();
+    let shownKey=null;
     function close(){
       closed=true;
+      recent.clear();
       if(shown){shown.remove();URL.revokeObjectURL(shown.src);shown=null;}
       canvas.style.visibility='';
       if(active?.close===close)active=null;
     }
-    async function present(draw){
+    async function present(draw,view=null,color=true){
       const frame=++serial;
+      const key=view&&view+':'+color;
+      if(key&&key===shownKey){latest=frame;return;}
       pending++;
       let url,timer,finished=false;
+      let cached=recent.get(key);
       try{
         // Hide the canvas only at startup. During a display change, keep the
         // previous image visible until the new gain map finishes decoding.
@@ -106,9 +116,13 @@ function highRange(onChange){
         image.alt='';image.draggable=false;
         image.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;dynamic-range-limit:no-limit';
         const decode=async()=>{
-          const [sdr,extra]=await captureJPEG(draw);
-          if(finished||closed||frame<latest)return;
-          url=URL.createObjectURL(gainMapJPEG(sdr,extra));
+          if(!cached){
+            const map=view&&recent.get(view+':'+!color)?.map;
+            const [sdr,extra]=await captureJPEG(draw,map);
+            if(finished||closed||frame<latest)return;
+            cached={blob:gainMapJPEG(sdr,extra),map:extra};
+          }
+          url=URL.createObjectURL(cached.blob);
           image.src=url;
           await image.decode();
         };
@@ -121,6 +135,12 @@ function highRange(onChange){
           URL.revokeObjectURL(shown.src);
         }else stage.append(image);
         shown=image;url=null;
+        shownKey=key;
+        if(key){
+          recent.delete(key);
+          recent.set(key,cached);
+          if(recent.size>2)recent.delete(recent.keys().next().value);
+        }
         canvas.style.visibility='';
       }catch{
         if(!closed&&frame===serial){close();onChange();}

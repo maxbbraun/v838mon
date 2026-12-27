@@ -75,13 +75,15 @@ def pack():
     assert raw.shape == (360, 1200, 1200) and raw.dtype == np.float32
     assert support.shape == (360, 360, 360) and support.dtype == np.uint8
     web.mkdir(exist_ok=True)
-    sampling = gzip.compress(support.tobytes(), compresslevel=5, mtime=0)
+    # Unsigned differences wrap modulo 256, as in the emissivity stream.
+    delta = np.diff(support, axis=0, prepend=np.zeros_like(support[:1]))
+    sampling = gzip.compress(delta.tobytes(), compresslevel=8, mtime=0)
     (web/"sampling.gz").write_bytes(sampling)
     print(f"sampling.gz  {len(sampling):,} bytes")
     data, scale = encode_emissivity(raw)
     (web/"data.gz").write_bytes(data)
     print(f"data.gz  {len(data):,} bytes")
-    (web/"emissivityScale.json").write_text(json.dumps({"encoding": "cbrt-delta-v2", "scale": scale})+"\n")
+    (web/"emissivityScale.json").write_text(json.dumps({"encoding": "cbrt-delta", "scale": scale})+"\n")
     print("Emissivity scale", scale)
 
 

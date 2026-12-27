@@ -15,7 +15,7 @@ WEB = ROOT / "web"
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 SITE_URL = "https://v838mon.cloud"
-RELEASE_SHA256 = "beace9bd006ac2c67214da62322cc046f856436d9e87110ca446c5035ebbfa95"
+RELEASE_SHA256 = "4f1851d648e125bf0e9c96c8316f599eb2dbf6572d0224132c89cc3d381eae8e"
 SIZES = {"earthData": 1800**2 * 4, "data": 1200**2 * 360,
          "sampling": 360**3, "bandRatios": 360**3 * 2, "earthSampled": 1800**2 * 4}
 
@@ -34,8 +34,8 @@ def model():
             scale = json.loads(f.read("emissivityScale.json"))
     else:
         raise SystemExit("Run the reconstruction or download model.zip into build/. See README.md.")
-    if not isinstance(scale, dict) or scale.get("encoding") != "cbrt-delta-v2":
-        raise ValueError("Incompatible model format. Repack the density fit or use the archive linked in README.md.")
+    if not isinstance(scale, dict) or scale.get("encoding") != "cbrt-delta":
+        raise ValueError("Incompatible model format. Repack the density and color grids or use the archive linked in README.md.")
     scale = scale["scale"]
     for key, data in arrays.items():
         if data[:3] != b"\x1f\x8b\x08" or int.from_bytes(data[-4:], "little") != SIZES[key]:

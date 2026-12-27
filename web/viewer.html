@@ -430,7 +430,7 @@ async function upload(gl,id,{nx,ny,nz},reductions){
   }
   gl.texStorage3D(gl.TEXTURE_3D,1,pair?gl.RG8:gl.R8,w,h,nz);
   check();
-  const stream=decompress(id).getReader();
+  const stream=decompress(id,slice).getReader();
   function transfer(){
     if(pos%slice!==0||z+pos/slice>nz)throw Error('Invalid volume size.');
     let bytes=raw;
@@ -515,8 +515,7 @@ async function start(){
   try{hdr=highRange(()=>{if(interactive&&!pending&&!settle)refresh(false);});}catch{}
   async function uploadEarth(id,unit){
     const n=cfg.earthSize;
-    const pixels=new Uint8Array(await new Response(decompress(id)).arrayBuffer());
-    if(pixels.length!==n*n*4)throw Error('Invalid Earth projection size.');
+    const pixels=await earthPixels(id);
     gl.activeTexture(gl.TEXTURE0+unit);
     texture(gl.TEXTURE_2D);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
@@ -665,7 +664,9 @@ async function start(){
     const [r,v,d]=basis(),[lo,hi]=sliceBounds();
     const fullDepth=lo[2]===cfg.min[2]&&hi[2]===cfg.max[2];
     const useEarth=front&&d[2]>.99999999&&fullDepth;
-    const key=[w,h,zoom,yaw,pitch,...center,preview,...lo,...hi].join(',');
+    const projectionKey=(width,height,fast)=>
+      [width,height,zoom,yaw,pitch,...center,fast,...lo,...hi].join(',');
+    const key=projectionKey(w,h,preview);
     if(!preview&&alternate&&alternate.key!==key){
       gl.deleteTexture(alternate.texture);alternate=null;
     }
@@ -677,6 +678,13 @@ async function start(){
       return draw(true);
     }
     const next=[w,h].join(',');
+    // A tone slider can use the preview while keeping the full ray integral.
+    const fullView=buffer[0];
+    if(preview&&!useEarth&&fullView?.coverage===coverage&&
+       fullView.key===projectionKey(fullView.w,fullView.h,false)){
+      if(alternate)gl.deleteTexture(alternate.texture);
+      alternate=fullView;dims='';
+    }
     if(dims!==next){
       sizeCanvas(canvas,w,h);
       allocate(w,h);toneKey='';dims='';
@@ -703,6 +711,9 @@ async function start(){
     const displayed=project(preview,r,v,d,span,h,save,{lo,hi,useEarth,key});
     if(fence)gl.deleteSync(fence);
     fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    // A cached HDR image can leave the canvas untouched. Submit the fence
+    // explicitly so WebKit can signal it even without a canvas repaint.
+    if(!preview&&hdr?.current)gl.flush();
     readout(span,d);
     if(first&&interactive&&!stopped){first=false;$('status').hidden=true;$('hud').hidden=false;document.body.dataset.ready='true';}
     return displayed;
@@ -751,7 +762,10 @@ async function start(){
       render();
     };
     if(save)return exportJPEG(drawPass,cfg.source,exportSettings(span,lo,hi,useEarth,containsStar));
-    if(hdr?.current)return hdr.current.present(drawPass);
+    if(hdr?.current){
+      const view=preview?null:[key,coverage,ev,detail,star&&containsStar].join(':');
+      return hdr.current.present(drawPass,view,colorOn);
+    }
     drawPass(false);
   }
   if(front){

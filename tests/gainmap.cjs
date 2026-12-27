@@ -74,9 +74,9 @@ async function switching(){
   move(true);
   assert.equal(changes,1);
   const presenter=hdr.current;
-  async function frame(){
+  async function frame(key,color=true){
     const started=new Promise(resolve=>decoding=resolve);
-    const finished=presenter.present(map=>passes.push(map));
+    const finished=presenter.present(map=>passes.push(map),key,color);
     const job=await Promise.race([started,finished]);
     assert.ok(job?.image,'Missing decode');
     return {image:job.image,finish(){job.done();return finished;}};
@@ -95,6 +95,23 @@ async function switching(){
   const old=await frame(),recent=await frame();
   await recent.finish();await old.finish();
   assert.equal(shown,recent.image);
+  assert.deepEqual([...urls],[shown.src]);
+  const a=await frame('a');await a.finish();
+  const b=await frame('b');await b.finish();
+  const count=passes.length;
+  const back=await frame('a');await back.finish();
+  assert.equal(passes.length,count);
+  const slow=await frame('b');
+  await presenter.present(()=>assert.fail('Re-encoded the visible frame'),'a');
+  await slow.finish();
+  assert.equal(shown,back.image);
+  const c=await frame('c');await c.finish();
+  const evicted=await frame('b');await evicted.finish();
+  assert.equal(passes.length,count+4);
+  const gray=await frame('b',false);await gray.finish();
+  assert.deepEqual(passes.slice(count+4),[false]);
+  const color=await frame('b',true);await color.finish();
+  assert.equal(passes.length,count+5);
   assert.deepEqual([...urls],[shown.src]);
   const last=await frame();
   hdr.stop();await last.finish();
