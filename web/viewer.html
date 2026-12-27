@@ -21,7 +21,7 @@ __SITE_HEAD__
 </div>
 <div id="hud" hidden>
 <header>
-  <div class="heading"><h1>V838 Monocerotis</h1><p id="meta">Light echo tomography</p></div>
+  <div class="heading"><h1>V838 Monocerotis</h1><p id="meta">Light echo tomography · Hubble</p></div>
   <div class="tools">
     <button class="icon" id="about" title="Methods and sources (I)" aria-label="Methods and sources"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1 0h2"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg></button>
     <button class="icon" id="save" title="Save this view as a PNG" aria-label="Save the current view as a PNG"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
@@ -40,14 +40,14 @@ __SITE_HEAD__
       <button id="oblique" title="Oblique view (2)" aria-pressed="false"><span>Oblique</span></button>
       <button id="side" title="View from the west (3)" aria-pressed="false"><span>Side</span></button>
     </div>
-    <span class="separator" id="firstSep"></span>
+    <span class="separator"></span>
     <div class="group settings" role="group" aria-label="Display settings">
       <button class="icon" id="coverage" title="Interpolate · Include dust inferred between observations (E)" aria-label="Interpolate" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg></button>
       <button class="icon" id="color" title="Color · Switch between the Hubble palette and monochrome (C)" aria-label="Color" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg></button>
       <button class="icon" id="star" title="Star · Show the bright core, red halo and diffraction spikes (S)" aria-label="Star" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg></button>
       <button class="icon" id="reset" title="Reset all settings (R)" aria-label="Reset camera and display"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg></button>
     </div>
-    </div><span class="separator" id="secondSep"></span>
+    </div><span class="separator"></span>
     <div class="group slider" id="exposureGroup">
       <label title="Brightness in stops"><span>Exposure</span><input type="range" min="-5" max="5" value="0" step=".01" id="exposure" aria-label="Exposure offset in stops"></label>
     </div>
@@ -80,10 +80,11 @@ __SITE_HEAD__
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> adds a bright core and red halo inspired by Hubble images. The cross mimics the telescope’s diffraction spikes.</p>
   </div>
   <footer>
-    <strong id="sources">Data</strong><div aria-labelledby="sources" role="group">
-      <a href="Observations.csv" download aria-description="Download the CSV inventory with links to 78 calibrated FITS files in MAST" title="78 calibrated FITS files in the Mikulski Archive for Space Telescopes · CSV inventory">Hubble observations</a>
-      <a href="Light-curves.csv" download aria-description="Download the adopted light curves as a CSV" title="Daily light curves for the three filters, with links to the source papers · CSV">Light curves</a>
-      <a href="https://science.nasa.gov/asset/hubble/flash-from-star-v838-monocerotis-echoes-through-space/" target="_blank" rel="noopener noreferrer" title="NASA’s Hubble images and the filters used for the color composite">Color images</a>
+    <strong id="sources">Data &amp; code</strong><div aria-labelledby="sources" role="group">
+      <a href="https://github.com/maxbbraun/v838mon" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://github.com/maxbbraun/v838mon/blob/main/data/Observations.csv" target="_blank" rel="noopener noreferrer" title="Inventory of 78 calibrated Hubble images with links to the MAST archive">Hubble observations</a>
+      <a href="https://github.com/maxbbraun/v838mon/blob/main/data/Light-curves.csv" target="_blank" rel="noopener noreferrer" title="Daily brightness in three filters and links to the source papers">Light curves</a>
+      <a href="https://science.nasa.gov/asset/hubble/flash-from-star-v838-monocerotis-echoes-through-space/" target="_blank" rel="noopener noreferrer" title="Hubble color composites and filter information from NASA">Color composites</a>
     </div>
     <strong id="refs">References</strong><div aria-labelledby="refs" role="group">
       <a href="https://arxiv.org/abs/astro-ph/0303513" target="_blank" rel="noopener noreferrer" title="Bond et al. · Original light echo observations and changing colors">Bond et al.</a>
@@ -92,15 +93,11 @@ __SITE_HEAD__
       <a href="https://arxiv.org/abs/2004.01488" target="_blank" rel="noopener noreferrer" title="Ortiz-León et al. · Distance to V838 Monocerotis">Ortiz-León et al.</a>
       <a href="https://arxiv.org/abs/astro-ph/0312483" target="_blank" rel="noopener noreferrer" title="Lupton et al. · Mapping astronomical data to RGB">Lupton et al.</a>
     </div>
-    <strong id="code">Code</strong><div aria-labelledby="code" role="group">
-      <a href="https://github.com/maxbbraun/v838mon" target="_blank" rel="noopener noreferrer">GitHub</a>
-    </div>
   </footer>
 </dialog>
 <script>
 'use strict';
 const cfg=__CONFIG__;
-
 
 const $=id=>document.getElementById(id), canvas=$('sky'),stage=$('stage');
 __LOADER__

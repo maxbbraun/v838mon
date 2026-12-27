@@ -1,4 +1,4 @@
-"""Verify that the web and offline viewers share the same model and data tables."""
+"""Verify the web and standalone models and their links to the observation tables."""
 
 import base64
 import csv
@@ -19,11 +19,11 @@ assert b'<link rel="canonical" href="https://v838mon.cloud/">' in site
 assert b'v838mon.cloud' not in local
 assert (web / "_headers").read_bytes() == Path("web/_headers").read_bytes()
 for name, count in [("Observations.csv", 78), ("Light-curves.csv", 120)]:
-    assert (web / name).read_bytes() == (offline / name).read_bytes() == (Path("data") / name).read_bytes()
-    with (web / name).open(newline="") as f:
+    with (Path("data") / name).open(newline="") as f:
         assert len(list(csv.DictReader(f))) == count
-    for doc in (site, local):
-        assert f'href="{name}" download'.encode() in doc
+    for directory, doc in ((web, site), (offline, local)):
+        assert not (directory / name).exists()
+        assert f'href="https://github.com/maxbbraun/v838mon/blob/main/data/{name}"'.encode() in doc
 
 parts = json.loads(re.search(rb'const manifest=(.*?);', site).group(1))
 sizes = {"data": 1200**2 * 360, "sampling": 360**3, "bandRatios": 360**3 * 2, "earthData": 1800**2 * 4}

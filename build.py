@@ -92,8 +92,6 @@ def site_parts(arrays):
 def write_viewer(html, arrays, manifest, offline):
     dest = BUILD / "offline" if offline else DIST
     dest.mkdir(exist_ok=True, parents=True)
-    for csv in ("Light-curves.csv", "Observations.csv"):
-        shutil.copyfile(ROOT / "data" / csv, dest / csv)
     if offline:
         manifest = {key: [dict(bytes=len(data))] for key, data in arrays.items()}
     head = ""

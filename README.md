@@ -13,7 +13,7 @@ python3 build.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-Open [localhost:8000](http://localhost:8000). The build checks the archive’s SHA-256 digest and also creates a standalone viewer in `build/offline/V838 Explorer.html`. Keep the two CSV files alongside it for the download links to work. Building from the release uses only the Python standard library.
+Open [localhost:8000](http://localhost:8000). The build checks the archive’s SHA-256 digest and creates a standalone viewer in `build/offline/V838 Explorer.html`. The model works offline. The data and reference links open online. Building from the release uses only the Python standard library.
 
 Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan. The opening turn stops as soon as you interact. Select **Earth**, **Oblique** or **Side** to change direction while keeping your framing. **Reset** returns to the original Earth view.
 
@@ -53,10 +53,6 @@ python build.py
 
 The builder uses the fitted arrays in `build/model/` when present. Move that directory aside to switch back to the release archive.
 
-## Render in Blender
-
-The [Blender scripts](blender/) export the full reconstruction to OpenVDB and create an editable Cycles scene. They need the density and color arrays from the reconstruction above. The browser viewer uses a separate, smaller model and runs independently of Blender.
-
 ## Verify the build
 
 Run the following checks from the repository root. The optics and palette checks use the reconstruction dependencies. The remaining checks use Python 3 and Node.js.
@@ -72,7 +68,7 @@ node tests/gainmap.cjs
 
 ## Publish the website
 
-[Publish website](.github/workflows/pages.yml) runs when a direct push or a merged pull request changes `web/`, `build.py`, `data/*.csv`, `tests/*.py`, `tests/*.cjs` or the workflow itself on `main`. Documentation and reconstruction changes alone leave the live site unchanged.
+[Publish website](.github/workflows/pages.yml) runs when a direct push or a merged pull request changes `web/`, `build.py`, `tests/*.py`, `tests/*.cjs` or the workflow itself on `main`. The viewer links directly to the tables in [data/](data/), so edits to those tables need no deployment.
 
 GitHub Actions builds and tests the viewer, uploads `dist/` to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) and checks every live file against the build over HTTPS. The model filenames include content hashes, so browsers can reuse unchanged parts. Google Analytics runs only on [v838mon.cloud](https://v838mon.cloud/).
 

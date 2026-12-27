@@ -6,7 +6,6 @@ on:
     paths:
       - web/**
       - build.py
-      - data/*.csv
       - tests/*.py
       - tests/*.cjs
       - .github/workflows/pages.yml

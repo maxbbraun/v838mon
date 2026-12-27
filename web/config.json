@@ -23,10 +23,7 @@
   "exposure": 0.101,
   "earthSize": 1800,
   "detail": 1.5,
-  "emissivityScale": null,
   "g": 0.56,
   "supportSize": 360,
-  "source": "Hubble \u00b7 ACS + WFPC2",
-  "period": "2002\u20132012",
   "star": true
 }
