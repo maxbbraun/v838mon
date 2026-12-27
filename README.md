@@ -6,7 +6,7 @@ The star V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followe
 
 ## Run the viewer
 
-[Explore the hosted site](https://v838mon.cloud/) or build the viewer locally with Python 3. Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/model-v2/model.zip) (63 MB) into `build/` and leave it zipped. From the repository root, run
+[Explore the hosted site](https://v838mon.cloud/) or build the viewer locally with Python 3. Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/model/model.zip) (63 MB) into `build/` and leave it zipped. From the repository root, run
 
 ```sh
 python3 build.py
@@ -70,7 +70,7 @@ node tests/gainmap.cjs
 
 GitHub Actions builds and tests the viewer, uploads `dist/` to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) and checks every live file against the build over HTTPS. The model filenames include content hashes, so browsers can reuse unchanged parts. Google Analytics runs only on [v838mon.cloud](https://v838mon.cloud/).
 
-Deployment uses the `cloudflare-pages` environment, restricted to `main`, with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set as environment secrets. The token needs Pages Edit permission. Set the repository variable `CLOUDFLARE_PAGES_ENABLED` to `true` to publish. To update the model, upload a new release first, then change the release tag in the workflow, the download link above and the checksum in `build.py` together.
+Deployment uses the `cloudflare-pages` environment, restricted to `main`, with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set as environment secrets. The token needs Pages Edit permission. Set the repository variable `CLOUDFLARE_PAGES_ENABLED` to `true` to publish. The workflow downloads `model.zip` from the [3D model release](https://github.com/maxbbraun/v838mon/releases/tag/model). The build verifies its SHA-256 checksum against `RELEASE_SHA256` in [`build.py`](build.py).
 
 ## References
 
