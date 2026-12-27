@@ -10,7 +10,7 @@ import acs
 import blue
 import detail
 import wfpc2
-from clean import N, findstars, inpaint, r
+from clean import N, filter_overlap, findstars, inpaint
 
 TARGETS = Path("work/targets/maps")
 SUPPORT = Path("work/density/imaging/masks")
@@ -42,7 +42,7 @@ def acs_visit(bands, stars):
     if "f606w" in bands:
         second, visible, support = acs.reduce_band(bands["f606w"], stars)
         save_support(second, support * (valid * outer))
-        overlap = (r > 6) & (r < 70) & (image > 0) & (visible > 0)
+        overlap = filter_overlap(image, visible)
         gain = float(image[overlap].sum() / visible[overlap].sum())
         fraction = 0.32
         if "pol" in second["name"]:

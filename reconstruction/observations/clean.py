@@ -11,6 +11,11 @@ u = (np.arange(N, dtype='f') - c) * 0.1
 r = np.hypot(u[None, :], u[:, None])
 
 
+def filter_overlap(red, visible):
+    """Sky samples used to match the integrated F606W and F814W signals."""
+    return (r > 6) & (r < 70) & (red > 0) & (visible > 0)
+
+
 def g(a, s):
     return cv2.GaussianBlur(a, (0, 0), s)
 

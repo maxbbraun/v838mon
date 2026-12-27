@@ -60,13 +60,24 @@ class System:
         k = len(parts)
         self.ptr = C.c_void_p(run("setup", n, nz, W, H, LO, Dist, k, max(3000, n*8),
                                   len(mjd), days, mix, *cdfs, .56, .60))
+        self.amplitude = None
         if matrix is not None:
-            assert matrix.shape[1] == k and np.allclose(matrix.sum(1), 1.)
+            assert matrix.shape[1] == k and np.isfinite(matrix).all() and matrix.min() >= 0
+            # Pulse coverage is a fraction. Preserve the absolute scale of
+            # the filter blend separately for brightness and unit-density maps.
+            amplitude = matrix.sum(1)
+            if np.any(amplitude <= 0):
+                raise ValueError("Empty exposure combination")
+            if np.any(amplitude != 1):
+                self.amplitude = amplitude
+                matrix = matrix / amplitude[:, None]
             k = len(matrix)
             run("combineRows", self.ptr, k, matrix)
         self.scale = np.empty((n, n, k), "f")
         self.cover = np.empty_like(self.scale)
         run("norm", self.ptr, self.scale, self.cover)
+        if self.amplitude is not None:
+            self.scale *= self.amplitude
 
     def __del__(self):
         if getattr(self, "ptr", None):
@@ -76,6 +87,8 @@ class System:
         assert v.shape == (self.n, self.n, self.nz)
         p = np.empty_like(self.scale)
         run("fit", self.ptr, v, p, p, 0., 0, p, 0, 0.)
+        if self.amplitude is not None:
+            p *= self.amplitude
         return p
 
     def fit(self, v, y, w, rate, radius, blend):
@@ -139,6 +152,15 @@ def responses(obs, masks):
     return rows, parts, matrix
 
 
+def filter_gain(red, visible, overlap):
+    """Match predicted filter totals over the observed overlap."""
+    a = red[overlap].sum(dtype=np.float64)
+    b = visible[overlap].sum(dtype=np.float64)
+    if not (np.isfinite(a) and np.isfinite(b) and a > 0 and b > 0):
+        raise ValueError("Cannot match filters without positive signal in both bands")
+    return a / b
+
+
 def confidence(o, image, accepted, r, coverage):
     """Apply detector coverage, noise weighting, radial taper and pulse coverage."""
     date, noise = o["mjd"], o["noise"]
@@ -173,7 +195,8 @@ class Data:
         self.obs = json.loads(Path("work/targets/observations.json").read_text())
         assert len(self.obs) == 27
         self.masks = [mask(o) for o in self.obs]
-        self.rows, self.parts, self.matrix = responses(self.obs, self.masks)
+        self.rows, self.parts, self.shares = responses(self.obs, self.masks)
+        self.matrix = self.shares
         self.target = []
         self.q = np.empty((N, N, len(self.obs)), "f")
         # The map-level timing controls coverage weighting. The fit itself
@@ -189,7 +212,25 @@ class Data:
             # WFPC2 maps have their gain applied upstream. Blue maps do not.
             self.target.append(image*o.get("gain", 1.))
 
-    def make(self):
+    def match_filters(self, rays, overlap):
+        """Project each paired filter separately at its own product times."""
+        pairs = [(j, self.obs[i]) for j, (i, _) in enumerate(self.rows)
+                 if "secondary" in self.obs[i]]
+        visible = np.array([p["visible_weight"] == 1 for p in self.parts])
+        bands = np.zeros((2*len(pairs), len(self.parts)), "f")
+        for k, (j, _) in enumerate(pairs):
+            for band, select in enumerate((~visible, visible)):
+                use = select & (self.shares[j] > 0)
+                bands[2*k+band, use] = 1 / use.sum()
+        predictions = System(N, NZ, self.parts, bands).project(rays)
+        self.matrix = self.shares.copy()
+        for k, (j, obs) in enumerate(pairs):
+            red, vis = [np.load(Path("work/maps") / (o["name"] + ".npy"))
+                        for o in (obs, obs["secondary"])]
+            gain = filter_gain(predictions[..., 2*k], predictions[..., 2*k+1], overlap(red, vis))
+            self.matrix[j, visible] *= gain
+
+    def make(self, *, save_support=True):
         m = Timed(N, NZ, self)
         y = np.zeros_like(m.scale)
         w = np.empty_like(y)
@@ -204,6 +245,8 @@ class Data:
         for i in range(len(self.obs)):
             ids = [j for j, row in enumerate(self.rows) if row[0] == i]
             assert np.allclose(w[..., ids].sum(2), self.q[..., i])
+        if not save_support:
+            return y, w
         # Max relative response across the rows, averaged onto the display grid.
         support = np.zeros((360, 360, 360), "f")
         run("sensitivity", m.ptr, w, support, 5, 3)

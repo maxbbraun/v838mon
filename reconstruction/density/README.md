@@ -54,6 +54,14 @@ $$\frac{\mathrm{d}L}{\mathrm{d}s} = \frac{1}{1-\cos\alpha}$$
 
 [`model.py`](model.py) uses the midpoints of 67 Hubble products. Overlapping WFPC2 exposures contribute in different combinations across four maps. This gives 45 response rows for 27 maps, with at most one active row per map at each pixel. [`response.cpp`](response.cpp) combines the individual responses before normalizing by the predicted signal for unit density.
 
+## Combining filters
+
+For the 14 paired ACS visits, we match the total F606W brightness to F814W separately in the observations and in the predicted echo. We use the same pixels $\Omega$ in both cases, where both observed maps are positive between 6 and 70 arcseconds from the star.
+
+$$B=(1-w)I_{814}+w\,\frac{\sum_{\Omega} I_{814}}{\sum_{\Omega} I_{606}}\,I_{606}$$
+
+Here $B$ is the combined map, $I_{814}$ and $I_{606}$ are the two filter maps, and $w$ is the [F606W weight](../observations/#how-the-maps-are-made). The predicted ratio depends on the dust distribution. We start with a ratio of one, then compute it from the fitted density and refit twice, holding the ratios fixed during each solve.
+
 ## Interpolation between observations
 
 The solver alternates between smoothing the density and correcting it to fit the brightness maps. It starts on a coarse grid and interpolates the result onto progressively finer grids. Corrections can raise or lower the density, which stays nonnegative. Pixels without observational support carry zero weight in the fit.

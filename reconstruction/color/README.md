@@ -14,7 +14,7 @@ The fit reads the calibrated images, masks, exposure headers, light curves and d
 
 ## Estimate local color
 
-Fourteen groups of observations with Hubble’s Advanced Camera for Surveys (ACS) provide 14 F606W/F814W pairs and 10 F435W/F814W pairs. Each filter has a distinct light curve. The model predicts the echo at each product midpoint, then averages the predictions for each map.
+Fourteen groups of observations with Hubble’s Advanced Camera for Surveys (ACS) provide 14 F606W/F814W pairs and 10 F435W/F814W pairs. The color fit uses the separate maps saved before [matching the filter totals](../density/#combining-filters). Each filter has a distinct light curve. The model predicts the echo at each product midpoint, then averages the predictions for each map.
 
 For a filter $b$ paired with F814W, the residual is
 

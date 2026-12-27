@@ -4,6 +4,7 @@ import gzip
 from io import BytesIO
 import json
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import cv2
@@ -128,6 +129,24 @@ def smoke(m):
     np.testing.assert_allclose(system.project(ones), system.scale, rtol=2e-6)
     system.fit(ones, y, y, .84, 1, .88)
     np.testing.assert_allclose(ones, 1, atol=2e-6)
+    # Match two nonuniform echo maps while preserving the red total.
+    field = np.random.default_rng(838).uniform(.1, 2., ones.shape).astype("f")
+    separate = m.System(24, 30, parts)
+    red, visible = np.moveaxis(separate.project(field), -1, 0)
+    overlap = (m.sky(24) > 6) & (m.sky(24) < 70)
+    gain = m.filter_gain(red, visible, overlap)
+    weights = np.array([[.68, .32*gain]], "f")
+    assert not np.isclose(weights.sum(), 1.)
+    mixed = m.System(24, 30, parts, weights)
+    prediction = mixed.project(field)
+    np.testing.assert_allclose(prediction[..., 0], .68*red + .32*gain*visible, rtol=3e-6)
+    np.testing.assert_allclose(prediction[overlap].sum(), red[overlap].sum(), rtol=3e-6)
+    np.testing.assert_allclose(mixed.project(ones), mixed.scale, rtol=3e-6)
+    np.testing.assert_allclose(mixed.cover, separate.cover @ (weights.T/weights.sum()), atol=2e-6)
+    target = np.divide(prediction, mixed.scale, out=np.zeros_like(prediction), where=mixed.scale > 0)
+    trial = field.copy()
+    mixed.fit(trial, target, y, .84, 1, .88)
+    np.testing.assert_allclose(trial, field, atol=3e-6)
     rays = m.solve(fake, y, y, end=24)
     cart, light = raster(m, rays)
     assert cart.max() > 0 and np.isfinite(light).all() and light.max() > 0
@@ -160,13 +179,18 @@ def main():
     if args.check:
         smoke(m)
         return
+    sys.path.insert(0, str(src.parent/"observations"))
+    from clean import filter_overlap
     data = m.Data()
-    y, w = data.make()
-    # Keep only the response matrix and product times during the large solve.
-    inputs = SimpleNamespace(parts=data.parts, matrix=data.matrix)
+    # Hold the filter gains fixed within each linear solve.
+    for step in range(3):
+        if step:
+            data.match_filters(rays, filter_overlap)
+            del rays
+        y, w = data.make(save_support=step == 2)
+        rays = m.solve(data, y, w)
+        del y, w
     del data
-    rays = m.solve(inputs, y, w)
-    del y, w
     np.save(color/"rays.npy", rays)
     density, emissivity = raster(m, rays)
     del rays

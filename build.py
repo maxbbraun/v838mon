@@ -15,7 +15,7 @@ WEB = ROOT / "web"
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 SITE_URL = "https://v838mon.cloud"
-RELEASE_SHA256 = "8530be0746e526ddd6a6593b65eea18a66b3585d50e9a5b9feb6fc6e853d7f1d"
+RELEASE_SHA256 = "12c5844cd9ce5129697d64f5124e18704673169750a73372336e440fa2bb7664"
 SIZES = {"earthData": 1800**2 * 4, "data": 1200**2 * 360,
          "sampling": 360**3, "bandRatios": 360**3 * 2}
 
