@@ -6,7 +6,7 @@ The star V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followe
 
 ## Run the viewer
 
-[Explore the cloud at v838mon.cloud](https://v838mon.cloud/) or build the viewer locally with Python 3. Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/model-v2/model.zip) (63 MB) into `build/` and leave it zipped. From the repository root, run
+[Explore the hosted site](https://v838mon.cloud/) or build the viewer locally with Python 3. Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/model-v2/model.zip) (63 MB) into `build/` and leave it zipped. From the repository root, run
 
 ```sh
 python3 build.py
@@ -20,33 +20,19 @@ Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan. The opening turn 
 The [WebGL 2 renderer](web/) integrates scattered light through the volume. The default Earth view uses a higher-resolution projection of the same model. Exposure changes overall brightness. Contrast emphasizes local differences at three scales. On compatible displays, the browser uses a [JPEG gain map](reconstruction/palette/README.md#display) to show brighter highlights. PNG exports use standard dynamic range.
 
 - **Interpolate** shows dust inferred between observations. Turning it off dims poorly sampled regions of the same reconstruction.
-- **Color** uses a separate light curve for each of three filters and a palette fitted to [six Hubble composites](reconstruction/palette/#reference-samples). Where measurements are sparse, colors rely more on the dust model.
+- **Color** switches between the Hubble palette and grayscale.
 - **Star** adds an illustrative core, red halo and diffraction spikes inspired by Hubble images.
 
 ## Reconstruct from the observations
 
-The [observation inventory](data/Observations.csv) lists 78 Hubble products from [MAST](https://archive.stsci.edu/) with archive identifiers and checksums. We group them into 23 sets and fit relative dust density to 27 brightness maps. The [light curves](data/Light-curves.csv) give the fraction of the modeled outburst light received each day in each filter. Each echo image combines light emitted on different days and scattered at different depths.
+Light that scatters off dust takes longer to reach Earth than light traveling directly from the star. That delay helps locate the dust in three dimensions. Because the outburst lasted months, each image samples a range of depths.
 
-Light scattered by a dust grain reaches Earth later than light traveling directly from the star. The extra path length satisfies
-
-$$s=c\Delta t=r+L-D$$
-
-Here $s$ is the extra distance, $\Delta t$ the delay, $r$ the distance from the star to the grain, $L$ the distance from the grain to Earth and $D$ the distance from the star to Earth. We adopt 5.9 kpc from the combined estimate of $5.9\pm0.4$ kpc by Ortiz-León and colleagues. The fit uses the full path lengths. In the distant-observer approximation, projected separation $\rho$ from the star and delay give the grain’s depth $z$ relative to the star, positive toward Earth.
-
-$$z\simeq\frac{\rho^2-s^2}{2s}$$
-
-We assume single scattering and neglect attenuation within the cloud. The surface brightness $I_b$ at time $t$ in filter $b$ is proportional to a sum along the line of sight.
-
-$$I_b(t)\propto\int \frac{n\,\Phi_b(\alpha)}{r^2}\,F_b(t-s/c)\,\mathrm{d}L$$
-
-Each segment $\mathrm{d}L$ contributes according to the relative dust density $n$, the direct stellar flux $F_b$ at the earlier time $t-s/c$ and the Henyey–Greenstein phase function $\Phi_b$ at scattering angle $\alpha$. The inverse-square factor accounts for the dilution of starlight. Hubble observed the cloud from one direction. Smoothing across surfaces of equal light delay helps fill gaps, but the inferred structure there is less certain, especially in side views.
-
-| Stage | Output |
+| Stage | How it works |
 | --- | --- |
-| [Observations](reconstruction/observations/) | Registered brightness maps and masks from Hubble’s ACS and WFPC2 cameras |
-| [Density](reconstruction/density/) | Relative dust density, emissivity and sampling strength |
-| [Color](reconstruction/color/) | Ratios between filters and a high-resolution Earth projection |
-| [Palette](reconstruction/palette/) | Display colors fitted to six Hubble composites |
+| [Observations](reconstruction/observations/) | We align [78 Hubble image products](data/Observations.csv) from 23 observation groups and mask stars and detector artifacts. |
+| [Density and interpolation](reconstruction/density/) | We use the [outburst light curves](data/Light-curves.csv) to predict 27 brightness maps. We alternate between smoothing the dust distribution across surfaces of equal light delay and correcting it to match the observations. Structure in the gaps is less certain. |
+| [Color](reconstruction/color/) | We compare measured and predicted brightness ratios across three filters, giving more weight to the dust layers that contribute the most light. Where measurements are sparse, the dust model has more influence. |
+| [Palette](reconstruction/palette/) | We fit the display colors to diffuse regions in six published Hubble composites. |
 
 The full reconstruction uses Python 3.12, a C++17 compiler and OpenMP. On macOS, install `libomp`. Allow roughly 50 GB of free disk space and at least 48 GB of available memory. Start in the repository root with a fresh virtual environment.
 

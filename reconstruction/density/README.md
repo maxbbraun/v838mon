@@ -26,19 +26,39 @@ We use the same light curves for ACS and WFPC2 filters with the same name. Their
 
 ## From time delay to depth
 
-For a single scattering event, the echo arrives later than the direct light by the time needed to travel the extra distance.
+Light travels a distance $r$ from the star to a dust grain and $L$ from the grain to Earth. The direct distance from the star to Earth is $D$. The extra path length $s$ delays the echo by $\Delta t$.
 
 $$s=c\Delta t=r+L-D$$
 
-Here $s$ is the extra path length, $\Delta t$ the delay, $r$ the distance from the star to the dust, $L$ the distance from the dust to the observer, and $D=5.9$ kpc the distance from the star to the observer. At a fixed sky position, the scattering angle $\alpha$ determines how a range of delays maps onto distance along the ray.
+The fit uses the full path lengths and adopts $D=5.9$ kpc from the combined estimate of $5.9\pm0.4$ kpc by [Ortiz-León et al.](https://arxiv.org/abs/2004.01488). For a distant observer, the projected separation $\rho$ from the star and the delay give a simple approximation for depth $z$, measured from the star toward Earth.
+
+$$z\simeq\frac{\rho^2-s^2}{2s}$$
+
+## From brightness to dust density
+
+We assume single scattering and neglect attenuation within the cloud. The surface brightness $I_b$ at time $t$ in filter $b$ sums the light scattered along the line of sight.
+
+$$I_b(t)\propto\int \frac{n\,\Phi_b(\alpha)}{r^2}\,F_b(t-s/c)\,\mathrm{d}L$$
+
+Each segment $\mathrm{d}L$ contributes according to the relative dust density $n$, the direct stellar flux $F_b$ at the earlier time $t-s/c$ and the Henyey–Greenstein phase function $\Phi_b$ at scattering angle $\alpha$. The inverse-square factor accounts for the dilution of starlight. We adopt mean scattering cosines of 0.56 for F814W, 0.60 for F606W and 0.64 for F435W from the fit to the brighter half of the echo in [Tylenda & Kamiński, Table 2](https://arxiv.org/pdf/1210.4330#page=7). We hold each value fixed across the volume.
+
+At a fixed sky position, the scattering angle determines how a range of delays maps onto distance along the ray.
 
 $$\frac{\mathrm{d}L}{\mathrm{d}s} = \frac{1}{1-\cos\alpha}$$
 
-[`vol.cpp`](vol.cpp) integrates the light curve between the delays at the boundaries of each depth subinterval. It evaluates the distance factor above, inverse-square illumination and the Henyey–Greenstein phase function at the midpoint of the illuminated part. We assume single scattering and neglect attenuation within the cloud. We adopt mean scattering cosines of 0.56 for F814W, 0.60 for F606W and 0.64 for F435W from the fit to the brighter half of the echo in [Tylenda & Kamiński, Table 2](https://arxiv.org/pdf/1210.4330#page=7). We hold each value fixed across the volume.
+[`vol.cpp`](vol.cpp) integrates the light curve between the delays at the boundaries of each depth subinterval. It evaluates the distance factor above, inverse-square illumination and phase function at the midpoint of the illuminated part.
 
 [`model.py`](model.py) uses the midpoints of 67 Hubble products. Overlapping WFPC2 exposures contribute in different combinations across four maps. This gives 45 response rows for 27 maps, with at most one active row per map at each pixel. [`response.cpp`](response.cpp) combines the individual responses before normalizing by the predicted signal for unit density.
 
-The solver alternates density updates with smoothing on progressively finer grids. Updates can raise or lower the density, which stays nonnegative. At coarse scales, [`steer.cpp`](steer.cpp) also smooths across surfaces of equal delay. Pixels without support carry zero weight. The fit cannot uniquely determine structure between sampled echoes or establish an absolute dust mass.
+## Interpolation between observations
+
+The solver alternates between smoothing the density and correcting it to fit the brightness maps. It starts on a coarse grid and interpolates the result onto progressively finer grids. Corrections can raise or lower the density, which stays nonnegative. Pixels without observational support carry zero weight in the fit.
+
+At coarse scales, [`steer.cpp`](steer.cpp) also smooths across surfaces of equal delay. It samples the density on opposite sides of each cell, using the local slope of the echo surface to choose the direction and giving extra weight to depth. For a central density $n_0$ and two trilinearly interpolated samples $n_-$ and $n_+$, this step gives
+
+$$n_{\mathrm{new}}=0.68\,n_0+0.16\,(n_-+n_+).$$
+
+This spreads information between sampled echoes. Hubble observed the cloud from one direction, so several dust distributions can explain the same images. Structure in the gaps is especially uncertain in side views. The fit cannot establish an absolute dust mass.
 
 ## Outputs relative to the build directory
 

@@ -24,7 +24,13 @@ $$
 
 Here $I$ is the measured brightness and $P$ is the prediction from the density fit. The subscript $814$ denotes F814W. Both maps use the same spatial mask. Subtracting the median residual in well-detected regions removes a global color offset for each pair. The fit clips the remaining residuals to ±0.6.
 
-Along each line of sight, the fit weights a residual by the modeled contribution at each depth relative to the brightest contributing cell. Several layers can therefore share a single measured color difference. Gaussian smoothing and a prior centered on zero limit the corrections where observations are sparse. The resulting colors are estimates of relative scattering, with limited depth resolution.
+Along each line of sight, [`chroma.cpp`](chroma.cpp) weights the residual by the predicted light from each layer relative to the brightest layer. The weights also account for coverage and signal strength. Several layers can therefore share one measured color difference.
+
+For each filter, [`fit.py`](fit.py) accumulates the weighted residuals $S_b$ and weights $W_b$ in each cell. It smooths them separately before computing the local log correction $\delta_b$.
+
+$$\delta_b=\frac{G(S_b)}{G(W_b)+0.055}$$
+
+The operator $G$ adds two Gaussian averages with weights 1 and 0.75. Their standard deviations are 1.3 and 6.5 cells across the sky and 2.6 cells in depth for both. The extra weight of 0.055 pulls the correction toward zero where measurements are sparse. The renderer multiplies the modeled signal in filter $b$ by $e^{\delta_b}$, leaving F814W unchanged.
 
 ## Render steady illumination
 

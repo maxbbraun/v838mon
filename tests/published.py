@@ -34,6 +34,7 @@ def verify(path):
 
 if __name__ == "__main__":
     verify(DIST / "index.html")
-    assets = [*(DIST / "model").glob("*.bin"), *(DIST / "echoes").glob("*.jpg")]
+    assets = [DIST / "favicon.svg", DIST / "favicon.ico",
+              *(DIST / "model").glob("*.bin"), *(DIST / "echoes").glob("*.jpg")]
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(verify, assets))

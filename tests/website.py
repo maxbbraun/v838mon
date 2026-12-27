@@ -17,6 +17,7 @@ site = (web / "index.html").read_bytes()
 local = (offline / "V838 Explorer.html").read_bytes()
 
 readme = Path("README.md").read_text()
+density = Path("reconstruction/density/README.md").read_text()
 intro = escape(readme.split("\n\n", 2)[1], quote=False)
 references = readme.split("\n## References\n", 1)[1]
 citations = re.findall(r"^\d+\. \[.*?\]\((https://[^)]+)\)", references, re.M)
@@ -33,7 +34,9 @@ for doc in (site, local):
     assert f"<p>{intro}</p>" in info
     assert re.findall(r'title="(Hubble composite, [^"]+)"', info) == labels
     formulas = re.findall(r'<annotation encoding="application/x-tex">(.*?)</annotation>', info)
-    assert formulas == re.findall(r"^\$\$(.+)\$\$$", readme, re.M)
+    assert len(formulas) == 3 and all(f"$${formula}$$" in density for formula in formulas), (
+        "Keep the viewer equations in sync with the density README"
+    )
     links = re.findall(r'href="([^"]+)"', info.split('aria-labelledby="refs"')[1])
     assert links == citations, "Keep the viewer and README references in the same order"
     assert program_list in info
@@ -49,8 +52,11 @@ for image in images:
 assert b"googletagmanager.com" in site and b"googletagmanager.com" not in local
 assert b'<link rel="canonical" href="https://v838mon.cloud/">' in site
 assert b'v838mon.cloud' not in local
-for rule in ("_headers", "_redirects"):
-    assert (web / rule).read_bytes() == (Path("web") / rule).read_bytes()
+for name in ("_headers", "_redirects", "favicon.svg", "favicon.ico"):
+    assert (web / name).read_bytes() == (Path("web") / name).read_bytes()
+for icon, mime in (("favicon.ico", "image/x-icon"), ("favicon.svg", "image/svg+xml")):
+    assert f'<link rel="icon" href="{icon}"'.encode() in site
+    assert f'data:{mime};base64,'.encode() + base64.b64encode((web / icon).read_bytes()) in local
 redirects = [line.split() for line in (web / "_redirects").read_text().splitlines()]
 for name, count in [("Observations.csv", 78), ("Light-curves.csv", 120)]:
     target = f"https://github.com/maxbbraun/v838mon/blob/main/data/{name}"

@@ -27,14 +27,14 @@ def model():
         scale = json.loads((folder / "emissivityScale.json").read_text())
     elif archive.is_file():
         if hashlib.sha256(archive.read_bytes()).hexdigest() != RELEASE_SHA256:
-            raise ValueError("Unexpected model.zip checksum. See the model-v2 release.")
+            raise ValueError("Unexpected model.zip checksum. Download the archive linked in README.md.")
         with ZipFile(archive) as f:
             arrays = {k: f.read(k + ".gz") for k in SIZES}
             scale = json.loads(f.read("emissivityScale.json"))
     else:
         raise SystemExit("Run the reconstruction or download model.zip into build/. See README.md.")
     if not isinstance(scale, dict) or scale.get("encoding") != "cbrt-delta-v2":
-        raise ValueError("Outdated model. Repack the density fit or use the model-v2 release.")
+        raise ValueError("Incompatible model format. Repack the density fit or use the archive linked in README.md.")
     scale = scale["scale"]
     for key, data in arrays.items():
         if data[:3] != b"\x1f\x8b\x08" or int.from_bytes(data[-4:], "little") != SIZES[key]:
@@ -95,6 +95,16 @@ def site_parts(arrays):
 def write_viewer(html, arrays, manifest, offline):
     dest = BUILD / "offline" if offline else DIST
     dest.mkdir(exist_ok=True, parents=True)
+    head = ""
+    for name, mime, sizes in (("favicon.ico", "image/x-icon", "16x16 32x32 48x48 64x64"),
+                              ("favicon.svg", "image/svg+xml", "any")):
+        if offline:
+            href = f"data:{mime};base64," + base64.b64encode((WEB / name).read_bytes()).decode()
+        else:
+            shutil.copyfile(WEB / name, dest / name)
+            href = name
+        head += f'<link rel="icon" href="{href}" type="{mime}" sizes="{sizes}">\n'
+
     if offline:
         manifest = {key: [dict(bytes=len(data))] for key, data in arrays.items()}
         for image in (WEB / "echoes").glob("*.jpg"):
@@ -102,12 +112,10 @@ def write_viewer(html, arrays, manifest, offline):
             html = html.replace(f'src="echoes/{image.name}"', f'src="data:image/jpeg;base64,{encoded}"')
     else:
         shutil.copytree(WEB / "echoes", dest / "echoes", dirs_exist_ok=True)
-    head = ""
-    if not offline:
-        head = '<link rel="canonical" href="https://v838mon.cloud/">\n'
+        head += '<link rel="canonical" href="https://v838mon.cloud/">\n'
         head += "<script>\n" + (WEB / "analytics.js").read_text() + "</script>"
-        for rule in ("_headers", "_redirects"):
-            shutil.copyfile(WEB / rule, dest / rule)
+        for name in ("_headers", "_redirects"):
+            shutil.copyfile(WEB / name, dest / name)
     html = html.replace("__SITE_HEAD__", head).replace("__EMBEDDED__", json.dumps(offline))
     begin, end = html.replace("__MANIFEST__", json.dumps(manifest)).split("__PAYLOAD__")
     if re.search(r"__[A-Z0-9]+__", begin + end):
