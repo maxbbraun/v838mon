@@ -67,7 +67,7 @@ for doc in (site, local):
     config = json.loads(re.search(rb'const cfg=(.*?);', doc)[1])
     assert config["source"] == "https://v838mon.cloud"
 assert local.count(b"v838mon.cloud") == 1  # Image attribution only
-for name in ("_headers", "_redirects", "favicon.svg", "favicon.ico"):
+for name in ("model/404.html", "_redirects", "favicon.svg", "favicon.ico"):
     assert (web / name).read_bytes() == (Path("web") / name).read_bytes()
 for icon, mime in (("favicon.ico", "image/x-icon"), ("favicon.svg", "image/svg+xml")):
     data = (web / icon).read_bytes()
@@ -85,6 +85,12 @@ for name, count in [("Observations.csv", 78), ("Light-curves.csv", 120)]:
         assert f'href="{target}"'.encode() in doc
 
 parts = json.loads(re.search(rb'const manifest=(.*?);', site).group(1))
+headers = (web / "_headers").read_text()
+assert "/model/*\n  Cache-Control: no-store\n" in headers
+immutable = re.findall(r"^/(.+)\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable$",
+                       headers, re.M)
+assert sorted(immutable) == sorted(part["name"] for files in parts.values() for part in files)
+assert headers.count("immutable") == len(immutable)
 sizes = {"data": 1200**2 * 360, "sampling": 360**3, "bandRatios": 360**3 * 2,
          "earthData": 1800**2 * 4, "earthSampled": 1800**2 * 4}
 assert parts.keys() == sizes.keys()

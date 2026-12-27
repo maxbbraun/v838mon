@@ -73,7 +73,8 @@ async function fetchPart({name,bytes}){
       const url=attempt===2?name+'?retry':name;
       const response=await fetch(url,{signal:request.signal,cache:attempt?'reload':'default'});
       if(!response.ok||!response.body){
-        permanent=response.status>=400&&response.status<500&&![408,429].includes(response.status);
+        // A new viewer can reach an edge before all of its model files.
+        permanent=response.status>=400&&response.status<500&&![404,408,429].includes(response.status);
         throw Error('The model download failed ('+response.status+'). Please try again.');
       }
       const reader=response.body.getReader();

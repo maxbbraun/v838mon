@@ -120,8 +120,16 @@ def write_viewer(html, arrays, manifest, offline):
         shutil.copytree(WEB / "echoes", dest / "echoes", dirs_exist_ok=True)
         head += f'<link rel="canonical" href="{SITE_URL}">\n'
         head += "<script>\n" + (WEB / "analytics.js").read_text() + "</script>"
-        for name in ("_headers", "_redirects"):
+        for name in ("model/404.html", "_redirects"):
             shutil.copyfile(WEB / name, dest / name)
+        # Only known, content-addressed files override the no-store rule for /model/*.
+        headers = (WEB / "_headers").read_text()
+        for parts in manifest.values():
+            for part in parts:
+                headers += (f"/{part['name']}\n"
+                            "  ! Cache-Control\n"
+                            "  Cache-Control: public, max-age=31536000, immutable\n")
+        (dest / "_headers").write_text(headers)
     html = html.replace("__SITE_HEAD__", head).replace("__EMBEDDED__", json.dumps(offline))
     begin, end = html.replace("__MANIFEST__", json.dumps(manifest)).split("__PAYLOAD__")
     if re.search(r"__[A-Z0-9]+__", begin + end):

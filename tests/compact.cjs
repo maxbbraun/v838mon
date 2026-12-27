@@ -129,8 +129,10 @@ test('Resuming a download preserves data and counts each byte once',async()=>{
   await checkRetry([503,'short']);
   await checkRetry(['stall','corrupt']);
   await checkRetry(['html','html']);
+  await checkRetry([404,404]);
 });
 test('Missing and persistently damaged parts stop retrying',async()=>{
-  await checkRetry([404],/404/);
+  await checkRetry([403],/403/);
+  await checkRetry([404,404,404],/Could not download/);
   await checkRetry(['corrupt','corrupt','corrupt'],/Could not download/);
 });
