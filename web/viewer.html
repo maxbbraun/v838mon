@@ -663,7 +663,29 @@ async function start(){
     if(saved.quiet){document.body.classList.add('quiet');$('hud').inert=true;}
   }
   interactive=true;
-  function nextFrame(){
+  // One opening orbit, driven by the same GPU-ready frames as a drag.
+  // Stop on the first input without consuming the gesture.
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let intro=prior||reduced.matches?null:new AbortController();
+  let lastTurn=null,turnMs=0;
+  function endIntro(){
+    intro.abort();intro=null;fastFrame=false;
+  }
+  if(intro){
+    const stop=()=>{endIntro();refresh(false);};
+    const options={capture:true,passive:true,signal:intro.signal};
+    for(const type of ['pointerdown','wheel','keydown','click','input'])window.addEventListener(type,stop,options);
+    reduced.addEventListener?.('change',stop,options);
+  }
+  function turn(t){
+    // Ease into and out of an even angular speed, with no change in scale.
+    const ramp=.18;
+    const edge=x=>x*x/(2*ramp*(1-ramp));
+    if(t<ramp)return edge(t);
+    if(t>1-ramp)return 1-edge(1-t);
+    return (t-ramp/2)/(1-ramp);
+  }
+  function nextFrame(now){
     pending=0;
     if(stopped||document.hidden||gl.isContextLost())return;
     // Keep just the latest camera state. Never queue heavy passes behind a
@@ -671,7 +693,19 @@ async function start(){
     if(hdr?.current?.full || (fence && gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)){
       pending=requestAnimationFrame(nextFrame);return;
     }
+    if(intro&&lastTurn!==null){
+      if(now<lastTurn){pending=requestAnimationFrame(nextFrame);return;}
+      // A delayed frame must not skip past an entire view of the cloud.
+      turnMs+=Math.min(now-lastTurn,65);lastTurn=now;
+      const t=Math.min(1,turnMs/3250);
+      if(t===1){yaw=0;endIntro();}
+      else{yaw=2*Math.PI*turn(t);fastFrame=true;}
+    }
     draw(fastFrame);
+    if(intro&&!stopped){
+      lastTurn??=now+180;
+      pending=requestAnimationFrame(nextFrame);
+    }
   }
   function refresh(fast=true){
     if(stopped)return;
@@ -680,7 +714,10 @@ async function start(){
     settle=fast?setTimeout(()=>refresh(false),190):0;
     if(!pending)pending=requestAnimationFrame(nextFrame);
   }
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(false);});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&intro&&lastTurn!==null){yaw=0;endIntro();}
+    if(!document.hidden)refresh(false);
+  });
   function interrupt(){cancelAnimationFrame(motion);motion=0;$('help').classList.add('fade');}
   function orbit(dx,dy){
     yaw-=dx*.006;pitch=clamp(pitch+dy*.006,-Math.PI/2,Math.PI/2);
