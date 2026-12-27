@@ -4,6 +4,7 @@ import base64
 import csv
 import gzip
 import hashlib
+from html import escape
 import io
 import json
 from pathlib import Path
@@ -13,6 +14,28 @@ web = Path("dist")
 offline = Path("build/offline")
 site = (web / "index.html").read_bytes()
 local = (offline / "V838 Explorer.html").read_bytes()
+
+readme = Path("README.md").read_text()
+intro = escape(readme.split("\n\n", 2)[1], quote=False)
+references = readme.split("\n## References\n", 1)[1]
+papers = re.findall(r"^\d+\. \[.*?\]\((https://[^)]+)\)", references, re.M)
+assert papers and len(set(papers)) == len(papers)
+for doc in (site, local):
+    info = doc[doc.index(b'<dialog id="info"'):doc.index(b'</dialog>')].decode()
+    assert f"<p>{intro}</p>" in info
+    formulas = re.findall(r'<annotation encoding="application/x-tex">(.*?)</annotation>', info)
+    assert formulas == re.findall(r"^\$\$(.+)\$\$$", readme, re.M)
+    links = re.findall(r'href="([^"]+)"', info.split('aria-labelledby="refs"')[1])
+    assert links == papers, "Keep the viewer and README references in the same order"
+
+images = sorted(Path("web/echoes").glob("*.jpg"))
+assert len(images) == 6
+assert re.findall(rb'src="echoes/([^"]+)"', site) == [p.name.encode() for p in images]
+assert b'src="echoes/' not in local
+for image in images:
+    data = image.read_bytes()
+    assert (web / "echoes" / image.name).read_bytes() == data
+    assert b"data:image/jpeg;base64," + base64.b64encode(data) in local
 
 assert b"googletagmanager.com" in site and b"googletagmanager.com" not in local
 assert b'<link rel="canonical" href="https://v838mon.cloud/">' in site

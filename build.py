@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+from html import escape
 import json
 import math
 from pathlib import Path
@@ -55,7 +56,9 @@ def template(scale):
     for path in fonts.glob("*.woff2"):
         css = css.replace(path.name, "data:font/woff2;base64," + base64.b64encode(path.read_bytes()).decode())
     html = (WEB / "viewer.html").read_text()
-    fields = dict(FONTS=css, CONFIG=json.dumps(cfg), COEFFICIENTS=coefficients)
+    intro = (ROOT / "README.md").read_text().split("\n\n", 2)[1]
+    fields = dict(INTRO=escape(intro, quote=False), FONTS=css,
+                  CONFIG=json.dumps(cfg), COEFFICIENTS=coefficients)
     for key, name in (("CSS", "style.css"), ("LOADER", "load.js"),
                       ("HDR", "hdr.js"), ("COMPACT", "compact.js")):
         fields[key] = (WEB / name).read_text()
@@ -94,6 +97,11 @@ def write_viewer(html, arrays, manifest, offline):
     dest.mkdir(exist_ok=True, parents=True)
     if offline:
         manifest = {key: [dict(bytes=len(data))] for key, data in arrays.items()}
+        for image in (WEB / "echoes").glob("*.jpg"):
+            encoded = base64.b64encode(image.read_bytes()).decode()
+            html = html.replace(f'src="echoes/{image.name}"', f'src="data:image/jpeg;base64,{encoded}"')
+    else:
+        shutil.copytree(WEB / "echoes", dest / "echoes", dirs_exist_ok=True)
     head = ""
     if not offline:
         head = '<link rel="canonical" href="https://v838mon.cloud/">\n'

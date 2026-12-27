@@ -11,7 +11,7 @@ LUMINANCE = np.float32([0.2126, 0.7152, 0.0722])
 
 
 def direct():
-    """Integrate the ST magnitude light curves in linear flux and normalize to F814W."""
+    """Integrate relative flux densities from ST magnitudes and normalize to F814W."""
     mag = np.loadtxt(Path(__file__).resolve().parents[1] / "density" / "source_stmag.csv", skiprows=1, delimiter=",")
     times = 52284 + (np.arange(120 * 64) + 0.5) / 64
     fluence = np.array([
@@ -22,7 +22,7 @@ def direct():
 
 
 def energy():
-    """Scale the incident light by a representative optical depth and albedo."""
+    """Weight the source by optical depths fitted to the brighter half of the echo and dust albedos."""
     # Optical depth times single-scattering albedo, in F814W, F606W, F435W order.
     scattering = np.array([0.137, 0.249, 0.306]) * [0.65376, 0.67676, 0.66436]
     return (direct() * (scattering / scattering[0])).astype("f")

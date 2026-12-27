@@ -37,7 +37,7 @@ header,#dock,#readout,#help{position:fixed;pointer-events:none;z-index:1}
 header{top:var(--top);left:var(--left);right:var(--right);display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .heading{font-size:clamp(21.5px,2vw,31px);white-space:nowrap}
 h1{font-size:1em;line-height:1.14;font-weight:550;letter-spacing:-.04em;margin:0}
-#meta{font-size:var(--control-size);margin:4px 0 0;color:var(--muted)}
+#meta{font-size:clamp(14px,.5em,15px);margin:4px 0 0;color:var(--muted)}
 .tools,#controls{pointer-events:auto;display:flex;align-items:center;gap:4px}
 .tools{margin:-5px -9px 0 0}
 #readout{left:var(--left);bottom:var(--bottom);color:#e3e3e3;font-size:12px;line-height:1.45}
@@ -91,6 +91,12 @@ dialog #dismiss{width:44px;height:44px;border-radius:0;color:white;background:no
 dialog #dismiss:focus-visible{outline-offset:-3px;outline-width:1px}
 dialog #dismiss svg{width:21px;height:21px}
 dialog #dismiss:hover svg{stroke-width:2}
+.echoes{display:flex;gap:clamp(3px,.85vw,7px);margin-bottom:15px;pointer-events:none;user-select:none}
+.echoes span{position:relative;flex:1;min-width:0;aspect-ratio:1;overflow:hidden}
+.echoes img{display:block;position:absolute;width:100%;transform-origin:0 0}
+/* Align the two wider 2004 fields to the scale and orientation of May 2002. */
+.echoes .feb04{width:174.7584%;left:59.8839%;top:-82.7341%;transform:rotate(48.85009deg)}
+.echoes .oct04{width:205.9155%;left:-56.7518%;top:-55.1027%;transform:rotate(.09144deg)}
 dialog > p:first-of-type{color:#eee}
 dialog p{margin:0;text-wrap:pretty}
 dialog h2{font-size:15px;color:white;letter-spacing:-.018em;margin:19px 0 5px;font-weight:560}
@@ -103,6 +109,7 @@ dialog .guides{display:grid;grid-template-columns:20px auto;gap:12px 13px;margin
 .guides b{color:white;font-weight:600}
 dialog footer{display:grid;grid-template-columns:max-content 1fr;align-items:baseline;gap:7px 16px;font-size:13px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 dialog footer div{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+dialog footer [aria-labelledby=refs]{max-width:34em}
 dialog footer strong{color:var(--muted);font-size:11px;font-weight:500;letter-spacing:.065em;text-transform:uppercase}
 dialog footer a{position:relative;color:white;text-decoration:none;white-space:nowrap}
 dialog footer a::after{content:"";position:absolute;inset:auto 0 .06em;height:1px;background:currentColor;opacity:.4}

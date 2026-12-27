@@ -16,12 +16,12 @@ OUTER_RADIUS = (20, 30, 36, 38, 56, 66, 72, 72, 72, 72, 72, 72, 72, 72)
 
 
 def visits():
-    """Read exposure midpoints in Modified Julian Dates for each filter map."""
+    """Read product midpoints in Modified Julian Dates for each filter map."""
     obs = json.loads(Path("work/targets/observations.json").read_text())
     extra = json.loads(Path("work/blue-late/epochs.json").read_text())
     rows = []
-    # The first four blue maps also constrain density. Six later blue maps
-    # come from the separate F435W reduction. The last four visits lack F435W.
+    # The April 2002 blue map (index 22) lacks an F814W counterpart.
+    # Four later 2002 maps and six from 2004–05 have paired color data.
     for index, ref in enumerate(obs[:14]):
         group = [ref, ref["secondary"]]
         if index < 4:
@@ -61,7 +61,7 @@ def response(n, nz, rows):
         dict(mjd=t, visible_weight=(0.0, 1.0, -1.0)[row["band"]])
         for row in rows for t in row["mjd"]
     ]
-    # Average the time responses of the exposures contributing to each map.
+    # Average the time responses of the products contributing to each map.
     matrix = np.zeros((len(rows), len(parts)), "f")
     start = 0
     for j, row in enumerate(rows):

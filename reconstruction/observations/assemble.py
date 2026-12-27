@@ -1,4 +1,4 @@
-"""Group calibrated exposures into sky maps for the density and color fits."""
+"""Group calibrated image products into sky maps for the density and color fits."""
 
 from collections import defaultdict
 import json
@@ -94,8 +94,8 @@ def reduce_observations(inputs):
         records.append(row)
     records.sort(key=lambda record: record["mjd"])
 
-    # The density solver applies the F435W gain itself. The color fit reads
-    # these same cleaned, unscaled measurements and six later blue groups.
+    # The density solver applies the F435W gain itself. The color fit uses
+    # the four paired 2002 blue maps before scaling and six later groups.
     for row in blue.early(early_blue):
         row.update(visible_weight=-1.0, blue=True, gain=15.6 if row["polarized"] else 18.5)
         save_target(row, np.load(Path("work/blue-early/maps", row["name"] + ".npy")))

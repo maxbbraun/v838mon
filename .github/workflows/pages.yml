@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - web/**
+      - README.md
       - build.py
       - tests/*.py
       - tests/*.cjs

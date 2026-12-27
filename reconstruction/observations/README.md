@@ -1,6 +1,6 @@
 # Hubble products to sky maps
 
-The 78 Hubble products cover 23 observation groups. The [density fit](../density/README.md) uses 67 products and the [color fit](../color/README.md) uses 61, with 50 in common.
+The 78 Hubble products cover 23 observation groups. A group can span more than one date or telescope pointing. The [density fit](../density/README.md) uses 67 products and the [color fit](../color/README.md) uses 61, with 50 in common.
 
 ## Download and reduce the observations
 
@@ -21,17 +21,19 @@ Use `--offline` to run the reduction from a populated cache, or `--verify-only` 
 | ACS F435W from 2004–2005 | `work/blue-late/fits/` |
 | WFPC2 | `work/wf/` |
 
-Each SHA-256 checksum in the inventory covers the primary header and the first science image extension (`SCI`), including FITS padding. The downloader streams only this prefix to a temporary file and installs it after verification. Complete local FITS files also work. The script stops on a checksum mismatch. MAST can reprocess a product under the same name, so a different digest warrants checking the calibration before comparing results. Retain the verified FITS files for the later stages, which read precise exposure midpoints from the headers.
+Each SHA-256 checksum in the inventory covers the primary header and the first science image extension (`SCI`), including FITS padding. The downloader streams only this prefix to a temporary file and installs it after verification. Complete local FITS files also work. The script stops on a checksum mismatch. MAST can reprocess a product under the same name, so a different digest warrants checking the calibration before comparing results.
+
+Keep the verified FITS files for the later stages. The inventory gives the UTC start date. The fit uses the midpoint between `EXPSTART` and `EXPEND` for each product, which can combine multiple exposures.
 
 ## How the maps are made
 
 The reduction uses the World Coordinate System in each FITS header to center the maps on V838 Monocerotis at right ascension 106.02009229° and declination −3.84740247°. Each grid has 1,800 × 1,800 samples spaced 0.1 arcsecond apart. Row indices increase northward and column indices westward.
 
 * **Advanced Camera for Surveys (ACS)** — [`clean.py`](clean.py) and [`acs.py`](acs.py) subtract sky and stellar halos and mask stars, diffraction spikes and detector outliers. Fourteen of the 18 F814W maps have a matching F606W map. For these pairs, [`assemble.py`](assemble.py) scales F606W to match the total F814W brightness in their overlap between 6 and 70 arcseconds from the star. It assigns F606W a weight of 32%, reduced to 10% or 20% for polarizer images. [`detail.py`](detail.py) compares the two filters at four angular scales and restores detail where the residuals agree.
-* **Blue ACS images** — [`blue.py`](blue.py) uses field stars to estimate the relative gains of the F435W polarizers. Averaging the three corrected analyzer angles estimates total intensity. The five 2002 maps contribute to both fits. The six later maps constrain color only.
+* **Blue ACS images** — [`blue.py`](blue.py) uses field stars to estimate the relative gains of the F435W polarizers. Averaging the corrected images at three analyzer angles estimates total intensity. All five 2002 maps constrain density. Only the four from May onward have F814W counterparts for color. The six later maps constrain color only.
 * **Wide Field and Planetary Camera 2 (WFPC2)** — [`wfpc2.py`](wfpc2.py) estimates the sky separately for each usable chip. The four combined maps retain a bit mask identifying which products contributed at each pixel.
 
-The reduction fills masked areas to give the smoothing filters local context. The fit excludes unsupported pixels and requires all three analyzer angles for polarizer sets. Nearby samples can share noise. The masks rely on the calibrated mosaics alone, without the separate detector quality extensions.
+The reduction fills masked areas to give the smoothing filters local context. The fit excludes unsupported pixels and requires all three analyzer angles for polarizer sets. The resulting maps estimate relative brightness. We do not infer polarization or absolute flux from them. Nearby samples can share noise. The masks rely on the calibrated mosaics alone, without the separate detector quality extensions.
 
 ## Outputs under `build/work/`
 

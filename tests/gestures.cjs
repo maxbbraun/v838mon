@@ -103,11 +103,12 @@ function opening({reduce=false,restored=false}={}){
   const frames=[];
   let queued;
   const gl={isContextLost:()=>false,TIMEOUT_EXPIRED:1,clientWaitSync:()=>0};
-  const init=`let yaw=0,stopped=false,fastFrame=false,pending=0,settle=0,hdr=null,fence=1; function draw(fast){frames.push([yaw,fast]);}\n`;
+  const init=`const D=Math.PI/180; let yaw=0,pitch=0,stopped=false,fastFrame=false,pending=0,settle=0,hdr=null,fence=1;
+    function draw(fast){record(yaw,fast,pitch)}\n`;
   vm.runInNewContext(init+introSource+'\nrefresh(false);',{
     document,window,gl,stage:{contains:()=>false},prior:restored,matchMedia:()=>pref,clearTimeout,AbortController,
     requestAnimationFrame(fn){assert(!queued);queued=fn;return 1},
-    frames,
+    record(...frame){frames.push(frame)},
   });
   const step=now=>{if(queued){const cb=queued;queued=null;cb(now)}};
   step(0);return {window,document,frames,step,gl,pref};
@@ -119,19 +120,22 @@ lap.step(600);lap.step(4200);
 const angles=lap.frames.slice(1,-1).map(([angle,fast])=>{assert(fast);return angle;});
 assert(angles.length===37 && angles[0]>0 && angles[0]<.01 && angles.at(-1)>2*Math.PI-.01);
 assert(angles.every((angle,i)=>!i||angle>=angles[i-1]&&angle<=2*Math.PI));
-assert.equal(lap.frames.at(-1)[0],0);assert(!lap.frames.at(-1)[1]);
+const tilts=lap.frames.map(frame=>frame[2]*180/Math.PI);
+assert(Math.abs(Math.min(...tilts)+8)<.1 && Math.abs(Math.max(...tilts)-8)<.1);
+assert(lap.frames.slice(1,-1).every(([yaw,,pitch])=>yaw<Math.PI ? pitch<0 : pitch>0));
+assert.deepEqual(lap.frames.at(-1),[0,false,0]);
 for(const opts of [{reduce:true},{restored:true}]){
   const o=opening(opts);o.step(1360);o.step(4500);
-  assert.equal(o.frames.length,1);assert(!o.frames[0][1]);
+  assert.equal(o.frames.length,1);assert.deepEqual(o.frames[0],[0,false,0]);
 }
 for(const event of ['pointerdown','keydown','wheel','input','click','change']){
   const o=opening();
-  o.step(1600);const [yaw,fast]=o.frames.at(-1);
-  assert(yaw>0&&fast);
+  o.step(1600);const [yaw,fast,pitch]=o.frames.at(-1);
+  assert(yaw>0&&fast&&pitch<0);
   (event==='change'?o.pref:o.window).dispatchEvent(new Event(event));
   o.step(1700);o.step(4800);
   assert.equal(o.frames.length,3);
-  assert.equal(o.frames.at(-1)[0],yaw);assert(!o.frames.at(-1)[1]);
+  assert.deepEqual(o.frames.at(-1),[yaw,false,pitch]);
 }
 const delayed=opening();
 for(let ms=16;ms<320;ms+=16)delayed.step(ms);
@@ -141,11 +145,11 @@ delayed.gl.clientWaitSync=()=>0;delayed.step(2300);
 const delta=delayed.frames.at(-1)[0]-angle;
 assert(delta>0&&delta<30*Math.PI/180);
 for(let ms=2316;ms<5600;ms+=16)delayed.step(ms);
-assert.equal(delayed.frames.at(-1)[0],0);assert(!delayed.frames.at(-1)[1]);
+assert.deepEqual(delayed.frames.at(-1),[0,false,0]);
 const background=opening();
 background.step(1200);background.document.hidden=true;
 background.document.dispatchEvent(new Event('visibilitychange'));background.step(1400);
 background.document.hidden=false;
 background.document.dispatchEvent(new Event('visibilitychange'));background.step(20000);
-assert.equal(background.frames.at(-1)[0],0);assert(!background.frames.at(-1)[1]);
-console.log('One full opening orbit, reduced motion, recovery, backgrounding and immediate input cancellation passed.');
+assert.deepEqual(background.frames.at(-1),[0,false,0]);
+console.log('One tilted opening orbit, reduced motion, recovery, backgrounding and immediate input cancellation passed.');

@@ -20,23 +20,25 @@ On Linux, use GCC with OpenMP. On macOS, install libomp and use Apple Clang. The
 `pulse.py` linearly interpolates digitized magnitudes and averages the corresponding fluxes at 64 evenly spaced times per day. The grid starts at Modified Julian Date (MJD) 52284 and ends just before MJD 52404. Each band has unit total fluence. The 120 daily bins describe a model of the outburst, with uncertainty from digitization, sampling and filter conversion.
 
 * `sparks_bvi.csv` comes from [Sparks et al. (2008), Figure 5](https://arxiv.org/pdf/0711.1495#page=29). The F435W and F606W curves use the synthetic ACS color terms in [Sirianni et al. (2005), preprint Table 18](https://arxiv.org/pdf/astro-ph/0507614#page=92).
-* `source_stmag.csv` gives the dashed stellar curves in [Tylenda & Kamiński (2012), Figure 4](https://arxiv.org/pdf/1210.4330#page=6). The density fit uses its F814W column. The color stage also uses the other columns for relative band energies.
+* `source_stmag.csv` gives the dashed stellar curves in [Tylenda & Kamiński (2012), Figure 4](https://arxiv.org/pdf/1210.4330#page=6). The density fit uses its F814W column. The color stage integrates the flux densities in all three bands to set the relative brightness under steady illumination.
+
+We use the same light curves for ACS and WFPC2 filters with the same name. Their responses differ, so this is an approximation. The curves describe broad bands and cannot recover the full spectrum of the outburst.
 
 ## From time delay to depth
 
 For a single scattering event, the echo arrives later than the direct light by the time needed to travel the extra distance.
 
-$$c\,\Delta t = r + \ell - D$$
+$$s=c\Delta t=r+L-D$$
 
-Here $\Delta t$ is the delay, $r$ the distance from the star to the dust, $\ell$ the distance from the dust to the observer, and $D=5.9$ kpc the distance from the star to the observer. At a fixed sky position, the scattering angle $\theta$ determines how a range of delays maps onto distance along the ray.
+Here $s$ is the extra path length, $\Delta t$ the delay, $r$ the distance from the star to the dust, $L$ the distance from the dust to the observer, and $D=5.9$ kpc the distance from the star to the observer. At a fixed sky position, the scattering angle $\alpha$ determines how a range of delays maps onto distance along the ray.
 
-$$\frac{d\ell}{d(c\,\Delta t)} = \frac{1}{1-\cos\theta}$$
+$$\frac{\mathrm{d}L}{\mathrm{d}s} = \frac{1}{1-\cos\alpha}$$
 
-[`vol.cpp`](vol.cpp) integrates the light curve between the delays at the boundaries of each depth subinterval. It evaluates the distance factor above, inverse-square illumination and the Henyey–Greenstein phase function at the midpoint of the illuminated part. The assumed mean scattering cosines are 0.56 for F814W, 0.60 for F606W and 0.64 for F435W.
+[`vol.cpp`](vol.cpp) integrates the light curve between the delays at the boundaries of each depth subinterval. It evaluates the distance factor above, inverse-square illumination and the Henyey–Greenstein phase function at the midpoint of the illuminated part. We assume single scattering and neglect attenuation within the cloud. We adopt mean scattering cosines of 0.56 for F814W, 0.60 for F606W and 0.64 for F435W from the fit to the brighter half of the echo in [Tylenda & Kamiński, Table 2](https://arxiv.org/pdf/1210.4330#page=7). We hold each value fixed across the volume.
 
 [`model.py`](model.py) uses the midpoints of 67 Hubble products. Overlapping WFPC2 exposures contribute in different combinations across four maps. This gives 45 response rows for 27 maps, with at most one active row per map at each pixel. [`response.cpp`](response.cpp) combines the individual responses before normalizing by the predicted signal for unit density.
 
-The solver alternates nonnegative corrections to the density with smoothing on progressively finer grids. At coarse scales, [`steer.cpp`](steer.cpp) also smooths across surfaces of equal delay. Pixels without support carry zero weight. The fit cannot uniquely determine structure between sampled echoes or establish an absolute dust mass.
+The solver alternates density updates with smoothing on progressively finer grids. Updates can raise or lower the density, which stays nonnegative. At coarse scales, [`steer.cpp`](steer.cpp) also smooths across surfaces of equal delay. Pixels without support carry zero weight. The fit cannot uniquely determine structure between sampled echoes or establish an absolute dust mass.
 
 ## Outputs relative to the build directory
 
@@ -53,6 +55,8 @@ The solver alternates nonnegative corrections to the density with smoothing on p
 The star is at the origin. Positive x points west, y north and z toward Earth. The binary web streams store unsigned bytes in z, y, x order with x varying fastest.
 
 For each cell, the sensitivity map takes the largest response across observations after dividing each response by its peak along the ray and multiplying by the fit weight. The map averages blocks of 5 × 5 × 3 cells before resampling to Cartesian coordinates. This indicates how strongly the observations sample each region. It cannot assign a probability to a reconstructed filament.
+
+Turning off **Interpolate** multiplies the emissivity by $\min(1, 2.3w)$, where $w$ is the interpolated sensitivity on a scale from zero to one. This display choice leaves the fitted density unchanged. The Earth view switches from the high-resolution projection to the volume renderer so it can apply the weight at each depth.
 
 ## Web emissivity
 

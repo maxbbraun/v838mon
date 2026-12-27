@@ -14,7 +14,7 @@ The fit reads the calibrated images, masks, exposure headers, light curves and d
 
 ## Estimate local color
 
-Fourteen visits with Hubble’s Advanced Camera for Surveys (ACS) provide 14 F606W/F814W pairs and 10 F435W/F814W pairs. Each filter has a distinct light curve. The model predicts the echo at each exposure midpoint, then averages the predictions for each map.
+Fourteen groups of observations with Hubble’s Advanced Camera for Surveys (ACS) provide 14 F606W/F814W pairs and 10 F435W/F814W pairs. Each filter has a distinct light curve. The model predicts the echo at each product midpoint, then averages the predictions for each map.
 
 For a filter $b$ paired with F814W, the residual is
 
@@ -28,13 +28,15 @@ Along each line of sight, the fit weights a residual by the modeled contribution
 
 ## Render steady illumination
 
-The model integrates the [outburst light curves](../density/source_stmag.csv) in linear flux over 120 days. It multiplies the fluence in each band by a [representative optical depth](https://arxiv.org/abs/1210.4330) and a [Milky Way dust albedo](https://www.astro.princeton.edu/~draine/dust/extcurvs/kext_albedo_WD_MW_3.1_60_D03.all), then normalizes the weights to F814W.
+To choose a steady source color, we convert the [stellar light curves](../density/source_stmag.csv) from ST magnitudes to relative flux densities and integrate over 120 days. This uses the observed outburst as a proxy for the illumination throughout the cloud. The result gives relative spectral weights, without a correction for foreground reddening.
 
-| Filter | Display channel | Relative weight | Scattering asymmetry |
-| --- | --- | ---: | ---: |
-| F814W | Red | 1.000 | 0.56 |
-| F606W | Green | 0.918 | 0.60 |
-| F435W | Blue | 0.270 | 0.64 |
+We multiply each weight by the optical depth and single-scattering albedo, then normalize to F814W. The optical depths and scattering asymmetries come from a fit to the brighter half of the echo ([Tylenda & Kamiński, Table 2](https://arxiv.org/pdf/1210.4330#page=7)). The albedos approximate [Draine’s Milky Way dust model](https://www.astro.princeton.edu/~draine/dust/extcurvs/kext_albedo_WD_MW_3.1_60_D03.all) near each filter’s central wavelength. We use these global values for color weighting. We do not model attenuation along individual paths.
+
+| Filter | Display channel | Optical depth | Albedo | Relative weight | Scattering asymmetry |
+| --- | --- | ---: | ---: | ---: | ---: |
+| F814W | Red | 0.137 | 0.654 | 1.000 | 0.56 |
+| F606W | Green | 0.249 | 0.677 | 0.918 | 0.60 |
+| F435W | Blue | 0.306 | 0.664 | 0.270 | 0.64 |
 
 The asymmetry is the mean cosine of the scattering angle in the Henyey–Greenstein phase function. The Earth projection integrates the three bands along the original telescope rays. The fit checks 2,048 F814W sightlines against an independent double-precision integral.
 
@@ -44,7 +46,7 @@ Paths are relative to `build/`.
 
 | Output | Contents |
 | --- | --- |
-| `work/color/visits.json` | 38 ACS filter maps from 61 Hubble products, with exposure midpoints as Modified Julian Dates |
+| `work/color/visits.json` | 38 ACS filter maps from 61 Hubble products, with product midpoints as Modified Julian Dates |
 | `work/color/colors.npy` and `model/bandRatios.gz` | A 360³ grid in z, y, x order with two unsigned bytes per cell. Each byte decodes to a natural-log correction as `(code - 128) / 160`, in F606W, F435W order. |
 | `work/color/projection.npy` | 1,800 × 1,800 × 3 single-precision intensity integrals before applying the relative weights. The row index increases northward. |
 | `model/earthData.gz` | Four bytes per pixel. The first two store big-endian log luminance. The last two encode the natural logs of the unweighted filter ratios to F814W as `(code - 128) / 112`. |

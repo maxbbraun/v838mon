@@ -21,7 +21,7 @@ __SITE_HEAD__
 </div>
 <div id="hud" hidden>
 <header>
-  <div class="heading"><h1>V838 Monocerotis</h1><p id="meta">Light echo tomography · Hubble</p></div>
+  <div class="heading"><h1>V838 Monocerotis</h1><p id="meta">Light echo tomography</p></div>
   <div class="tools">
     <button class="icon" id="about" title="Methods and sources (I)" aria-label="Methods and sources"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1 0h2"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg></button>
     <button class="icon" id="save" title="Save this view as a PNG" aria-label="Save the current view as a PNG"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
@@ -62,35 +62,45 @@ __SITE_HEAD__
   <div class="dialog-tools">
     <button id="dismiss" class="icon" aria-label="Close methods and sources"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
   </div>
-  <p>V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followed its light echo through 2012 as it swept across the surrounding dust. We combine 23 sets of images to show the cloud as if it were lit all at once.</p>
+  <div class="echoes" role="img" aria-label="Six Hubble images at the same scale show the light echo expanding around V838 Monocerotis from left to right.">
+    <span><img loading="lazy" src="echoes/2002-05-20.jpg" alt=""></span>
+    <span><img loading="lazy" src="echoes/2002-09-02.jpg" alt=""></span>
+    <span><img loading="lazy" src="echoes/2002-10-28.jpg" alt=""></span>
+    <span><img loading="lazy" src="echoes/2002-12-17.jpg" alt=""></span>
+    <span><img loading="lazy" src="echoes/2004-02-08.jpg" class="feb04" alt=""></span>
+    <span><img loading="lazy" src="echoes/2004-10-24.jpg" class="oct04" alt=""></span>
+  </div>
+  <p>__INTRO__</p>
   <h2>Depth from the echo</h2>
   <div class="formula"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" aria-label="s equals c times delta t equals r plus L minus D"><semantics><mrow><mi>s</mi><mo>=</mo><mi>c</mi><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>=</mo><mi>r</mi><mo>+</mo><mi>L</mi><mo>−</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">s=c\Delta t=r+L-D</annotation></semantics></math><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" aria-label="z approximately equals rho squared minus s squared, divided by two s"><semantics><mrow><mi>z</mi><mo>≃</mo><mfrac><mrow><msup><mi>ρ</mi><mn>2</mn></msup><mo>−</mo><msup><mi>s</mi><mn>2</mn></msup></mrow><mrow><mn>2</mn><mi>s</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">z\simeq\frac{\rho^2-s^2}{2s}</annotation></semantics></math></div>
-  <p>Light travels from star to dust (<i>r</i>) and dust to Earth (<i>L</i>). Compared with the direct path <i>D</i> (5.9 kpc), the extra distance <i>s</i> delays the light by Δ<i>t</i>. This delay and projected separation <i>ρ</i> give depth <i>z</i> toward Earth. We fit the exact path.</p>
+  <p>The fit uses the full path from star to dust (<i>r</i>) and dust to Earth (<i>L</i>). The extra distance <i>s</i> beyond the direct path <i>D</i> (5.9 kpc) delays the light by Δ<i>t</i>. For a distant observer, this delay and the projected separation <i>ρ</i> from the star give the approximate depth <i>z</i> toward Earth.</p>
   <h2>From brightness to dust density</h2>
   <div class="formula"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" aria-label="Brightness is the integral of dust density, angular scattering and delayed starlight divided by squared distance."><semantics><mrow>
 <msub><mi>I</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>∝</mo><mo>∫</mo>
 <mfrac><mrow><mi>n</mi><msub><mi mathvariant="normal">Φ</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>α</mi><mo stretchy="false">)</mo></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac>
 <mspace width="0.22em"/><msub><mi>F</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo>−</mo><mi>s</mi><mo>/</mo><mi>c</mi><mo stretchy="false">)</mo><mspace width="0.2em"/><mi mathvariant="normal">d</mi><mi>L</mi>
 </mrow><annotation encoding="application/x-tex">I_b(t)\propto\int \frac{n\,\Phi_b(\alpha)}{r^2}\,F_b(t-s/c)\,\mathrm{d}L</annotation></semantics></math></div>
-  <p>Brightness <i>I</i><sub>b</sub> at time <i>t</i> in filter <i>b</i> sums contributions from each path segment d<i>L</i>. Each depends on dust density <i>n</i>, stellar flux <i>F</i><sub>b</sub> at the earlier time <i>t</i> − <i>s</i>/<i>c</i>, and the scattering law Φ<sub>b</sub> at deflection angle <i>α</i>.</p>
-  <p style="margin-top:7px">We fit a 3D volume to 27 brightness maps and trace rays through it. As you orbit, dust brightens or dims because it scatters more light forward.</p>
+  <p>Surface brightness <i>I</i><sub>b</sub> at time <i>t</i> in filter <i>b</i> sums light from each segment d<i>L</i> along the line of sight. Each contribution depends on relative dust density <i>n</i>, direct stellar flux <i>F</i><sub>b</sub> at time <i>t</i> − <i>s</i>/<i>c</i>, and the scattering law Φ<sub>b</sub> at angle <i>α</i>.</p>
+  <p style="margin-top:7px">We fit a 3D volume to 27 brightness maps, assuming single scattering and neglecting attenuation within the cloud. As you orbit, dust brightens or dims because it scatters more light forward.</p>
   <div class="guides">
-    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> uses the slope of the echo surfaces to estimate where dust lies between observations. Turn it off to dim poorly sampled regions.</p>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> combines measurements from three filters and accounts for the star’s changing spectrum. We fit the palette to six publicly released Hubble color composites. Where data are sparse, we rely more on the dust model.</p>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> shows dust inferred by smoothing across surfaces of equal light delay. Turn it off to dim regions where the observations give us less information.</p>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> uses a separate light curve for each of three filters. We fit the palette to the six Hubble composites above. Where measurements are sparse, colors rely more on the dust model.</p>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> adds a bright core and red halo inspired by Hubble images. The cross mimics the telescope’s diffraction spikes.</p>
   </div>
   <footer>
     <strong id="sources">Data &amp; code</strong><div aria-labelledby="sources" role="group">
       <a href="https://github.com/maxbbraun/v838mon" target="_blank" rel="noopener noreferrer">GitHub</a>
       <a href="https://github.com/maxbbraun/v838mon/blob/main/data/Observations.csv" target="_blank" rel="noopener noreferrer" title="Inventory of 78 calibrated Hubble images with links to the MAST archive">Hubble observations</a>
-      <a href="https://github.com/maxbbraun/v838mon/blob/main/data/Light-curves.csv" target="_blank" rel="noopener noreferrer" title="Daily brightness in three filters and links to the source papers">Light curves</a>
-      <a href="https://science.nasa.gov/asset/hubble/flash-from-star-v838-monocerotis-echoes-through-space/" target="_blank" rel="noopener noreferrer" title="Hubble color composites and filter information from NASA">Color composites</a>
+      <a href="https://github.com/maxbbraun/v838mon/blob/main/data/Light-curves.csv" target="_blank" rel="noopener noreferrer" title="Daily fractions of the modeled outburst light in three filters and links to the source papers">Light curves</a>
+      <a href="https://science.nasa.gov/asset/hubble/flash-from-star-v838-monocerotis-echoes-through-space/" target="_blank" rel="noopener noreferrer" title="Images by NASA, ESA, H. E. Bond (STScI) and the Hubble Heritage Team (AURA/STScI)">Color composites</a>
     </div>
     <strong id="refs">References</strong><div aria-labelledby="refs" role="group">
       <a href="https://arxiv.org/abs/astro-ph/0303513" target="_blank" rel="noopener noreferrer" title="Bond et al. · Original light echo observations and changing colors">Bond et al.</a>
       <a href="https://arxiv.org/abs/0711.1495" target="_blank" rel="noopener noreferrer" title="Sparks et al. · Polarization and outburst photometry">Sparks et al.</a>
       <a href="https://arxiv.org/abs/1210.4330" target="_blank" rel="noopener noreferrer" title="Tylenda &amp; Kamiński · Light curves and dust scattering">Tylenda &amp; Kamiński</a>
       <a href="https://arxiv.org/abs/2004.01488" target="_blank" rel="noopener noreferrer" title="Ortiz-León et al. · Distance to V838 Monocerotis">Ortiz-León et al.</a>
+      <a href="https://arxiv.org/abs/astro-ph/0304060" target="_blank" rel="noopener noreferrer" title="Draine · Optical scattering by Milky Way dust">Draine</a>
+      <a href="https://arxiv.org/abs/astro-ph/0507614" target="_blank" rel="noopener noreferrer" title="Sirianni et al. · Converting stellar magnitudes to Hubble filters">Sirianni et al.</a>
       <a href="https://arxiv.org/abs/astro-ph/0312483" target="_blank" rel="noopener noreferrer" title="Lupton et al. · Mapping astronomical data to RGB">Lupton et al.</a>
     </div>
   </footer>
@@ -704,8 +714,13 @@ async function start(){
       // Limit angular jumps after a delayed frame.
       turnMs+=Math.min(now-lastTurn,38);lastTurn=now;
       const t=Math.min(1,turnMs/600);
-      if(t===1){yaw=0;endIntro();}
-      else{yaw=2*Math.PI*travel(t,.22);fastFrame=true;}
+      if(t===1){yaw=pitch=0;endIntro();}
+      else{
+        yaw=2*Math.PI*travel(t,.22);
+        // Dip below the equator, then rise above it with the same easing.
+        pitch=-8*D*Math.sin(yaw);
+        fastFrame=true;
+      }
     }
     draw(fastFrame);
     if(intro&&!stopped){
@@ -721,7 +736,7 @@ async function start(){
     if(!pending)pending=requestAnimationFrame(nextFrame);
   }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden&&intro&&lastTurn!==null){yaw=0;endIntro();}
+    if(document.hidden&&intro&&lastTurn!==null){yaw=pitch=0;endIntro();}
     if(!document.hidden)refresh(false);
   });
   function interrupt(){cancelAnimationFrame(motion);motion=0;$('help').classList.add('fade');}
