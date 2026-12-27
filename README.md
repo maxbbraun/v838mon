@@ -6,7 +6,7 @@ The star V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followe
 
 ## Run the viewer
 
-[Explore the hosted site](https://v838mon.cloud) or build the viewer locally with Python 3. Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/model/model.zip) (58 MB) into `build/` and leave it zipped. From the repository root, run
+[Explore the hosted site](https://v838mon.cloud) or build the viewer locally with Python 3. Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/model/model.zip) into `build/` and leave it zipped. From the repository root, run
 
 ```sh
 python3 build.py
@@ -17,9 +17,9 @@ Open [localhost:8000](http://localhost:8000). The build checks the archive’s S
 
 Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan. The opening turn stops as soon as you interact. Select **Earth**, **Oblique** or **Side** to change direction while keeping your framing. **Reset** returns to the original Earth view.
 
-The viewer needs WebGL 2 and gzip support through `DecompressionStream`. The first visit downloads about 68 MB of model data. The browser caches the model in parts of up to 8 MiB and can retry individual parts. On devices with limited graphics memory, the viewer can reduce the resolution across the sky while keeping all depth layers.
+The viewer needs WebGL 2 and gzip support through `DecompressionStream`. The first visit downloads about 58 MB of model data in parts of up to 8 MiB. The viewer can retry each part separately and reuse cached parts on later visits. On devices with limited graphics memory, the viewer can reduce the resolution across the sky while keeping all depth layers.
 
-The [renderer](web/) integrates scattered light through the volume. The Earth view uses matching high-resolution projections with and without interpolation when the full depth is visible. Exposure changes overall brightness. Contrast emphasizes local differences at three scales. On compatible displays, the browser uses a [JPEG gain map](reconstruction/palette/README.md#display) to show brighter highlights.
+The [renderer](web/) integrates scattered light through the volume. At full depth, the Earth view uses a high-resolution projection for each setting of **Interpolate**. Exposure changes overall brightness. Contrast emphasizes local differences at three scales. On compatible displays, the browser uses a [JPEG gain map](reconstruction/palette/README.md#display) to show brighter highlights.
 
 - **Interpolate** shows dust inferred between observations. Turning it off dims poorly sampled regions of the same reconstruction.
 - **Color** switches between the Hubble palette and grayscale.
@@ -74,7 +74,7 @@ node tests/gainmap.cjs
 
 The [Publish website](.github/workflows/pages.yml) workflow runs when a direct push or a merged pull request changes `web/`, `README.md`, `build.py`, `tests/*.py`, `tests/*.cjs` or the workflow itself on `main`. The viewer uses this README’s introduction and Slice description. It links directly to the tables in [data/](data/), so edits to those tables need no deployment.
 
-GitHub Actions builds and tests the viewer, uploads `dist/` to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) and checks every live file against the build over HTTPS. Only model files listed in the build get long-lived cache headers. Their names include content hashes, so browsers can reuse unchanged parts. Missing model files return an uncached 404. Google Analytics runs only on [v838mon.cloud](https://v838mon.cloud).
+GitHub Actions builds and tests the viewer, uploads `dist/` to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) and checks every live file against the build over HTTPS. Only model files in the build receive long-lived cache headers. Their filenames include a content hash. The workflow also checks that a missing model file returns an uncached 404. Google Analytics runs only on [v838mon.cloud](https://v838mon.cloud).
 
 Deployment uses the `cloudflare-pages` environment, restricted to `main`, with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set as environment secrets. The token needs Pages Edit permission. Set the repository variable `CLOUDFLARE_PAGES_ENABLED` to `true` to publish. The workflow downloads `model.zip` from the [3D model release](https://github.com/maxbbraun/v838mon/releases/tag/model). The build verifies its SHA-256 checksum against `RELEASE_SHA256` in [`build.py`](build.py).
 

@@ -59,4 +59,7 @@ Paths are relative to `build/`.
 | `work/color/projection.npy` and `work/color/sampled.npy` | Earth views with **Interpolate** on and off, respectively. Each holds 1,800 × 1,800 × 3 single-precision intensity integrals before applying the relative filter weights. The row index increases northward. |
 | `model/earthData.gz` and `model/earthSampled.gz` | The corresponding views encoded with four bytes per pixel. The first two store big-endian log luminance. The last two encode the natural logs of the unweighted filter ratios to F814W as `(code - 128) / 112`. |
 
-After gzip decompression, add each block of bytes to the previous decoded block modulo 256, starting from zero. For the color grid a block is a depth plane of 360 × 360 × 2 bytes. Each Earth view stores four 1,800 × 1,800 byte planes in channel order. Decode the planes as a continuous sequence of 1,800-byte rows, then interleave the four channels per pixel.
+The gzip files store byte differences. To decode them, decompress the stream and add each block to the preceding decoded block modulo 256. The first block is stored directly.
+
+- For the color grid, a block is a depth plane of 360 × 360 × 2 bytes.
+- For each Earth view, a block is a 1,800-byte row. Decode all four channels as one sequence of rows, then interleave the channels per pixel.

@@ -85,6 +85,9 @@ for name, count in [("Observations.csv", 78), ("Light-curves.csv", 120)]:
         assert f'href="{target}"'.encode() in doc
 
 parts = json.loads(re.search(rb'const manifest=(.*?);', site).group(1))
+if not Path("build/model").is_dir():
+    model_bytes = sum(part["bytes"] for files in parts.values() for part in files)
+    assert f"{model_bytes / 1e6:.0f} MB" in readme, "Check the model download size in the README"
 headers = (web / "_headers").read_text()
 assert "/model/*\n  Cache-Control: no-store\n" in headers
 immutable = re.findall(r"^/(.+)\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable$",

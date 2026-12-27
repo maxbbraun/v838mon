@@ -121,7 +121,7 @@ async function* download(id,signal){
     // Download at most one part ahead while gzip consumes the current one.
     if(part+1<parts.length){
       pending=fetchPart(parts[part+1],signal);
-      // The consumer can cancel or yield before the next await observes a failure.
+      // Handle early rejection on cancellation. The next await still throws.
       pending.catch(()=>{});
     }
     for(let i=0;i<data.length;i+=65536)yield data.subarray(i,i+65536);
@@ -139,19 +139,19 @@ function remoteStream(id){
     cancel(){stream.abort();activeRequest?.abort();return chunks.return();}
   });
 }
-// The first plane (or image row) is absolute. The rest are byte differences
-// from the preceding plane. Uint8Array addition wraps modulo 256.
-function restoreDepthDeltas(planeSize){
-  if(!Number.isSafeInteger(planeSize)||planeSize<1)throw Error('Invalid depth plane size.');
-  const previous=new Uint8Array(planeSize);
-  const priorWords=new Uint32Array(previous.buffer,0,Math.floor(planeSize/4));
+// A block is one volume plane or one image row. Each byte is a difference
+// from the same position in the previous block, modulo 256.
+function restoreDeltas(stride){
+  if(!Number.isSafeInteger(stride)||stride<1)throw Error('Invalid delta stride.');
+  const previous=new Uint8Array(stride);
+  const priorWords=new Uint32Array(previous.buffer,0,Math.floor(stride/4));
   let offset=0;
   return new TransformStream({
     transform(bytes,controller){
-      // Gzip chunks can split a row or span multiple planes.
+      // Gzip chunks can split a block or span several blocks.
       let i=0;
       while(i<bytes.length){
-        const end=Math.min(bytes.length,i+planeSize-offset);
+        const end=Math.min(bytes.length,i+stride-offset);
         const start=bytes.byteOffset+i;
         if(start%4===0&&offset%4===0&&end-i>=4){
           const words=new Uint32Array(bytes.buffer,start,Math.floor((end-i)/4));
@@ -171,7 +171,7 @@ function restoreDepthDeltas(planeSize){
           bytes[i]+=previous[offset];
           previous[offset++]=bytes[i++];
         }
-        if(offset===planeSize)offset=0;
+        if(offset===stride)offset=0;
       }
       controller.enqueue(bytes);
     }
@@ -181,7 +181,7 @@ function decompress(id,stride){
   if(typeof DecompressionStream==='undefined')throw Error('This viewer needs a browser with gzip decompression support.');
   const source=embedded?incoming.get(id).stream:remoteStream(id);
   const raw=source.pipeThrough(new DecompressionStream('gzip'));
-  return raw.pipeThrough(restoreDepthDeltas(stride));
+  return raw.pipeThrough(restoreDeltas(stride));
 }
 // Earth images store the four byte channels in order. Interleave them
 // directly into the texture upload buffer as the rows arrive.

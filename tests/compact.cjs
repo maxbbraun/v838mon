@@ -53,7 +53,7 @@ function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
       return {name,bytes:part.length};
     });
   }
-  const api=vm.runInNewContext(loader+'\n({restoreDepthDeltas,decompress,earthPixels,remoteStream,incoming})',{
+  const api=vm.runInNewContext(loader+'\n({restoreDeltas,decompress,earthPixels,remoteStream,incoming})',{
     __MANIFEST__:manifest,__EMBEDDED__:embedded,cfg:{nx:2,ny:2,nz:2,earthSize:2,supportSize:2},
     ReadableStream,TransformStream,DecompressionStream,AbortController,crypto:webcrypto,
     // Trigger stalled reads and retry delays on the next event loop turn.
@@ -76,7 +76,7 @@ async function checkStreams(){
       assert.deepEqual(bytes,original,id);
     }
   }
-  const {restoreDepthDeltas}=setup(false);
+  const {restoreDeltas}=setup(false);
   for(const widths of [[16],[4,4,4,4],[0,3,11,2],Array(16).fill(1)]){
     let pos=0;
     const raw=new ReadableStream({start(controller){
@@ -88,7 +88,7 @@ async function checkStreams(){
       }
       controller.close();
     }});
-    const decoded=new Response(raw.pipeThrough(restoreDepthDeltas(4)));
+    const decoded=new Response(raw.pipeThrough(restoreDeltas(4)));
     assert.deepEqual(new Uint8Array(await decoded.arrayBuffer()),original);
   }
 }
@@ -126,7 +126,7 @@ async function checkRetry(failures,error){
   assert(progress.every((v,i)=>v<=1&&(!i||v>progress[i-1])));
   assert.equal(progress.at(-1)===1,!error);
 }
-test('Slab reduction and streaming depth decoding',checkStreams);
+test('Slab reduction and streaming model decoding',checkStreams);
 test('Resuming a download preserves data and counts each byte once',async()=>{
   await checkRetry(['offline',429]);
   await checkRetry([503,'short']);
@@ -139,16 +139,16 @@ test('Missing and persistently damaged parts stop retrying',async()=>{
   await checkRetry([404,404,404],/Could not download/);
   await checkRetry(['corrupt','corrupt','corrupt'],/Could not download/);
 });
-test('Depth deltas wrap per byte across arbitrary chunk and plane boundaries',async()=>{
-  const {restoreDepthDeltas}=setup(false);
-  assert.throws(()=>restoreDepthDeltas(0),/plane size/);
+test('Delta decoding wraps per byte across arbitrary chunk and block boundaries',async()=>{
+  const {restoreDeltas}=setup(false);
+  assert.throws(()=>restoreDeltas(0),/stride/);
   // The first two planes cover all 65,536 pairs of byte values. Stagger
   // adjacent lanes so a carry into the next byte changes the result.
   const n=256*256;
   const input=Uint8Array.from({length:2*n},(_,i)=>i<n?(i>>8)+67*(i%4):i);
-  for(const [planeSize,widths] of [[n,[2*n]],[1024,[1027,0,37,4096,1,7]],[31,[1,129,43,64]],[3,[7,1024]]]){
+  for(const [stride,widths] of [[n,[2*n]],[1024,[1027,0,37,4096,1,7]],[31,[1,129,43,64]],[3,[7,1024]]]){
     const expected=input.slice();
-    for(let i=planeSize;i<expected.length;i++)expected[i]+=expected[i-planeSize];
+    for(let i=stride;i<expected.length;i++)expected[i]+=expected[i-stride];
     let pos=0,part=0;
     const raw=new ReadableStream({pull(controller){
       if(pos===input.length){controller.close();return;}
@@ -159,7 +159,7 @@ test('Depth deltas wrap per byte across arbitrary chunk and plane boundaries',as
       controller.enqueue(chunk);
       pos+=length;
     }});
-    const decoded=new Response(raw.pipeThrough(restoreDepthDeltas(planeSize)));
+    const decoded=new Response(raw.pipeThrough(restoreDeltas(stride)));
     assert.deepEqual(new Uint8Array(await decoded.arrayBuffer()),expected);
   }
 });
