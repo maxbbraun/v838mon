@@ -1,4 +1,4 @@
-"""Check both distributions, the model streams, and the downloadable tables."""
+"""Verify that the web and offline viewers share the same model and data tables."""
 
 import base64
 import csv

@@ -11,6 +11,7 @@ PALETTE = HERE.parents[1] / "web" / "palette.json"
 
 
 def fit():
+    """Fit green/red and blue/red log ratios with a shared weight for each sample."""
     with np.load(HERE / "samples.npz", allow_pickle=False) as table:
         counts = table["counts"]
         weight = table["weight"].astype(np.float64)
@@ -28,7 +29,7 @@ def fit():
         group /= group.sum()
     t = np.sqrt(np.clip(luma, 0.15, 0.80))
     design = np.column_stack((np.ones(n), x, t, x * t[:, None]))
-    # A single robust weight per sample couples the two log-ratio residuals.
+    # Downweight outliers using the joint residual of both log ratios.
     robust = weight
     for _ in range(10):
         weighted = design.T * robust
@@ -40,7 +41,7 @@ def fit():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Compare the shader's nine decimal places without writing.")
+    parser.add_argument("--check", action="store_true", help="Check the stored coefficients to nine decimal places without writing a file.")
     args = parser.parse_args()
     fitted = fit()
     if args.check:

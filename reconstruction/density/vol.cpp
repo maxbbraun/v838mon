@@ -9,8 +9,8 @@ inline float sat(float x){return fminf(1.f,fmaxf(0.f,x));}
 inline float ease(float x){float t=sat(x);return t*t*(3-2*t);}
 inline float lerp(float a,float b,float t){return a+t*(b-a);}
 inline double phase(double mu,double g){double den=1+g*g-2*g*mu;return (1-g*g)/(den*sqrt(den));}
-// Integrate the time kernel over each z cell by using the cumulative source fluence.
-// Each row of the system is a different, nonuniform time-of-flight measurement.
+// Each row stores the illuminated interval and normalized depth weights.
+// sum is the unit-density signal, mass the fraction of the pulse inside the grid.
 struct Response{
  int start,len;
  float sum,scale,mass;
@@ -66,7 +66,7 @@ extern "C" System *setup(int n,int nz,float width,float depth,float lo,float D,i
      mass+=dc1+dc2;
      double zz=.5*(max(za,zmin)+min(zb,zmax)),hat=(D-zz)*u,r=sqrt(zz*zz+hat*hat);
      double mu=(zz-u*hat)/(q*r);
-     // dl/ds=1/(1-mu), includes finite observer geometry
+     // Convert excess path length to distance along the ray. mu is the scattering cosine.
      v+=(dc1*phase(mu,gr)+dc2*phase(mu,blue?.64:gv))/(r*r*max(1.e-12,1-mu));
     }
     R.a[z-z0]=float(v);total+=v;sq+=v*v;
@@ -98,7 +98,7 @@ extern "C" void fit(System *m,float *x,float *obs,float *wt,float rate,int mode,
   vector<float> sums(nz),increments(nz),smoothin(nz),tmp(nz);
   auto tent=[&](const float *u,float *v){
    float inv=1.f/(radius+1);
-   // Autocorrelation of a box. Thread-private scratch, symmetric positive kernel.
+   // Forward and reverse box filters give a triangular kernel.
    float q=0.f;
    for(int j=0;j<nz;j++){
     q+=u[j];if(j>radius)q-=u[j-radius-1];

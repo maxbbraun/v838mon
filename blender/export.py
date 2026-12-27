@@ -6,7 +6,8 @@ import numpy as np
 import openvdb as vdb
 
 OUTPUT = Path("blender/V838-Mon.vdb")
-WIDTH = 5900 * 3.261563777 * np.pi / 648000 * 180  # light-years
+# Width of a 180-arcsecond field at 5,900 parsecs, in light-years.
+WIDTH = 5900 * 3.261563777 * np.pi / 648000 * 180
 THRESHOLD = 0.0003
 BANDS = ("log606", "log435")
 
@@ -30,6 +31,7 @@ def new_grid(name, shape):
 
 
 def write_grids(density, colors):
+    """Store the full density grid and two coarser log-ratio grids in the same world coordinates."""
     grid = new_grid("density", density.shape)
     grid.gridClass = vdb.GridClass.FOG_VOLUME
     grid["target"] = "V838 Monocerotis"
@@ -37,7 +39,7 @@ def write_grids(density, colors):
     grid["axes"] = "X west, Y north, Z toward Earth. The star is at the origin."
     grid["source"] = "NASA/ESA HST ACS/WFC and WFPC2. 2002-2012. Time-delay inversion with interpolated gaps."
 
-    # NumPy stores [z, y, x]. OpenVDB takes [x, y, z]. Work in bounded slabs.
+    # Transpose 48 planes at a time from NumPy [z, y, x] to OpenVDB [x, y, z].
     for z in range(0, len(density), 48):
         slab = np.ascontiguousarray(density[z:z + 48].transpose(2, 1, 0))
         grid.copyFromArray(slab, ijk=(0, 0, z), tolerance=THRESHOLD)
@@ -50,7 +52,7 @@ def write_grids(density, colors):
         band = new_grid(name, colors.shape[:3])
         band["meaning"] = (
             f"Natural-log correction to the relative F{name[-3:]}W scattering response, "
-            "referenced to F814W. Zero gives common dust."
+            "referenced to F814W. Zero leaves the modeled filter ratio unchanged."
         )
         values = np.ascontiguousarray(colors[..., i].T, dtype="f")
         values -= 128
@@ -67,7 +69,7 @@ def write_grids(density, colors):
 
 
 def verify(name, source, count):
-    """Check the stored transform, topology and 20,000 sampled half-floats."""
+    """Check the coordinate transform, active voxel count and 20,000 values per grid."""
     grid = vdb.read(str(OUTPUT), name)
     if grid.activeVoxelCount() != count or not count:
         raise ValueError(f"Unexpected active voxel count in {name}")

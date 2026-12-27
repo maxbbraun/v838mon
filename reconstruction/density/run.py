@@ -1,4 +1,4 @@
-"""Run from build/ after the observation reductions. Use --check without HST files."""
+"""Fit the dust density and encode the web volume. Run from build/ after reducing the Hubble images."""
 import argparse
 import gzip
 from io import BytesIO
@@ -44,7 +44,7 @@ def raster(m, v):
 
 
 def encode_emissivity(raw):
-    """Encode transverse detail and losslessly difference the codes along z."""
+    """Quantize emissivity and store differences between adjacent depth planes."""
     peak = float(raw.max())
     assert 0. <= raw.min() <= peak < np.inf
     scale = max(3.75, 1.01*peak)

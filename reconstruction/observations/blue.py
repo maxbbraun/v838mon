@@ -79,8 +79,8 @@ RMAX = {'j8gg01': 26.0, 'j8gg02': 28.0, 'j8jy04': 37.0, 'j8jy05': 42.0, 'j8jy06'
 
 
 def starlist(arrays):
-    # Aligning on the Gaia WCS, require PSF-sized peaks in multiple unpolarized images.
-    # This retains the blue light echo's moving filaments.
+    # The median across three visits favors stationary stars
+    # over moving filaments.
     ref = np.median([g(np.nan_to_num(a), 0.75) - g(np.nan_to_num(a), 2.75) for a in arrays[-3:]], axis=0)
     y, x = np.where((ref == cv2.dilate(ref, np.ones((9, 9), np.uint8))) & (ref > 0.006) & (r < 48.5) & (r > 1.8))
     flux = np.nanmedian([phot(a, x, y)[0] for a in arrays[-3:]], axis=0)
@@ -134,8 +134,8 @@ def extract(frames, metadata, stars, correction):
     masked[r > R + 18] = 1
     fit = []
     skies = []
-    # The polarizer fluxes use the relative field-star ratios to emulate
-    # an unpolarized F435W count rate for each analyzer. Mean flux then estimates I.
+    # Use field stars to scale each analyzer to the unpolarized
+    # F435W count rate before estimating total intensity.
     for row, frame in zip(metadata, frames):
         gain = correction[row['band']]
         select = (masked == 0) & np.isfinite(frame) & (r > R) & (r < R + 13)
@@ -143,7 +143,7 @@ def extract(frames, metadata, stars, correction):
         skies.append(dict(sky=sky, raw_sigma=sd, gain=gain))
         a = (np.nan_to_num(frame, nan=sky) - sky) * gain
         masked[~np.isfinite(frame)] = 1
-        # SCI is e-/s per native pixel before unit conversion, pre-smoothed by 2x2 binning.
+        # Each sample averages a 2 × 2 block of native pixels in electrons per second.
         ratio = row['photflam'] / nominal * gain
         median = cv2.medianBlur(a, 5)
         model = np.maximum(0, median)
@@ -151,7 +151,7 @@ def extract(frames, metadata, stars, correction):
         bad = np.abs(a - median) > 5.4 * noise + 0.26 * model
         masked |= cv2.dilate(bad.astype('uint8'), np.ones((3, 3), 'uint8'))
         fit.append(a)
-    # Require complete polarizer triplets at retained locations to avoid bias from Q,U.
+    # Average all three analyzer angles to reduce polarization bias in total intensity.
     base = np.mean(fit, axis=0, dtype='f')
     good = (1 - masked).astype('f')
     raw_sigma = rms(base[(r > R) & (r < R + 13) & (good > 0)])
@@ -223,7 +223,7 @@ def early(products):
     check(rows, arrays)
     (root / 'starchecks.json').write_text(json.dumps(rows, indent=2))
     correction = {'F435W': 1.0}
-    # Median field-star transfer per nominal analyzer, pooled over the two early visits.
+    # Invert the mean of the two visit medians for each analyzer.
     for band in sorted({row['band'] for row in rows if 'POL' in row['band']}):
         ratios = [q['ratio'] for row in rows if row['band'] == band for q in row['stars'] if q['floor'] == 4.0]
         assert len(ratios) == 2

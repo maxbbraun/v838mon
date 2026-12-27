@@ -29,7 +29,7 @@ button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5
  button[aria-pressed=true]:hover{background:#ffffff30}
 }
 button:active{background:#ffffff38}
-#hud{transition:opacity .18s,visibility .18s}
+#hud{transition:opacity .2s ease-in-out,visibility .2s}
 header,#dock,#readout,#help{position:fixed;pointer-events:none;text-shadow:0 1px 7px #000}
 header{top:var(--top);left:var(--left);right:var(--right);display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .heading{font-size:clamp(21.5px,2vw,31px);white-space:nowrap}
@@ -42,7 +42,7 @@ h1{font-size:1em;line-height:1.14;font-weight:550;letter-spacing:-.04em;margin:0
 #dock{bottom:var(--bottom);left:50%;transform:translateX(-50%)}
 #controls{font-size:13px}
 #help{bottom:calc(var(--bottom) + 68px);left:50%;transform:translateX(-50%);font-size:12px;color:var(--muted);white-space:nowrap}
-#help.fade{opacity:0;transition:opacity .8s}
+#help.fade{opacity:0;transition:opacity .8s ease-in-out}
 .separator{width:1px;height:20px;background:var(--line);margin:0 5px}
 .group{display:flex;align-items:center;gap:4px}
 label{display:flex;align-items:center;gap:10px;padding:0 8px;color:#cecece;white-space:nowrap}
@@ -181,7 +181,7 @@ input[type=range]::-moz-range-thumb{border:0;background:white;border-radius:50%;
 input[type=range]:focus-visible::-webkit-slider-thumb{outline:1px solid white;outline-offset:3px}
 input[type=range]:focus-visible::-moz-range-thumb{outline:1px solid white;outline-offset:3px}
 @media (forced-colors:active){input[type=range]{appearance:auto;outline:revert}}
-/* Match the labels in the header. A short rule marks selected buttons. */
+/* Underline active camera presets and display options. */
 .tools,#controls{border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0}
 .tools{padding:0;margin:-5px -9px 0 0}
 .tools button.icon{width:38px}

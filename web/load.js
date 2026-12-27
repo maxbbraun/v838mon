@@ -1,5 +1,4 @@
-// Count actual compressed model bytes, before gzip decoding. Both the static site and
-// the standalone file present the same four streams to WebGL in the same order.
+// Both viewers measure progress in compressed bytes across four model streams.
 const manifest=__MANIFEST__;
 const embedded=__EMBEDDED__;
 const totalBytes=Object.values(manifest).flat().reduce((sum,item)=>sum+item.bytes,0);

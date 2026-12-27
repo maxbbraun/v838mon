@@ -4,9 +4,9 @@
 using namespace std;
 using idx=ptrdiff_t;
 inline float lin(float a,float b,float t){return a+t*(b-a);}
-// From the ray-based Cartesian approximation to the exact common world grid.
-// Source field is [y,x,z], destination is [z,y,x]. Output also the steady-light
-// image along the original telescope rays, with finite-distance geometry.
+// Resample telescope rays [y, x, z] onto a Cartesian grid [z, y, x].
+// Both projections use the Henyey–Greenstein phase function with g = 0.56.
+// The front image uses finite-distance rays. Web emissivity uses parallel rays toward +z.
 extern "C" void raster(const float *field,int n,int nz,float W,float H,float lo,float D,float *vol,float *web,float *front,int xy,int zz){
  float dx=W/n,dz=H/nz,half=(n-1)*.5f;
  int stride=n/xy;

@@ -1,4 +1,4 @@
-name: Publish V838 Monocerotis
+name: Publish website
 
 on:
   push:
@@ -38,7 +38,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
 
-      - name: Fetch the private model release
+      - name: Download the model release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download model-v2 --repo "$GITHUB_REPOSITORY" --pattern model.zip --dir build

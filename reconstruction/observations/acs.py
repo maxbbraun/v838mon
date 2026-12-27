@@ -1,4 +1,4 @@
-"""Reduce F814W and F606W together with detector support on the native sky grid."""
+"""Reduce each F814W or F606W image set and record coverage on the common sky grid."""
 import json
 from pathlib import Path
 import cv2
@@ -31,7 +31,7 @@ def reduce_band(paths, pts):
         sigma = np.nanmedian(abs(a[(r > radmax) & ~nm])) * 1.48
         m = mask(pts, pa, 0.12 if early else 0.55 if wt else 2 if late else 1)
         starcross(m, pa, 5 if early else 7 if not late else 11)
-        # Robust local outlier rejection for cosmic rays, residual streaks and wings
+        # Reject cosmic rays, streaks and stellar wings using the local median.
         med = cv2.medianBlur(a, 5)
         excess = a - med
         model = np.maximum(0, med)
@@ -44,7 +44,7 @@ def reduce_band(paths, pts):
             m[(r < 24) & (a > 0.061)] = 1
         if not early:
             m[r < (4.6 if wt else 6.3)] = 1
-            # High-intensity field stars outside the early echo
+            # Bright field stars in arcseconds from V838 Mon.
             for xx, yy in [
                 (-39.5, -15.4), (-18.6, -13.4), (74.5, -11.65), (15.75, -23.6),
                 (-15, 12.1), (15.7, 34.42), (-25.95, 29.15), (-38.95, 36.32),
@@ -65,7 +65,7 @@ def reduce_band(paths, pts):
     ok = (1 - np.array(masks)).astype('f')
     nvalid = ok.sum(0)
     a = (im * ok).sum(0) / np.maximum(nvalid, 1)
-    # Scale-dependent robust filtering removes extended outliers
+    # Reject extended outliers at two spatial scales.
     good = (nvalid > 0).astype('f')
     tmp = inpaint(a, good)
     for size in (5, 11):
@@ -76,13 +76,13 @@ def reduce_band(paths, pts):
     edge = box(good, 27)
     smoothed = box(tmp, 15)
     a = tmp + (smoothed - tmp) * np.clip(1.25 - edge * 1.6, 0, 1)
-    # Sky measured again in cleaned image using off-echo bins
+    # Re-estimate the sky in an annulus outside the echo.
     b = g(a, 3)
     ring = (r > radmax) & (r < radmax + 20) & (box(good, 11) > 0.5)
     sky = np.median(b[ring])
     sig = np.median(np.abs(b[ring] - sky)) * 1.4826
     a -= sky
-    # Remove azimuthally smooth residual stellar halo near the saturated PSF
+    # Estimate the stellar halo from the 14th percentile in radial bins.
     prof = []
     rs = np.arange(0.5, 42, 1)
     sample = g(a, 2)
@@ -91,11 +91,11 @@ def reduce_band(paths, pts):
         prof.append(np.percentile(v, 14) if len(v) > 80 else float('nan'))
     prof = np.interp(rs, rs[np.isfinite(prof)], np.array(prof)[np.isfinite(prof)])
     prof = gaussian_filter1d(np.maximum(prof, 0), 1.2)
-    # Extra caution for the very bright red remnant in the late data
+    # Extend the halo correction to 32 arcseconds in the latest images.
     if not early:
         halo = np.interp(r, rs, prof).astype('f') * np.clip((np.float32(32 if late else 16) - r) / (14 if late else 8), 0, 1)
         a -= halo * 0.73
-    # Noise-adaptive smoothing, finer near bright filaments
+    # Smooth less near bright filaments.
     detail = g(a, 0.82)
     middle = g(a, 1.7)
     broad = g(a, 3.4)
@@ -103,7 +103,7 @@ def reduce_band(paths, pts):
     a = broad + (middle - broad) * np.clip((broad / s - 1) / 4, 0, 1) + (detail - middle) * np.clip((middle / s - 5) / 10, 0, 1)
     sn = g(a, 2.8) / s
     taper = np.clip((radmax - r) / 4, 0, 1) * np.clip((89.8 - np.maximum(abs(u)[None, :], abs(u)[:, None])) / 4, 0, 1)
-    # Suppress isolated low-SNR fluctuations and uncovered image boundaries
+    # Suppress weak fluctuations and taper the image edges.
     cover = box(finite[0].astype('f'), 111) if len(paths) == 1 else np.ones_like(a)
     a = np.maximum(0, a - s * 0.7) * np.clip((sn - 0.55) / 1.45, 0, 1) * taper * np.clip(cover * 2, 0, 1)
     if late:
@@ -119,7 +119,7 @@ def reduce_band(paths, pts):
     assert (confidence[~np.any(finite, axis=0)] == 0).all()
     if polar:
         assert (confidence[~np.all(finite, axis=0)] == 0).all()
-    # The tapers above already attenuate the flux. Record this explicitly.
+    # Apply the same spatial tapers to the support map.
     confidence *= taper * np.clip(cover * 2, 0, 1)
     if late:
         confidence *= np.clip((r - 10.0) / 14, 0, 1) * np.clip((78 - r) / 12, 0, 1)

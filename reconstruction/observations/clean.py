@@ -25,7 +25,7 @@ def science(path):
         p = f[0].header
         assert abs(h['CD1_1'] * 72000 + 1) < 1e-05 and abs(h['ORIENTAT']) < 0.0001
         x, y = WCS(h).all_world2pix([[106.02009229, -3.84740247]], 0)[0]
-        # Center on V838 Mon, average 2x2 ACS pixels per sample. Keep y increasing north.
+        # Average 2 × 2 ACS pixels per sample. Positive y points north.
         M = np.array([[1, 0, N - 0.5 - x], [0, 1, N - 0.5 - y]])
         a = cv2.warpAffine(f[1].data.astype('f'), M, (N * 2, N * 2), borderValue=np.nan)
         a = cv2.resize(a, (N, N), interpolation=cv2.INTER_AREA)
@@ -67,7 +67,7 @@ def starcross(m, pa, linewidth):
 
 
 def inpaint(im, valid):
-    # Multigrid normalized convolution, with fine structure retained where valid
+    # Fill gaps by normalized convolution at progressively coarser scales.
     if min(im.shape) < 6:
         return np.full_like(im, (im * valid).sum() / max(1, valid.sum()))
     a = cv2.pyrDown(im * valid)

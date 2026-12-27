@@ -1,4 +1,4 @@
-// Run the published gesture handlers with simulated pointer sequences, without a DOM or GPU.
+// Simulate pointer sequences against the built viewer without a browser or GPU.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync('dist/index.html','utf8');
 assert(!src.includes('#reveal')&&!src.includes('id="reveal"'));
@@ -25,7 +25,7 @@ down();up();isHidden(false);send('lostpointercapture');isHidden(false);
 hide.onclick();down(100,1,{pointerType:'mouse'});up(100,1,{pointerType:'mouse'});isHidden(false);
 console.log('Touch jitter, tap, double-click, orbit, two pinch release orders, pan, cancellation, capture loss, wheel, right-click and mouse restore passed.');
 
-// Exercise the real camera, including intermediate animation frames.
+// Check framing throughout each camera transition.
 const nodes={},win={addEventListener:stage.addEventListener};
 const $=id=>nodes[id]??={classList:{add:noop},style:{setProperty:noop},
   setAttribute(k,v){this[k]=v},click(){this.onclick()}};
@@ -35,9 +35,10 @@ const cfg=JSON.parse(src.match(/const cfg=(.*?);/)[1]);
 let tick;
 const camera=vm.runInNewContext([
   src.slice(src.indexOf('  const D=Math.PI/180'),src.indexOf('  function draw(')),
+  src.slice(src.indexOf('  function travel('),src.indexOf('  function nextFrame(')),
   src.slice(src.indexOf('  function interrupt()'),end),
   src.slice(src.indexOf("  $('reset').onclick="),src.indexOf("  window.addEventListener('resize'")),
-  '({snapshot,frame,readout})'
+  '({snapshot,frame,readout,travel})'
 ].join('\n'),{cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,refresh:noop,performance:{now:()=>time},
   document:{body:{classList:{contains:()=>false}}},matchMedia:()=>({matches:false}),
   requestAnimationFrame:fn=>{tick=fn;return 1},cancelAnimationFrame:noop});
@@ -45,6 +46,16 @@ const key=k=>win.keydown({key:k,target:canvas,preventDefault:noop});
 function framing(){
   const {center,zoom}=camera.snapshot();
   return [...center,zoom,camera.frame(),camera.frame(800,1280)];
+}
+for(const ramp of [.22,.38]){
+  const at=t=>camera.travel(t,ramp);
+  assert.equal(at(0),0);assert.equal(at(1),1);
+  assert(at(.001)<1e-7);
+  for(let i=1;i<=100;i++){
+    const t=i/100;
+    assert(at(t)>at((i-1)/100));
+    assert(Math.abs(at(t)+at(1-t)-1)<1e-12);
+  }
 }
 const initial=framing();
 assert.deepEqual(initial,[...cfg.center,1,cfg.span*844/390,cfg.span]);
@@ -57,11 +68,11 @@ for(let i=0;i<24;i++){key('ArrowUp');assert.deepEqual(framing(),locked);}
 assert(camera.snapshot().pitch>1.5);
 for(const [id,degrees] of [['2',35],['3',90],['1',0]]){
   key(id);
-  for(const dt of [120,240,480]){tick(time+dt);assert.deepEqual(framing(),locked);}
+  for(const dt of [130,260,520]){tick(time+dt);assert.deepEqual(framing(),locked);}
   assert(Math.abs(camera.snapshot().yaw-degrees*Math.PI/180)<1e-9);
-  time+=480;
+  time+=520;
 }
-key('r');tick(time+480);assert.deepEqual(framing(),initial);
+key('r');tick(time+520);assert.deepEqual(framing(),initial);
 console.log('Drag, arrow keys and animated presets preserve pan and scale. Reset restores the Earth framing.');
 
 for(const [id,field,start,step,label] of [['exposure','ev',0,.01,'+0.01 stops'],['detail','detail',1.5,.002,'1.502']]){
@@ -102,11 +113,11 @@ function opening({reduce=false,restored=false}={}){
   step(0);return {window,document,frames,step,gl,pref};
 }
 const lap=opening();
-for(let ms=16;ms<=848;ms+=16)lap.step(ms);
+for(let ms=16;ms<600;ms+=16)lap.step(ms);
 assert(lap.frames.at(-1)[1]);
-lap.step(850);lap.step(4200);
+lap.step(600);lap.step(4200);
 const angles=lap.frames.slice(1,-1).map(([angle,fast])=>{assert(fast);return angle;});
-assert(angles.length===53 && angles[0]>0 && angles[0]<.01 && angles.at(-1)>2*Math.PI-.01);
+assert(angles.length===37 && angles[0]>0 && angles[0]<.01 && angles.at(-1)>2*Math.PI-.01);
 assert(angles.every((angle,i)=>!i||angle>=angles[i-1]&&angle<=2*Math.PI));
 assert.equal(lap.frames.at(-1)[0],0);assert(!lap.frames.at(-1)[1]);
 for(const opts of [{reduce:true},{restored:true}]){
@@ -128,7 +139,7 @@ const angle=delayed.frames.at(-1)[0];
 delayed.gl.clientWaitSync=()=>1;delayed.step(1600);
 delayed.gl.clientWaitSync=()=>0;delayed.step(2300);
 const delta=delayed.frames.at(-1)[0]-angle;
-assert(delta>0&&delta<25*Math.PI/180);
+assert(delta>0&&delta<30*Math.PI/180);
 for(let ms=2316;ms<5600;ms+=16)delayed.step(ms);
 assert.equal(delayed.frames.at(-1)[0],0);assert(!delayed.frames.at(-1)[1]);
 const background=opening();

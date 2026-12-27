@@ -1,6 +1,4 @@
-"""Independent checks of delay inversion, phase normalization, and daily source fluence.
-Run with python tests/optics.py from the repository root.
-"""
+"""Check light travel times, scattering phase functions and daily source fluence."""
 import numpy as np
 from astropy import units as u
 
@@ -17,7 +15,7 @@ def audit():
     def invert(delta):
         return delta*(D+.5*delta)/(delta+2*D*np.sin(theta/2)**2)
     roundtrip=abs(invert(s)-ell).max()
-    # Differentiate ell(s) by a complex step with no subtraction error.
+    # Check d(ell)/ds = 1/(1 - mu) using a complex step to avoid cancellation.
     slopes=invert(s+1.e-14j).imag/1.e-14
     derivative_error=abs(slopes*(1-mu)-1).max()
     assert roundtrip<1.e-9 and derivative_error<1.e-7
@@ -27,7 +25,7 @@ def audit():
     phase_norm=weight@flux/2
     phase_mean=(weight*node)@flux/2
     assert max(abs(phase_norm-1))<1e-12 and max(abs(phase_mean-g))<1e-12
-    # Reintegrate the original photometric traces. Split days at each knot before Gaussian quadrature.
+    # Split each day at the photometric samples before integrating the flux.
     log=np.genfromtxt('reconstruction/density/sparks_bvi.csv',delimiter=',',names=True,encoding='ascii',dtype=None)
     mag=np.loadtxt('reconstruction/density/source_stmag.csv',delimiter=',',skiprows=1)
     published=np.loadtxt('data/Light-curves.csv',delimiter=',',skiprows=1,usecols=(0,1,2,3))
@@ -41,8 +39,8 @@ def audit():
         return np.interp(T,a['mjd'],a['mag'])
     B,V,I=map(interp,'BVI')
     assert np.min(B-V)>.4 and np.min(V-I)>.4
-    # Sirianni et al., Table 18, invert TMAG=SMAG+c0+c1*TCOL+c2*TCOL^2.
-    # Each band is normalized separately, so constant zeropoints cancel here.
+    # Invert the B and V color terms from Sirianni et al. (2005), Table 18.
+    # Normalizing each band separately cancels its constant zero point.
     def fluence(m):
         return np.bincount((mids-52284.).astype(int),weights=(10**(-m/2.5)@w)*np.diff(grid)*.5)
     stellar=np.stack([fluence(np.interp(T,mag[:,1],mag[:,i])) for i in [4,3,2]],axis=1)

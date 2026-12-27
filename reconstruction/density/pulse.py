@@ -10,7 +10,7 @@ def pulse():
     phot = np.genfromtxt(here/"sparks_bvi.csv", names=True, delimiter=",",
                          dtype=None, encoding="ascii")
     red = np.genfromtxt(here/"source_stmag.csv", names=True, delimiter=",")
-    # Approximate Johnson-Cousins to ACS conversion for a red source.
+    # Transform Johnson–Cousins magnitudes using Sirianni et al. (2005), Table 18.
     def interp(band):
         rows = phot[phot["band"] == band]
         assert np.all(np.diff(rows["mjd"]) > 0)

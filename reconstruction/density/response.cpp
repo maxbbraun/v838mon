@@ -1,5 +1,5 @@
-// Each displayed brightness map is a linear combination of single-band,
-// time-resolved responses. Combine before normalizing by the unit signal.
+// Combine the individual exposure responses at their original amplitudes
+// before normalizing by the predicted signal for unit density.
 #include "vol.cpp"
 extern "C" void combineRows(System *m, int k, const float *coeff){
  int original=m->k;
