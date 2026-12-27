@@ -8,11 +8,11 @@ Run from the repository root with Python and NumPy.
 python reconstruction/palette/run.py --check
 ```
 
-The fit uses the paired measurements in [samples.npz](samples.npz). The check compares all 12 coefficients to [web/palette.json](../../web/palette.json) at the shader’s precision of nine decimal places and tests the fit on each composite in turn. Omit `--check` to write the fitted 6 × 2 matrix.
+This checks the fitted coefficients against [web/palette.json](../../web/palette.json) and tests the fit on each composite in turn. Omit `--check` to write the fitted coefficients.
 
 ## Reference samples
 
-We used field stars to align the composites and compared diffuse regions with the predicted echo for each date on a grid spaced at 0.5 arcseconds. The samples exclude the central star, poorly covered regions and extreme display values. The table contains 61,929 paired measurements. It is sufficient to reproduce the regression. Repeating the alignment requires the original images linked below.
+We used field stars to align the composites and compared diffuse regions with the predicted echo for each date on a grid spaced at 0.5 arcseconds. The samples exclude the central star, poorly covered regions and extreme display values. The 61,929 pairs in [samples.npz](samples.npz) are sufficient to reproduce the fit. Repeating the alignment requires the original images linked below.
 
 | Hubble observations (UTC) | Composite | Samples |
 | --- | --- | ---: |
@@ -43,7 +43,7 @@ The underlying reconstruction uses all six dates, so this checks how well the pa
 
 ## Display
 
-WebGL renders a standard dynamic range (SDR) image in sRGB and limits saturation gradually near the gamut boundary. For high dynamic range (HDR) displays and all JPEG downloads, a second rendering pass supplies a monochrome gain map. The viewer packages both as a JPEG with [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. Compatible apps adapt the image to the available brightness. Other decoders show the SDR base. The viewer uses the WebGL canvas directly until it encounters an HDR display, then keeps the paired image on screen across display changes until a replacement is ready.
+WebGL renders a standard dynamic range (SDR) image in sRGB and limits saturation gradually near the gamut boundary. For high dynamic range (HDR) displays and all JPEG downloads, a second rendering pass supplies a monochrome gain map. The viewer packages both as a JPEG with [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. Compatible apps adapt the image to the available brightness. Other decoders show the SDR base.
 
 For available headroom $H$ (peak brightness divided by SDR white) and the normalized map value $w$ at a pixel, the intended linear RGB output is
 

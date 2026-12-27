@@ -13,7 +13,7 @@ python ../reconstruction/density/run.py
 
 The first command checks the native solver without the observation files. For uniform dust, it compares the integral over depth with an independent integral over emission time in all three filters. The second command builds the complete volume. Use `--pack-only` to regenerate the web files from existing `web.npy` and `support.npy` arrays.
 
-On Linux, use GCC with OpenMP. On macOS, install libomp and use Apple Clang. The build accepts `CXX`, `CXXFLAGS` and `LIBOMP_PREFIX`. If the linker rejects architectures in the default macOS SDK, set `SDKROOT` to an installed SDK compatible with that linker. Compiler, library and processor differences can affect floating-point rounding and compression.
+On Linux, use GCC with OpenMP. On macOS, install libomp and use Apple Clang. The build accepts `CXX`, `CXXFLAGS` and `LIBOMP_PREFIX`. Compiler, library and processor differences can affect floating-point rounding and compression.
 
 ## Light curves
 

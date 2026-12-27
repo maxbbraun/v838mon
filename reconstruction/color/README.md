@@ -10,11 +10,11 @@ Run from `build/` after the [observations](../observations/) and [density](../de
 python ../reconstruction/color/run.py
 ```
 
-The fit reads the calibrated images, masks, exposure headers, light curves, density along telescope rays and sampling grid. It uses the density solver’s C++17 and OpenMP configuration. To rebuild the compressed files from `projection.npy`, `sampled.npy` and `colors.npy`, add `--pack-only`.
+The color fit uses the same C++17 and OpenMP configuration as the density solver. To rebuild the compressed files from `projection.npy`, `sampled.npy` and `colors.npy`, add `--pack-only`.
 
 ## Estimate local color
 
-Fourteen groups of observations with Hubble’s Advanced Camera for Surveys (ACS) provide 14 F606W/F814W pairs and 10 F435W/F814W pairs. The color fit uses the separate maps saved before [matching the filter totals](../density/#combining-filters). Each filter has a distinct light curve. The model predicts the echo at each product midpoint, then averages the predictions for each map.
+Hubble’s Advanced Camera for Surveys (ACS) provides 14 F606W/F814W pairs and 10 F435W/F814W pairs across 14 observation groups. The color fit uses the separate maps saved before [matching the filter totals](../density/#combining-filters). Each filter has a distinct light curve. The model predicts the echo at each product midpoint, then averages the predictions for each map.
 
 For a filter $b$ paired with F814W, the residual is
 
