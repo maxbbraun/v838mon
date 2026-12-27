@@ -30,7 +30,7 @@ Light that scatters off dust takes longer to reach Earth than light traveling di
 | Stage | How it works |
 | --- | --- |
 | [Observations](reconstruction/observations/) | We align [78 Hubble image products](data/Observations.csv) from 23 observation groups and mask stars and detector artifacts. |
-| [Density and interpolation](reconstruction/density/) | We use the [outburst light curves](data/Light-curves.csv) to predict 27 brightness maps. We alternate between smoothing the dust distribution across surfaces of equal light delay and correcting it to match the observations. Structure in the gaps is less certain. |
+| [Density](reconstruction/density/) | We use the [outburst light curves](data/Light-curves.csv) to predict 27 brightness maps. We alternate between smoothing the dust distribution across surfaces of equal light delay and correcting it to match the observations. Structure in the gaps is less certain. |
 | [Color](reconstruction/color/) | We compare measured and predicted brightness ratios across three filters, giving more weight to the dust layers that contribute the most light. Where measurements are sparse, the dust model has more influence. |
 | [Palette](reconstruction/palette/) | We fit the display colors to diffuse regions in six published Hubble composites. |
 
