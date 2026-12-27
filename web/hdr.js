@@ -1,99 +1,125 @@
-// The WebGL canvas remains visible through a transparent HDR highlight layer.
-// Copy both inputs before the drawing buffer is discarded. Any failure leaves SDR.
-function highRange(onChange){
-  if(!window.isSecureContext || !navigator.gpu)return null;
-  const range=matchMedia('(dynamic-range: high)');
-  let active=null, generation=0;
-  async function update(){
-    const ticket=++generation;
-    active?.close();active=null;
-    if(!range.matches || stopped)return;
-    const screen=document.createElement('canvas');
-    screen.width=screen.height=1;
-    screen.setAttribute('aria-hidden','true');
-    screen.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
-    let device,context,image,gains,group,closed=false;
-    function close(){
-      if(closed)return;
-      closed=true;
-      screen.remove();
-      if(active?.close===close)active=null;
-      try{context?.unconfigure();image?.destroy();gains?.destroy();device?.destroy();}catch{}
+// Pack two baseline JPEGs without recompression. The map encodes 0–4 stops
+// as 0–255, with the same gain applied to each linear-light base channel.
+function gainMapJPEG(base,map){
+  function split(j){
+    if(j[0]!==255||j[1]!==216||j[j.length-2]!==255||j[j.length-1]!==217)
+      throw Error('Incomplete JPEG');
+    // Keep the encoder's JFIF, EXIF and ICC headers in their original order.
+    let i=2;
+    while(j[i]===255&&j[i+1]>=224&&j[i+1]<=239){
+      const n=j[i+2]*256+j[i+3];
+      if(!(n>=2&&i+2+n<j.length))throw Error('Invalid JPEG header');
+      i+=2+n;
     }
-    try{
-      context=screen.getContext('webgpu');
-      if(!context?.getConfiguration)return;
-      const adapter=await navigator.gpu.requestAdapter();
-      if(!adapter||ticket!==generation||stopped)return;
-      device=await adapter.requestDevice();
-      if(ticket!==generation||stopped)return close();
-      device.lost.then(close,close);
-      device.addEventListener('uncapturederror',close);
-      const format='rgba16float';
-      device.pushErrorScope('validation');
-      context.configure({device,format,colorSpace:'srgb',alphaMode:'premultiplied',toneMapping:{mode:'extended'}});
-      const config=context.getConfiguration();
-      const error=await device.popErrorScope();
-      if(error||config?.toneMapping?.mode!=='extended'||config.format!==format||
-         config.alphaMode!=='premultiplied')return close();
-      const module=device.createShaderModule({code:`
-        @vertex fn vs(@builtin(vertex_index) i:u32) -> @builtin(position) vec4f {
-          let p=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));
-          return vec4f(p[i],0,1);
-        }
-        @group(0) @binding(0) var inputFrame:texture_2d<f32>;
-        @group(0) @binding(1) var gainMap:texture_2d<f32>;
-        @fragment fn fs(@builtin(position) p:vec4f) -> @location(0) vec4f {
-          let extra=textureLoad(gainMap,vec2i(p.xy),0).r;
-          // Leave unchanged pixels on the original SDR surface. Only replace
-          // highlights, avoiding any blending in gamma-encoded space.
-          if(extra==0.){return vec4f(0.);}
-          let c=textureLoad(inputFrame,vec2i(p.xy),0).rgb;
-          // One common gain on linear light keeps all RGB ratios fixed.
-          let linear=select(c/12.92,pow((c+.055)/1.055,vec3f(2.4)),c>vec3f(.04045));
-          // Limit all three channels together before a display can clip the
-          // strongest one. Only the stellar core requests more than 35% gain.
-          let peak=max(linear.r,max(linear.g,linear.b));
-          let ceiling=1.20+.80*smoothstep(.35,1.,extra);
-          let light=linear*min(1.+extra,ceiling/max(peak,1e-6));
-          let result=select(12.92*light,1.055*pow(light,vec3f(1./2.4))-.055,light>vec3f(.0031308));
-          return vec4f(result,1.);
-        }`});
-      const pipeline=await device.createRenderPipelineAsync({layout:'auto',
-        vertex:{module,entryPoint:'vs'},fragment:{module,entryPoint:'fs',targets:[{format}]}});
-      if(closed||ticket!==generation||stopped)return close();
-      function captureGain(){
-        try{
-          const {width,height}=canvas;
-          if(!image||screen.width!==width||screen.height!==height){
-            image?.destroy();gains?.destroy();
-            sizeCanvas(screen,width,height);
-            const allocate=()=>device.createTexture({size:[width,height],format:'rgba8unorm',
-              usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST|GPUTextureUsage.RENDER_ATTACHMENT});
-            image=allocate();gains=allocate();
-            group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
-              {binding:0,resource:image.createView()},{binding:1,resource:gains.createView()}]});
-          }
-          device.queue.copyExternalImageToTexture({source:canvas},{texture:gains,colorSpace:'srgb'},[width,height]);
-        }catch{close();}
+    return [j.subarray(0,i),j.subarray(i)];
+  }
+  const u16=n=>[n>>>8,n&255],u32=n=>[...u16(n>>>16),...u16(n&65535)];
+  const app=(id,text,data=[])=>{
+    const bytes=new TextEncoder().encode(text);
+    return new Uint8Array([255,id,...u16(2+bytes.length+data.length),...bytes,...data]);
+  };
+  const xmp=(attrs,body='')=>app(225,'http://ns.adobe.com/xap/1.0/\0'+
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'+
+    '<rdf:Description rdf:about="" xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0" '+
+    attrs+'>'+body+'</rdf:Description></rdf:RDF></x:xmpmeta>');
+  const iso=fields=>app(226,'urn:iso:std:iso:ts:21496:-1\0',[0,0,0,0,...fields]);
+  const [mh,ms]=split(map),[bh,bs]=split(base);
+  const info=xmp('hdrgm:GainMapMin="0" hdrgm:GainMapMax="4" hdrgm:Gamma="1" '+
+    'hdrgm:OffsetSDR="0" hdrgm:OffsetHDR="0" hdrgm:HDRCapacityMin="0" '+
+    'hdrgm:HDRCapacityMax="4" hdrgm:BaseRenditionIsHDR="False"');
+  // ISO 21496-1 single channel, base primaries, rational headrooms,
+  // log gain endpoints, gamma, and zero SDR and HDR offsets.
+  const params=iso([64,...[0,4,0,4,1,0,0].flatMap(x=>[...u32(x),...u32(1)])]);
+  const secondary=new Blob([mh,info,params,ms]);
+  const item=(role,attrs='')=>'<rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="'+
+    role+'" Item:Mime="image/jpeg"'+attrs+'/></rdf:li>';
+  const directory=xmp('xmlns:Container="http://ns.google.com/photos/1.0/container/" '+
+    'xmlns:Item="http://ns.google.com/photos/1.0/container/item/"',
+    '<Container:Directory><rdf:Seq>'+item('Primary')+item('GainMap',' Item:Length="'+
+    secondary.size+'"')+'</rdf:Seq></Container:Directory>');
+  const version=iso([]);
+  // MPF offsets are relative to the TIFF header. Its 50-byte prefix holds
+  // the byte order, the IFD and its three tags, followed by two 16-byte entries.
+  const primarySize=base.length+directory.length+version.length+90;
+  const index=app(226,'MPF\0MM',[
+    ...u16(42),...u32(8),...u16(3),
+    ...u16(0xb000),...u16(7),...u32(4),48,49,48,48,
+    ...u16(0xb001),...u16(4),...u32(1),...u32(2),
+    ...u16(0xb002),...u16(7),...u32(32),...u32(50),...u32(0),
+    ...u32(0x030000),...u32(primarySize),...u32(0),...u32(0),
+    ...u32(0),...u32(secondary.size),...u32(82+bs.length),...u32(0)]);
+  return new Blob([bh,directory,version,index,bs,secondary],{type:'image/jpeg'});
+}
+
+// Deliver the paired exposures to the browser as a single image. It can now
+// adapt the gain when the display or its brightness changes, even at rest.
+function highRange(onChange){
+  if(!canvas.toBlob || !Image.prototype.decode)return null;
+  const range=matchMedia('(dynamic-range: high)');
+  let active=null;
+  function update(){
+    active?.close();active=null;
+    if(range.matches&&!stopped)active=presenter();
+    onChange();
+  }
+  function presenter(){
+    let shown=null,pending=0,serial=0,latest=0,closed=false;
+    function close(){
+      closed=true;
+      shown?.remove();shown=null;
+      canvas.style.visibility='';
+      if(active?.close===close)active=null;
+    }
+    function jpeg(){
+      // Tiny motion previews avoid scheduling two idle encodes. Full frames
+      // always encode asynchronously, keeping pointer events responsive.
+      if(canvas.width*canvas.height<=280800&&Uint8Array.fromBase64){
+        const data=canvas.toDataURL('image/jpeg',1);
+        return Uint8Array.fromBase64(data.slice(data.indexOf(',')+1));
       }
-      function show(){
-        try{
-          const {width,height}=canvas;
-          device.queue.copyExternalImageToTexture({source:canvas},{texture:image,colorSpace:'srgb'},[width,height]);
-          const encoder=device.createCommandEncoder();
-          const pass=encoder.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),
-            loadOp:'clear',clearValue:[0,0,0,0],storeOp:'store'}]});
-          pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.draw(3);pass.end();
-          device.queue.submit([encoder.finish()]);
-          if(!screen.isConnected)stage.append(screen);
-        }catch{close();}
+      return new Promise((resolve,reject)=>{
+        canvas.toBlob(b=>b?.type==='image/jpeg'?resolve(b):reject(Error('JPEG unavailable')),'image/jpeg',1);
+      }).then(b=>b.arrayBuffer()).then(data=>new Uint8Array(data));
+    }
+    async function present(draw){
+      const frame=++serial;
+      pending++;
+      let url,timer;
+      try{
+        // Both snapshots must happen during the same WebGL drawing task.
+        if(!shown)canvas.style.visibility='hidden';
+        draw(true);
+        const map=jpeg();
+        draw(false);
+        const base=jpeg();
+        const image=new Image();
+        image.alt='';image.draggable=false;
+        image.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;dynamic-range-limit:no-limit';
+        const decode=async()=>{
+          const [sdr,extra]=await Promise.all([base,map]);
+          if(closed||frame<latest)return;
+          url=URL.createObjectURL(gainMapJPEG(sdr,extra));
+          image.src=url;
+          await image.decode();
+        };
+        const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('HDR frame timeout')),1800);});
+        await Promise.race([decode(),timeout]);
+        if(closed||frame<latest)return;
+        latest=frame;
+        if(shown)shown.replaceWith(image);else stage.append(image);
+        shown=image;
+        canvas.style.visibility='';
+      }catch{
+        if(!closed&&frame>=latest){close();onChange();}
+      }finally{
+        clearTimeout(timer);
+        if(url)URL.revokeObjectURL(url);
+        pending--;
       }
-      active={show,captureGain,close};
-      onChange();
-    }catch{close();}
+    }
+    return {present,close,get full(){return pending>=2;}};
   }
   range.addEventListener('change',update);
-  const ready=update();
-  return {ready,get current(){return active;},stop(){++generation;range.removeEventListener('change',update);active?.close();}};
+  if(range.matches)active=presenter();
+  return {get current(){return active;},stop(){range.removeEventListener('change',update);active?.close();active=null;}};
 }

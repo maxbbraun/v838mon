@@ -49,11 +49,11 @@ __ANALYTICS__
     </div>
     </div><span class="separator" id="secondSep"></span>
     <div class="group slider" id="exposureGroup">
-      <label title="Brightness in stops"><span>Exposure</span><input type="range" min="-5" max="5" value="0" step=".1" id="exposure" aria-label="Exposure offset in stops"></label>
+      <label title="Brightness in stops"><span>Exposure</span><input type="range" min="-5" max="5" value="0" step=".01" id="exposure" aria-label="Exposure offset in stops"></label>
     </div>
     <span class="separator"></span>
     <div class="group slider" id="detailGroup">
-      <label title="Contrast · Bring out local brightness differences. Slide to zero to switch off."><span>Contrast</span><input type="range" min="0" max="3" value="1.5" step=".1" id="detail" aria-label="Contrast"></label>
+      <label title="Contrast · Bring out local brightness differences. Slide to zero to switch off."><span>Contrast</span><input type="range" min="0" max="3" value="1.5" step=".002" id="detail" aria-label="Contrast"></label>
     </div>
   </div>
 </div>
@@ -319,12 +319,12 @@ __COEFFICIENTS__
     float span=room-width*exp(-((delta-.75*room)/width));
     rgb=vec3(lum)+(rgb-lum)*(max(span,0.)/max(delta,1e-6));
   }
-  float gain=1.;
+  float weight=0.;
   if(extended){
     float pre=pow(max(asinh(knee*y*exposureGain)/asinh(knee),0.),1./gammaOut);
-    float flux=smoothstep(.50,1.25,(pre-.003)*1.035);
-    float ridge=smoothstep(.55,.94,lum);
-    gain+=ridge*(.21+.14*flux);
+    float flux=smoothstep(.44,.96,(pre-.003)*1.035);
+    float ridge=smoothstep(.47,.97,lum);
+    weight=ridge*(.20+.74*flux);
   }
   if(star){
     // An illustrative optical overlay, fixed to the detector orientation.
@@ -343,7 +343,7 @@ __COEFFICIENTS__
       float cool=exp(-.5*pow(r/2.8,2.));
       float disc=exp(-.5*pow(r/2.13,3.));
       float hot=exp(-.5*pow(r/1.7,2.));
-      if(extended)gain=mix(mix(gain,1.,halo),2.,disc);
+      if(extended)weight=mix(weight*(1.-.75*halo),1.,min(1.,disc*1.05));
       rgb*=1.-(.92*halo+.08*cool);
       rgb+=halo*vec3(1.07,.015,.065)+cool*vec3(.5,.31,.3);
       rgb+=disc*vec3(.74,1.04,.9)+hot*vec3(.36,.28,.36);
@@ -351,9 +351,9 @@ __COEFFICIENTS__
     }
   }
   if(!colorOn) rgb=vec3(dot(clamp(rgb,0.,1.),yweights));
-  // The first pass stores just the extra light. The next pass produces
+  // The first pass stores the fraction of available stops. The next produces
   // the normal SDR image shared by both displays and by PNG export.
-  if(extended)rgb=vec3(clamp(gain-1.,0.,1.));
+  if(extended)rgb=vec3(weight);
   outColor=vec4(rgb,1.);
 }`;
 function compile(gl,type,src){
@@ -451,7 +451,7 @@ async function start(){
     for(const f of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(target,f,gl.LINEAR);
     return t;
   }
-  // Prepare extended output while the first image downloads, before the 3D textures.
+  // Keep the same display path from the first Earth image through orbit.
   let interactive=false;
   try{hdr=highRange(()=>{if(interactive&&!pending&&!settle)refresh(false);});}catch{}
   if(front){
@@ -534,15 +534,17 @@ async function start(){
     for(const [id,[a,b]] of Object.entries(presets))$(id).setAttribute('aria-pressed',Math.cos(yaw-a*D)>.9999999&&Math.abs(pitch-b*D)<.0001);
     $('exposure').style.setProperty('--pos',((ev+5)*10)+'%');
     $('detail').style.setProperty('--pos',(100*detail/Number($('detail').max))+'%');
-    $('exposure').setAttribute('aria-valuetext',(ev>0?'+':'')+ev.toFixed(1)+' stops');
-    $('detail').setAttribute('aria-valuetext',detail>0?detail.toFixed(1):'Off');
+    const value=v=>Number.isInteger(v)?v.toFixed(1):String(v);
+    $('exposure').setAttribute('aria-valuetext',(ev>0?'+':'')+value(ev)+' stops');
+    $('detail').setAttribute('aria-valuetext',detail>0?value(detail):'Off');
   }
   function draw(preview,save=false){
     if(stopped||gl.isContextLost())return;
     const cw=canvas.clientWidth,ch=canvas.clientHeight;
     if(Math.min(cw,ch)<32)return;
     const full=compact?1500000:3600000;
-    const dpr=save?3000/Math.max(cw,ch):Math.min(devicePixelRatio||1,2,Math.sqrt((preview?360000:full)/(cw*ch)));
+    const moving=hdr?.current?280000:360000;
+    const dpr=save?3000/Math.max(cw,ch):Math.min(devicePixelRatio||1,2,Math.sqrt((preview?moving:full)/(cw*ch)));
     const w=Math.max(1,Math.round(cw*dpr)),h=Math.max(1,Math.round(ch*dpr));
     const next=[w,h].join(',');
     if(dims!==next){
@@ -550,11 +552,12 @@ async function start(){
       allocate(w,h);dims=next;toneKey='';
     }
     const span=frame(h,w),[r,v,d]=basis();
-    project(preview,r,v,d,span,h,ch,save);
+    const displayed=project(preview,r,v,d,span,h,ch,save);
     if(fence)gl.deleteSync(fence);
     fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
     readout(span,d);
     if(first&&interactive&&!stopped){first=false;$('status').hidden=true;$('hud').hidden=false;document.body.dataset.ready='true';}
+    return displayed;
   }
   function project(preview,r,v,d,span,h,ch,save=false){
     const key=[span,yaw,pitch,...center,coverage,preview].join(',');
@@ -588,23 +591,20 @@ async function start(){
     gl.uniform3fv(display.center,center);gl.uniform3fv(display.rightAxis,r);gl.uniform3fv(display.upAxis,v);
     gl.uniform1f(display.span,span);gl.uniform1i(display.star,star);gl.uniform1i(display.colorOn,colorOn);
     gl.uniform1f(display.frac,lod-firstLevel);gl.uniform1f(display.detail,detail);
-    // Export and the fallback canvas always receive the regular SDR image.
-    if(hdr?.current&&!save){
-      gl.uniform1i(display.extended,1);
-      gl.uniform1f(display.exposureGain,Math.pow(2,ev));
-      gl.uniform1f(display.knee,cfg.knee??157);gl.uniform1f(display.gammaOut,cfg.gamma??1.055);
+    const drawPass=extended=>{
+      gl.uniform1i(display.extended,extended);
+      if(extended){
+        gl.uniform1f(display.exposureGain,Math.pow(2,ev));
+        gl.uniform1f(display.knee,cfg.knee??157);gl.uniform1f(display.gammaOut,cfg.gamma??1.055);
+      }
       render();
-      hdr.current.captureGain();
-      gl.uniform1i(display.extended,0);
-    }
-    render();
-    if(hdr?.current&&!save)hdr.current.show();
+    };
+    if(hdr?.current&&!save)return hdr.current.present(drawPass);
+    drawPass(false);
   }
   if(front){
-    // A slow or unavailable adapter must never hold up the fallback image.
-    if(hdr&&!hdr.current)await Promise.race([hdr.ready,new Promise(r=>setTimeout(r,150))]);
+    await draw(false);
     if(stopped)return;
-    draw(false);
     document.body.dataset.earth='true';
   }
   try{
@@ -647,7 +647,7 @@ async function start(){
     if(stopped||document.hidden||gl.isContextLost())return;
     // Keep just the latest camera state. Never queue heavy passes behind a
     // previous full render, or wait synchronously on the browser UI thread.
-    if(fence && gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
+    if(hdr?.current?.full || (fence && gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)){
       pending=requestAnimationFrame(nextFrame);return;
     }
     draw(fastFrame);
@@ -763,14 +763,26 @@ async function start(){
   $('coverage').onclick=()=>{coverage=!coverage;refresh(false);};
   $('color').onclick=()=>{colorOn=!colorOn;refresh(false);};
   $('star').onclick=()=>{star=!star;refresh(false);};
-  $('detail').oninput=e=>{detail=Number(e.target.value);refresh(false);};
+  $('detail').oninput=e=>{detail=Number(e.target.value);refresh(!!e.target.matches?.(':active'));};
+  for(const id of ['detail','exposure'])$(id).onchange=()=>{if(settle)refresh(false);};
   $('detail').ondblclick=e=>{detail=defaultDetail;e.target.value=detail;refresh(false);};
-  $('exposure').oninput=e=>{ev=Number(e.target.value);refresh(false);};
+  $('exposure').oninput=e=>{ev=Number(e.target.value);refresh(!!e.target.matches?.(':active'));};
   $('exposure').ondblclick=e=>{ev=0;e.target.value='0';refresh(false);};
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey)return;
     if($('info').open){if(!e.repeat && e.key.toLowerCase()==='i')$('info').close();return;}
-    if(e.target.tagName==='INPUT'&&e.key.startsWith('Arrow'))return;
+    if(e.target.type==='range'&&e.key.startsWith('Arrow')){
+      // Keep tenth-unit keyboard nudges. Shift leaves the fine native step available.
+      if(e.shiftKey)return;
+      e.preventDefault();
+      const slider=e.target,before=slider.value,steps=Math.round(.1/Number(slider.step));
+      if(e.key==='ArrowRight'||e.key==='ArrowUp')slider.stepUp(steps);else slider.stepDown(steps);
+      if(slider.value!==before){
+        slider.dispatchEvent(new Event('input',{bubbles:true}));
+        slider.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      return;
+    }
     const keys={'1':'earth','2':'oblique','3':'side',r:'reset',s:'star',c:'color',e:'coverage',i:'about',f:'full',h:'hide'};
     const id=keys[e.key.toLowerCase()];
     if(id){e.preventDefault();if(!e.repeat)$(id).click();return;}

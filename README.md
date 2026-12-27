@@ -14,7 +14,9 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 
 Open [localhost:8000](http://localhost:8000) or the standalone file in `build/offline/`. The [model download](https://github.com/maxbbraun/v838mon/releases/tag/model-v1) is 66 MB. The build checks its SHA-256 digest. Only the Python standard library is needed for this step.
 
-[The viewer](web/) renders the volume in WebGL 2. On supported displays WebGPU extends bright filaments and the stellar core above SDR white. PNG exports use SDR. Orbiting and camera presets preserve pan and zoom. Reset restores the initial Earth framing.
+[The viewer](web/) renders the volume in WebGL 2. On compatible HDR displays, the browser adapts a [JPEG gain map](reconstruction/palette/README.md#display) to the available brightness. The viewer generates each image locally. PNG exports use SDR. Orbiting and camera presets preserve pan and zoom. Reset restores the initial Earth framing.
+
+Exposure adjusts brightness in steps of 0.01 stops. Contrast adjusts local differences in steps of 0.002. With a slider focused, arrow keys move by 0.1. Hold Shift for fine steps or double-click the slider to reset it.
 
 The web build enables Analytics only on the two production hostnames. The offline viewer contains no Analytics tag.
 
@@ -63,6 +65,7 @@ python reconstruction/palette/run.py --check
 python tests/website.py
 node tests/compact.cjs
 node tests/gestures.cjs
+node tests/gainmap.cjs
 ~~~
 
 Hubble data come from [MAST](https://archive.stsci.edu/). The [Inter license](web/font/OFL.txt) accompanies the embedded fonts.

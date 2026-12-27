@@ -33,6 +33,12 @@ With $t=\sqrt{\mathrm{clip}(Y,0.15,0.80)}$, the regression uses the row $(1,u,v,
 
 ## Display
 
-Both modes use this palette with a soft limit on chroma near the sRGB boundary. HDR starts with the same displayed RGB values as SDR. It decodes the sRGB transfer function, multiplies all three linear channels by a single gain per pixel, then encodes extended sRGB. This preserves each pixel’s chromaticity before the operating system maps it to the display.
+WebGL renders one sRGB image with a soft chroma limit near the gamut boundary. On a display that reports high dynamic range, a second pass supplies a monochrome gain map. The viewer packages both as a JPEG with [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. A browser that understands the map can adapt the image as the available brightness changes. Other decoders show the SDR base.
 
-The highlight layer is transparent wherever the SDR image stays unchanged. Projected intensity and local brightness set the gain, up to 1.35× for dust. A common limit keeps the brightest dust channel within 1.20× SDR white. The illustrative stellar core can reach 2× SDR white. These are display choices. The model does not predict absolute screen luminance.
+For available headroom $H$ (peak brightness divided by SDR white) and the normalized map value $w$ at a pixel, the intended linear RGB output is
+
+$$\mathbf{C}_{\mathrm{HDR}}=\mathbf{C}_{\mathrm{SDR}}\,\min(16,\max(1,H))^w.$$
+
+Here $\mathbf{C}_{\mathrm{SDR}}$ is the decoded base color in linear light. One multiplier for all three channels preserves chromaticity before display processing. JPEG encoding introduces small rounding and compression errors.
+
+The shader combines projected brightness before the final display limit with local brightness after contrast enhancement. Dark regions have $w=0$, bright dust reaches up to $0.94$, and the illustrative star reaches $1$ at its center. The map encodes up to four stops of extra light. Actual output depends on the browser, operating system and display. These weights are display choices and do not estimate absolute stellar or dust luminosity.

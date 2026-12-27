@@ -27,17 +27,18 @@ console.log('Touch jitter, tap, double-click, orbit, two pinch release orders, p
 
 // Exercise the real camera, including intermediate animation frames.
 const nodes={},win={addEventListener:stage.addEventListener};
-const $=id=>nodes[id]??={classList:{add:noop},click(){this.onclick()}};
+const $=id=>nodes[id]??={classList:{add:noop},style:{setProperty:noop},
+  setAttribute(k,v){this[k]=v},click(){this.onclick()}};
 const canvas={clientWidth:390,clientHeight:844};
 Object.assign(stage,canvas);
 const cfg=JSON.parse(src.match(/const cfg=(.*?);/)[1]);
 let tick;
 const camera=vm.runInNewContext([
-  src.slice(src.indexOf('  const D=Math.PI/180'),src.indexOf('  function readout(')),
+  src.slice(src.indexOf('  const D=Math.PI/180'),src.indexOf('  function draw(')),
   src.slice(src.indexOf('  function interrupt()'),end),
   src.slice(src.indexOf("  $('reset').onclick="),src.indexOf("  window.addEventListener('resize'")),
-  '({snapshot,frame})'
-].join('\n'),{cfg,canvas,stage,$,window:win,refresh:noop,performance:{now:()=>time},
+  '({snapshot,frame,readout})'
+].join('\n'),{cfg,canvas,stage,$,window:win,Event,refresh:noop,performance:{now:()=>time},
   document:{body:{classList:{contains:()=>false}}},matchMedia:()=>({matches:false}),
   requestAnimationFrame:fn=>{tick=fn;return 1},cancelAnimationFrame:noop});
 const key=k=>win.keydown({key:k,target:canvas,preventDefault:noop});
@@ -62,3 +63,23 @@ for(const [id,degrees] of [['2',35],['3',90],['1',0]]){
 }
 key('r');tick(time+480);assert.deepEqual(framing(),initial);
 console.log('Drag, arrow keys and animated presets preserve pan and scale. Reset restores the Earth framing.');
+
+for(const [id,field,start,step,label] of [['exposure','ev',0,.01,'+0.01 stops'],['detail','detail',1.5,.002,'1.502']]){
+  const tag=src.match(new RegExp('<input [^>]*id="'+id+'"[^>]*>'))[0];
+  const slider=Object.assign($(id),Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(m=>[m[1],m[2]])));
+  assert.equal(Number(slider.value),start);assert.equal(Number(slider.step),step);
+  assert((slider.max-slider.min)/step>=1000);
+  slider.stepUp=n=>slider.value=(Number(slider.value)+n*step).toFixed(3);
+  slider.stepDown=n=>slider.stepUp(-n);
+  slider.dispatchEvent=e=>{if(e.type==='input')slider.oninput({target:slider})};
+  slider.stepUp(1);slider.oninput({target:slider});camera.readout(camera.frame());
+  assert.equal(slider['aria-valuetext'],label);
+  win.keydown({key:'ArrowRight',target:slider,preventDefault:noop});
+  assert(Math.abs(camera.snapshot()[field]-start-step-.1)<1e-9);
+  win.keydown({key:'ArrowDown',target:slider,preventDefault:noop});
+  assert.equal(camera.snapshot()[field],start+step);
+  win.keydown({key:'ArrowUp',target:slider,shiftKey:true,preventDefault:assert.fail});
+  slider.ondblclick({target:slider});assert.equal(camera.snapshot()[field],start);
+  assert.deepEqual(framing(),initial);
+}
+console.log('Fine slider input, accessible labels, arrow increments and double-click reset passed.');
