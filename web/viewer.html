@@ -33,6 +33,7 @@ __SITE_HEAD__
 </header>
 <div id="readout">
   <div id="scale"><span id="length"></span><span id="bar"></span></div>
+  <span id="extent" aria-hidden="true"></span>
 </div>
 <div id="help">Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Shift-drag to pan</div>
 <div id="dock">
@@ -56,6 +57,22 @@ __SITE_HEAD__
     <span class="separator"></span>
     <div class="group slider" id="detailGroup">
       <label title="Contrast · Bring out local brightness differences. Slide to zero to switch off."><span>Contrast</span><input type="range" min="0" max="3" value="1.5" step=".002" id="detail" aria-label="Contrast"></label>
+    </div>
+    <span class="separator"></span>
+    <div id="sliceTools" role="group" aria-label="Slice the cloud">
+      <div id="axisRow">
+        <span id="sliceLabel">Slice</span>
+        <div id="axes" class="views" role="group" aria-label="Slice axis">
+          <button id="axisX" aria-pressed="false" aria-label="X, east to west" title="X · East to west (left to right from Earth)"><span>X</span></button>
+          <button id="axisY" aria-pressed="false" aria-label="Y, south to north" title="Y · South to north (bottom to top from Earth)"><span>Y</span></button>
+          <button id="axisZ" aria-pressed="true" aria-label="Z, toward Earth" title="Z · Along the line of sight, toward Earth"><span>Z</span></button>
+        </div>
+      </div>
+      <div id="track" title="Move the handles to isolate a layer. Drag the white segment to slide it. Double-click to show the full cloud.">
+        <div class="rail" aria-hidden="true"><i></i></div>
+        <input type="range" min="0" max="2000" step="1" value="0" id="sliceLow" aria-label="Start of slice">
+        <input type="range" min="0" max="2000" step="1" value="2000" id="sliceHigh" aria-label="End of slice">
+      </div>
     </div>
   </div>
 </div>
@@ -88,6 +105,7 @@ __SITE_HEAD__
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> shows dust inferred by smoothing across surfaces of equal light delay. Several shapes can fit the same images. Turn it off to dim the least constrained regions.</p>
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> uses a separate light curve for each of three filters. We fit the palette to the six Hubble composites above. Where measurements are sparse, colors rely more on the dust model.</p>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> adds a bright core and red halo inspired by Hubble images. The cross mimics the telescope’s diffraction spikes.</p>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 8v8"/><circle cx="4" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg><p><b>Slice</b> isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). The center tick marks the star at zero light-years. Drag the white segment to move the layer, or move both handles to the ends to see the full cloud.</p>
   </div>
   <footer>
     <strong id="sources">Data &amp; code</strong><div aria-labelledby="sources" role="group">
@@ -149,6 +167,7 @@ uniform sampler3D tex;
 uniform highp sampler3D support,chromatic;
 ${bandCodec}
 uniform vec3 bmin,bmax,center,rightAxis,upAxis,eyeDir;
+uniform vec3 clipMin,clipMax;
 uniform vec2 res;
 uniform float span,scale,g,maxCount,stepFactor;
 uniform bool coverage;
@@ -176,7 +195,11 @@ void main(){
   vec3 offset=rightAxis*uv.x+upAxis*uv.y;
   vec3 origin=center+span*offset;
   vec3 invD=1./mix(eyeDir,vec3(1e-8),lessThan(abs(eyeDir),vec3(1e-8)));
-  vec3 a=(bmin-origin)*invD,b=(bmax-origin)*invD;
+  // Intersect the retained box in light-years. The sampling grid never moves.
+  if(any(lessThanEqual(clipMax,clipMin))){
+    outColor=packLight(vec3(0.));return;
+  }
+  vec3 a=(clipMin-origin)*invD,b=(clipMax-origin)*invD;
   vec3 back=min(a,b),front=max(a,b);
   float nearT=max(back.x,max(back.y,back.z)),farT=min(front.x,min(front.y,front.z));
   vec3 totals=vec3(0);
@@ -247,7 +270,7 @@ vec3 moment(ivec2 ij){
 }
 `;
 const earthProjection=lightMoments+`
-uniform vec2 center,bmin,bmax;
+uniform vec2 center,bmin,bmax,clipMin,clipMax;
 uniform float span;
 void main(){
   vec2 xy=center+span*(gl_FragCoord.xy-.5*res)/res.y;
@@ -257,9 +280,11 @@ void main(){
   // Exact area weights for minification. A one-texel box gives bilinear
   // interpolation when magnified. Contributions outside the grid are zero.
   vec2 footprint=max(vec2(1.),density*span/res.y);
-  vec2 lo=p-.5*footprint,hi=p+.5*footprint;
-  // Skip pixels whose footprints fall outside the Earth projection.
-  if(any(lessThanEqual(hi,vec2(0.)))||any(greaterThanEqual(lo,vec2(size)))){
+  // X and Y cuts leave the whole depth integral intact. Integrate the
+  // surviving part of each footprint, preserving the full pixel area below.
+  vec2 lo=max(p-.5*footprint,(clipMin-bmin)*density);
+  vec2 hi=min(p+.5*footprint,(clipMax-bmin)*density);
+  if(any(lessThanEqual(hi,lo))){
     outColor=packLight(vec3(0.));return;
   }
   ivec2 a=max(ivec2(floor(lo)),ivec2(0)),b=min(ivec2(ceil(hi)),size);
@@ -543,7 +568,37 @@ async function start(){
   let detail=defaultDetail;
   $('detail').value=detail;
   let motion=0,pending=0,settle=0,fastFrame=false,first=true,fence=null;
-  snapshot=()=>({yaw,pitch,zoom,center,star,colorOn,coverage,detail,ev,quiet:document.body.classList.contains('quiet')});
+  const steps=2000,gap=8;
+  const defaultSlice={axis:2,lo:0,hi:steps};
+  let slice={...defaultSlice},drag=null;
+  // Keep the star at the midpoint with a uniform light-year scale. The
+  // slider extends beyond the back of the Z grid, where there is no data.
+  const radius=cfg.max.map((v,i)=>Math.max(v,-cfg.min[i]));
+  function position(q){
+    return (q-steps/2)/(steps/2)*radius[slice.axis];
+  }
+  function sliceBounds(){
+    const {axis,lo,hi}=slice;
+    const lower=cfg.min.slice(),upper=cfg.max.slice();
+    lower[axis]=Math.max(lower[axis],position(lo));
+    upper[axis]=Math.min(upper[axis],position(hi));
+    return [lower,upper];
+  }
+  function syncSlice(){
+    const {axis,lo,hi}=slice;
+    const value=q=>String(Math.round(position(q)*100)/100).replace('-','−');
+    const name='XYZ'[axis];
+    ['axisX','axisY','axisZ'].forEach((id,i)=>$(id).setAttribute('aria-pressed',axis===i));
+    for(const [id,q] of [['sliceLow',lo],['sliceHigh',hi]]){
+      $(id).value=q;
+      $(id).setAttribute('aria-valuetext',name+' '+value(q)+' light-years');
+    }
+    for(const [key,q] of [['from',lo],['to',hi]]){
+      $('track').style.setProperty('--'+key,(100*q/steps)+'%');
+    }
+    $('extent').textContent=lo===0&&hi===steps?'':name+'   '+value(lo)+' to '+value(hi)+' ly';
+  }
+  snapshot=()=>({yaw,pitch,zoom,center,star,colorOn,coverage,detail,ev,slice:{...slice},quiet:document.body.classList.contains('quiet')});
   function basis(){
     const co=Math.cos(yaw),si=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
     return [[co,0,-si],[-si*sp,cp,-co*sp],[si*cp,sp,co*cp]];
@@ -603,13 +658,17 @@ async function start(){
     return displayed;
   }
   function project(preview,r,v,d,span,h,ch,save=false){
-    const key=[span,yaw,pitch,...center,coverage,preview].join(',');
+    const [lo,hi]=sliceBounds();
+    const key=[span,yaw,pitch,...center,coverage,preview,...lo,...hi].join(',');
     if(key!==buffer[0].key){
-      if(front&&d[2]>.99999999&&!coverage){
+      const fullDepth=lo[2]===cfg.min[2]&&hi[2]===cfg.max[2];
+      if(front&&d[2]>.99999999&&!coverage&&fullDepth){
         targetPass(front,0);
+        gl.uniform2f(front.clipMin,lo[0],lo[1]);gl.uniform2f(front.clipMax,hi[0],hi[1]);
         gl.uniform2f(front.center,center[0],center[1]);gl.uniform1f(front.span,span);
       }else{
         targetPass(ray,0);
+        gl.uniform3fv(ray.clipMin,lo);gl.uniform3fv(ray.clipMax,hi);
         gl.uniform3fv(ray.center,center);gl.uniform3fv(ray.rightAxis,r);gl.uniform3fv(ray.upAxis,v);gl.uniform3fv(ray.eyeDir,d);
         gl.uniform1f(ray.span,span);
         gl.uniform1f(ray.maxCount,preview?144:2048);gl.uniform1f(ray.stepFactor,preview ? .72 : 1.48);
@@ -632,7 +691,8 @@ async function start(){
     bind(display.source,0,2);bind(display.fullRes,1,3);
     for(let i=0;i<6;i++)bind(display['level'+i],firstLevel+i+1,4+i);
     gl.uniform3fv(display.center,center);gl.uniform3fv(display.rightAxis,r);gl.uniform3fv(display.upAxis,v);
-    gl.uniform1f(display.span,span);gl.uniform1i(display.star,star);gl.uniform1i(display.colorOn,colorOn);
+    const containsStar=lo[slice.axis]<=0&&hi[slice.axis]>=0;
+    gl.uniform1f(display.span,span);gl.uniform1i(display.star,star&&containsStar);gl.uniform1i(display.colorOn,colorOn);
     gl.uniform1f(display.frac,lod-firstLevel);gl.uniform1f(display.detail,detail);
     const drawPass=extended=>{
       gl.uniform1i(display.extended,extended);
@@ -680,8 +740,15 @@ async function start(){
     star=!!saved.star;colorOn=!!saved.colorOn;coverage=!!saved.coverage;
     $('exposure').value=ev=clamp(saved.ev,-5,5);
     $('detail').value=detail=clamp(saved.detail,0,3);
+    if(saved.slice&&[0,1,2].includes(saved.slice.axis)
+       &&[saved.slice.lo,saved.slice.hi].every(q=>Number.isInteger(q)&&q>=0&&q<=steps)
+       &&saved.slice.hi-saved.slice.lo>=gap){
+      const {axis,lo,hi}=saved.slice;
+      slice={axis,lo,hi};
+    }
     if(saved.quiet){document.body.classList.add('quiet');$('hud').inert=true;}
   }
+  syncSlice();
   interactive=true;
   // The opening orbit shares the interactive render loop. Cancel it on
   // the first input without consuming the gesture.
@@ -767,7 +834,10 @@ async function start(){
     interrupt();
     const [a,b]=presets[id],start=performance.now(),from=yaw,elev=pitch,c0=center.slice(),z0=zoom;
     const da=Math.atan2(Math.sin(a*D-yaw),Math.cos(a*D-yaw));
-    if(reset){star=cfg.star??true;coverage=false;colorOn=true;ev=0;$('exposure').value='0';detail=defaultDetail;$('detail').value=detail;}
+    if(reset){
+      star=cfg.star??true;coverage=false;colorOn=true;ev=0;$('exposure').value='0';detail=defaultDetail;$('detail').value=detail;
+      slice={...defaultSlice};drag=null;syncSlice();
+    }
     const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:520;
     function tick(now){
       const t=duration?clamp((now-start)/duration,0,1):1,f=travel(t,.38);
@@ -855,15 +925,76 @@ async function start(){
   $('detail').ondblclick=e=>{detail=defaultDetail;e.target.value=detail;refresh(false);};
   $('exposure').oninput=e=>{ev=Number(e.target.value);refresh(!!e.target.matches?.(':active'));};
   $('exposure').ondblclick=e=>{ev=0;e.target.value='0';refresh(false);};
+  const track=$('track'),low=$('sliceLow'),high=$('sliceHigh');
+  function clearSlice(){
+    drag=null;slice.lo=0;slice.hi=steps;
+    syncSlice();refresh(false);
+  }
+  ['axisX','axisY','axisZ'].forEach((id,i)=>{
+    $(id).onclick=()=>{
+      drag=null;slice.axis=i;syncSlice();refresh(false);
+    };
+  });
+  function moveSlice(which,q,fast){
+    if(which==='lo')slice.lo=clamp(q,0,slice.hi-gap);
+    else if(which==='hi')slice.hi=clamp(q,slice.lo+gap,steps);
+    else{
+      const width=slice.hi-slice.lo;
+      slice.lo=clamp(q,0,steps-width);slice.hi=slice.lo+width;
+    }
+    syncSlice();refresh(fast);
+  }
+  low.oninput=()=>moveSlice('lo',Number(low.value),false);
+  high.oninput=()=>moveSlice('hi',Number(high.value),false);
+  function trackPoint(e){
+    const box=track.firstElementChild.getBoundingClientRect();
+    return {q:Math.round(steps*(e.clientX-box.left)/box.width),scale:steps/box.width};
+  }
+  track.onpointerdown=e=>{
+    if(e.button!==0||drag)return;
+    interrupt();e.preventDefault();
+    const {q,scale}=trackPoint(e),full=slice.lo===0&&slice.hi===steps;
+    const pad=Math.min(scale*(e.pointerType==='touch'?15:9),(slice.hi-slice.lo)*.3);
+    let which='lo',offset=0;
+    if(!full&&q>slice.lo+pad&&q<slice.hi-pad){
+      which='band';offset=q-slice.lo;
+    }else{
+      if(q>(slice.lo+slice.hi)/2)which='hi';
+      const handle=slice[which];
+      if(Math.abs(q-handle)<pad)offset=q-handle;
+      (which==='hi'?high:low).focus({preventScroll:true});
+    }
+    track.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,which,offset,start:q,threshold:scale*(e.pointerType==='touch'?4:2),moved:false};
+    if(!offset)moveSlice(which,q,true);
+  };
+  track.onpointermove=e=>{
+    if(drag?.id!==e.pointerId)return;
+    const {q}=trackPoint(e);
+    if(drag.which==='band'&&!drag.moved&&Math.abs(q-drag.start)<drag.threshold)return;
+    drag.moved=true;
+    moveSlice(drag.which,q-drag.offset,true);
+  };
+  track.onpointerup=track.onpointercancel=track.onlostpointercapture=e=>{
+    if(drag?.id!==e.pointerId)return;
+    const {which,start,moved}=drag;
+    drag=null;
+    // Drag the band to translate it, or tap within it to bring in the nearer edge.
+    if(e.type==='pointerup'&&which==='band'&&!moved){
+      moveSlice(start>(slice.lo+slice.hi)/2?'hi':'lo',start,false);
+    }else refresh(false);
+  };
+  track.ondblclick=clearSlice;
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey)return;
     if($('info').open){if(!e.repeat && e.key.toLowerCase()==='i')$('info').close();return;}
     if(e.target.type==='range'&&e.key.startsWith('Arrow')){
-      // Arrow keys move by 0.1. Shift preserves the slider's native step.
+      // Move by 0.1 on the tone sliders, or 0.5% along the slice axis.
+      // Shift preserves the slider's native step.
       if(e.shiftKey)return;
       e.preventDefault();
-      const slider=e.target,before=slider.value,steps=Math.round(.1/Number(slider.step));
-      if(e.key==='ArrowRight'||e.key==='ArrowUp')slider.stepUp(steps);else slider.stepDown(steps);
+      const slider=e.target,before=slider.value,n=slider===low||slider===high?10:Math.round(.1/Number(slider.step));
+      if(e.key==='ArrowRight'||e.key==='ArrowUp')slider.stepUp(n);else slider.stepDown(n);
       if(slider.value!==before){
         slider.dispatchEvent(new Event('input',{bubbles:true}));
         slider.dispatchEvent(new Event('change',{bubbles:true}));
@@ -874,6 +1005,9 @@ async function start(){
     const id=keys[e.key.toLowerCase()];
     if(id){e.preventDefault();if(!e.repeat)$(id).click();return;}
     if(e.key==='Escape'&&document.body.classList.contains('quiet')){quiet();return;}
+    if(e.key==='Escape'&&(slice.lo>0||slice.hi<steps)){
+      e.preventDefault();clearSlice();return;
+    }
     if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','_'].includes(e.key)){
       e.preventDefault();interrupt();
       const dx=(e.key==='ArrowLeft')-(e.key==='ArrowRight'),dy=(e.key==='ArrowUp')-(e.key==='ArrowDown');

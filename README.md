@@ -2,7 +2,7 @@
 
 The star V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followed its light echo through 2012 as the flash illuminated successive layers of dust. Here we combine 23 sets of images to show the cloud as if it were lit all at once.
 
-[![The V838 Monocerotis viewer showing the reconstructed dust cloud from Earth, with camera, exposure and contrast controls](docs/viewer.jpg)](https://v838mon.cloud/)
+[![The V838 Monocerotis viewer showing the reconstructed dust cloud from Earth, with camera, exposure, contrast and slice controls](docs/viewer.jpg)](https://v838mon.cloud/)
 
 ## Run the viewer
 
@@ -24,6 +24,9 @@ The [renderer](web/) integrates scattered light through the volume. The default 
 - **Interpolate** shows dust inferred between observations. Turning it off dims poorly sampled regions of the same reconstruction.
 - **Color** switches between the Hubble palette and grayscale.
 - **Star** adds an illustrative core, red halo and diffraction spikes inspired by Hubble images.
+- **Slice** isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). Drag either handle to set a boundary or drag the white segment to move the layer. The range shows both boundaries in light-years from the star, which sits at the center tick. The layer stays fixed in the cloud as you orbit. Double-click the slider or press Escape to restore the full volume.
+
+Each slider spans equal distances on either side of the star. The reconstruction extends about 8.4 light-years behind the star and 12.6 toward Earth, so the far end of the Z slider includes 4.2 light-years outside the model.
 
 ## Reconstruct from the observations
 
@@ -63,6 +66,7 @@ python reconstruction/palette/run.py --check
 python3 tests/website.py
 node tests/compact.cjs
 node tests/gestures.cjs
+node tests/layer.cjs
 node tests/gainmap.cjs
 ```
 
