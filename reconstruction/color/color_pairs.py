@@ -16,10 +16,12 @@ OUTER_RADIUS = (20, 30, 36, 38, 56, 66, 72, 72, 72, 72, 72, 72, 72, 72)
 
 
 def visits():
-    """Recover the exact exposure times within each combined filter map."""
+    """Read exposure midpoints in Modified Julian Dates for each filter map."""
     obs = json.loads(Path("work/targets/observations.json").read_text())
     extra = json.loads(Path("work/blue-late/epochs.json").read_text())
     rows = []
+    # The first four blue maps also constrain density. Six later blue maps
+    # come from the separate F435W reduction. The last four visits lack F435W.
     for index, ref in enumerate(obs[:14]):
         group = [ref, ref["secondary"]]
         if index < 4:
@@ -54,10 +56,12 @@ def visits():
 
 def response(n, nz, rows):
     """Use the density solver's time response for each individual filter."""
+    # The density solver uses 0 for F814W, 1 for F606W and a negative flag for F435W.
     parts = [
         dict(mjd=t, visible_weight=(0.0, 1.0, -1.0)[row["band"]])
         for row in rows for t in row["mjd"]
     ]
+    # Average the time responses of the exposures contributing to each map.
     matrix = np.zeros((len(rows), len(parts)), "f")
     start = 0
     for j, row in enumerate(rows):
@@ -107,6 +111,7 @@ def measure(rows, rays):
         bright = valid & (snr > 3.0)
         ratio = band / red * pred_red / np.maximum(1.0e-6, pred_band)
         raw = np.log(np.maximum(0.0001, ratio))
+        # Fit a spatial variation relative to the median of reliably detected pixels.
         bias = np.median(raw[bright]) if bright.any() else 0.0
         weight = coverage * valid * model.smoothstep((snr - 1.8) / 4)
         weight *= np.float32(0.64 if blue or "pol" in row["name"] else 1.0)

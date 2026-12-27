@@ -1,4 +1,4 @@
-// Dedicated GA4 web stream. Never instrument local files or previews.
+// Load Google Analytics only on the production domain and respect browser opt-outs.
 (()=>{
   if(location.origin!=='https://v838mon.cloud' ||
      navigator.globalPrivacyControl ||
@@ -10,7 +10,7 @@
   gtag('consent','default',{analytics_storage:'denied',
     region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
   gtag('js',new Date());
-  // Keep authentication redirects, queries and fragments out of the page URL.
+  // Report the canonical URL without a query string, fragment or referrer.
   gtag('config',id,{page_location:location.origin+'/',page_referrer:'',
     allow_google_signals:false,allow_ad_personalization_signals:false,cookie_domain:location.hostname});
   const script=document.createElement('script');

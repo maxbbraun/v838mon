@@ -8,7 +8,7 @@ assert.deepEqual(reduce([0,255,255,0,128,128,129,127],'bandRatios'),[128,128]);
 for(const kind of ['data','sampling','bandRatios']){
   const nc=kind==='bandRatios'?2:1;
   for(const v of [0,1,127,128,254,255])assert.deepEqual(reduce(Array(4*nc).fill(v),kind),Array(nc).fill(v));
-  // Compare against direct indexing on non-square, multi-plane, offset input with padding.
+  // Use a padded buffer with an offset and three rectangular depth planes.
   const nx=14,ny=10,nz=3,N=nx*ny*nz*nc;
   const raw=Uint8Array.from({length:N+11},(_,i)=>(i*53+i*i*7)%256).subarray(5);
   const before=raw.slice(),expected=[];
@@ -31,8 +31,7 @@ for(const kind of ['data','sampling','bandRatios']){
 }
 assert.throws(()=>reduceSlab(new Uint8Array(4),2,2,1,'other'),/encoding/);
 
-// Exercise the actual loader on the two delivery paths, including all streams
-// that must bypass the depth predictor.
+// Only emissivity uses depth differences. Check all four streams in both viewers.
 const {gzipSync}=require('node:zlib');
 const loader=fs.readFileSync(__dirname+'/../web/load.js','utf8');
 const original=Uint8Array.of(255,0,127,128, 0,255,126,129, 253,254,255,0, 1,0,2,255);

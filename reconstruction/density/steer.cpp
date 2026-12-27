@@ -1,5 +1,5 @@
-// A local continuation direction across the constant-travel-time surfaces.
-// Coordinates in cells. Two symmetric samples cancel a linear ramp exactly.
+// Smooth across equal-delay surfaces with a scaled depth component.
+// Symmetric sampling preserves linear ramps in the interior.
 #include <cmath>
 #include <algorithm>
 #include <cstddef>

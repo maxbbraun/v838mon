@@ -1,4 +1,5 @@
-// Halve x and y only. The final upload can occupy a prefix of the staging buffer.
+// Halve the resolution in x and y while retaining every depth plane.
+// The last slab may fill only part of the upload buffer.
 function reduceSlab(raw,nx,ny,planes,kind){
   if(kind!=='data' && kind!=='sampling' && kind!=='bandRatios')throw new TypeError('Unknown slab encoding.');
   if(Object.prototype.toString.call(raw)!=='[object Uint8Array]')throw new TypeError('Expected byte data.');
@@ -12,7 +13,7 @@ function reduceSlab(raw,nx,ny,planes,kind){
   for(let row=0;row<bytes;row+=2*stride){
     const end=row+stride;
     if(kind==='data'){
-      // Cube-root codes must be averaged in linear light.
+      // Average linear emissivity, then encode the cube root of the mean.
       for(let i=row;i<end;i+=2){
         const a=raw[i],b=raw[i+1],c=raw[i+stride],d=raw[i+stride+1];
         out[k++]=Math.round(Math.cbrt((a*a*a+b*b*b+c*c*c+d*d*d)/4));
@@ -21,7 +22,7 @@ function reduceSlab(raw,nx,ny,planes,kind){
       for(let i=row;i<end;i+=2)
         out[k++]=(raw[i]+raw[i+1]+raw[i+stride]+raw[i+stride+1]+2)>>2;
     }else{
-      // Each log ratio has a constant zero point of 128, which cancels in a mean.
+      // Averaging the log-ratio codes preserves their common offset of 128.
       for(let i=row;i<end;i+=4){
         const j=i+stride;
         out[k++]=(raw[i]+raw[i+2]+raw[j]+raw[j+2]+2)>>2;

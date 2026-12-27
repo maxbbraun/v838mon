@@ -1,4 +1,4 @@
-"""Run after deployment. Compare the production domain to this build over HTTPS."""
+"""Verify deployed files and cache headers over HTTPS against the local build."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from time import sleep
@@ -13,7 +13,7 @@ def verify(path):
     url = SITE if name == "index.html" else SITE + name
     request = Request(url, headers={"User-Agent": "V838Mon-Deployment-Verification/1.0 (+https://v838mon.cloud)"})
     expected = path.read_bytes()
-    # Let the updated deployment propagate without repeatedly fetching good parts.
+    # Retry each file independently while the deployment propagates.
     for delay in (0, 3, 8, 15, 30, 45):
         sleep(delay)
         try:

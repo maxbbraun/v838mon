@@ -9,7 +9,7 @@ xx = np.arange(-D, D + 1)
 yy, xx = np.meshgrid(xx, xx, indexing='ij')
 R = np.hypot(xx, yy)
 rad = [5, 6, 8, 10, 12, 15, 20, 25, 30, 37, 45, 52]
-# Median point-source curves in ACS 0.1" pixels, estimated from September 2006 field stars.
+# Median F814W and F606W profiles of September 2006 field stars at radii in 0.1 arcsecond units.
 profiles = [[43, 26, 12.4, 6.25, 3.23, 1.76, 1.01, 0.6, 0.35, 0.11, 0, 0], [50, 29, 12.5, 6.45, 4.25, 3, 1.66, 0.75, 0.29, 0.07, 0, 0]]
 
 
@@ -63,7 +63,7 @@ def subtract(a, valid, stars, band, pa):
         # Empirical robust annular fit with a local continuum.
         mag = np.median((roi[ids] - outer) / temp[ids])
         central = np.maximum(0, mag) * temp
-        # Include only monotone PSF profiles near the independent star list.
+        # Subtract only positive stellar fits and mask their cores.
         if mag > 0:
             roi -= central.astype('f')
             core = int(np.clip(6 + 9 * (mag / 0.085) ** 0.37, 7, 20))
@@ -113,7 +113,7 @@ def feed(m, row, stars):
         centers.append(pa)
     w = np.sum(count, axis=0)
     a = np.sum([i * j for i, j in zip(images, count)], axis=0) / np.maximum(w, 1)
-    # Detect unmasked compact sources and detector defects; leave broad filaments.
+    # Flag compact sources and detector defects against the local background.
     sigma = np.median(noise) / len(images) ** 0.5
     smooth, cover = nsmooth(a, (w > 0).astype('f'), 3)
     bright = (a > np.maximum(smooth, 0) * 1.85 + 5.4 * sigma) & (cover > 0.35)
@@ -125,7 +125,7 @@ def feed(m, row, stars):
 def increment(row, pts):
     first = row['mjd'] < 53000
     mid = 53000 < row['mjd'] < 53500
-    # Same star masks for both HST passbands. Trim only near saturated PSF.
+    # Use a common mask for stellar cores and diffraction spikes.
     pa = fits.getheader(fit / row['files'][0], 0)['PA_V3']
     stars = select(pts)
     m = mask(pts, pa, 0.15 if first else 0.58 if mid else 1.1)
@@ -157,7 +157,7 @@ def increment(row, pts):
     gain = np.float32(row['relative_gain'])
     b *= gain
     sigb *= gain
-    # Enforce genuinely overlapping valid support to avoid edge noise covariance.
+    # Estimate covariance where both filters have valid samples.
     w = wa * wb
     ai = np.load(base / (row['name'] + '.npy'))
     bi = np.load(base / (row['secondary']['name'] + '.npy')) * gain
@@ -167,7 +167,7 @@ def increment(row, pts):
     gate = sat((edge - r) / 4) * sat((r - (3.1 if first else 5.8 if mid else 7.5)) / 2)
     threshold = np.float32(max(row['noise'], row['secondary']['noise'] * gain * 0.6))
     gate *= sat((env / threshold - 1.6) / 3.8) * sat((80 - r) / 5)
-    # Build same-position, difference-of-Gaussian bands without interpolating stars.
+    # Use the same Gaussian scales and masks for both filters and their cleaned maps.
     prev_a, cover = nsmooth(a, w, 0.52)
     prev_b = g(b * w, 0.52) / np.maximum(cover, 0.005)
     prev_ai = g(ai * w, 0.52) / np.maximum(cover, 0.005)
@@ -195,7 +195,7 @@ def increment(row, pts):
         snx = np.float32(1.4826 * np.median(abs(x[bg]))) if bg.sum() > 500 else np.float32(siga * (0.42, 0.14, 0.08, 0.04)[i])
         sny = np.float32(1.4826 * np.median(abs(y[bg]))) if bg.sum() > 500 else np.float32(sigb * (0.42, 0.14, 0.08, 0.04)[i])
         if not np.isfinite(snx + sny):
-            raise ValueError
+            raise ValueError(f"Nonfinite noise estimate for {row['name']} at Gaussian width {s} pixels.")
         snx = max(snx, 1e-06)
         sny = max(sny, 1e-06)
         # Shot noise plus broad sky and detector noise. Neighborhood covariance determines
@@ -214,7 +214,7 @@ def increment(row, pts):
         conf = conf * conf * (3 - 2 * conf)
         weight = np.float32(1 - row['visible_weight'])
         proposal = weight * x + (1 - weight) * y
-        # Measure signed information absent from the old map under the exact same convolution.
+        # Compare the measured structure with the cleaned maps at this scale.
         delta = proposal - old
         dx = x - old_i
         dy = y - old_v
@@ -223,13 +223,13 @@ def increment(row, pts):
         dvy = np.maximum(avg(dy * dy) - avg(dy) ** 2, 0)
         dcorr = np.clip(dcov / np.sqrt((dvx + 0.025 * snx ** 2) * (dvy + 0.025 * sny ** 2)), 0, 1)
         evidence = sat((dcorr - 0.16) / 0.55)
-        # Add amplitude only along the measured direction. Never re-amplify existing signal.
+        # Limit the correction to the measured excess amplitude.
         gain = np.maximum(0, abs(proposal) - abs(old))
         novel = np.sign(proposal) * np.minimum(abs(delta), gain)
         increment_ok = (dx * dy > 0) & (x * y > 0) & (proposal * delta > 0)
         confidence = sat((abs(novel) - 0.1 * np.sqrt(dvx + dvy)) / np.maximum(0.45 * np.sqrt(dvx + dvy), 1e-08))
         novel = novel * evidence * confidence * increment_ok
-        # Agreement guard rejects isolated bright or dark residuals in one filter.
+        # Reduce the weight of features that appear in only one filter.
         spread = np.sqrt(snx ** 2 + sny ** 2 + np.maximum(0, cxy) * 0.4)
         allowance = 3.3 * spread + 0.32 * abs(proposal)
         agree = sat(2.0 - abs(x - y) / np.maximum(allowance, 1e-06))
@@ -244,7 +244,7 @@ def increment(row, pts):
         # Leave masked positions at zero increment.
         p = p * w
         out += p * (1.0, 1.0, 0.84, 0.48)[i]
-    # Remove only the residual low angular frequencies reintroduced by spatial weights.
+    # Remove broad variations introduced by spatial weights.
     w0 = gate * sat((g(w, 6) - 0.52) / 0.36) * w
     tmp = out * w0
     drift = g(tmp, 12) / np.maximum(g(w0, 12), 0.08)

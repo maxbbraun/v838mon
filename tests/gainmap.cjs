@@ -44,7 +44,7 @@ for(const bad of [jpg.subarray(1),jpg.subarray(0,-1),Buffer.from('ffd8ffe00001ff
   assert.throws(()=>pack(jpg,bad),/JPEG/);
 }
 
-// Move an already visible viewer between screens, controlling decode order.
+// Simulate display changes and out-of-order image decoding.
 async function switching(){
   const range=Object.assign(new EventTarget(),{matches:false}),urls=new Set(),passes=[];
   const canvas={width:900,height:600,style:{},toBlob:cb=>cb(new Blob([jpg],{type:'image/jpeg'}))};

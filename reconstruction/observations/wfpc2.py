@@ -1,4 +1,4 @@
-"""WFPC2 chip sky subtraction, footprint masking, and accepted contributor bits."""
+"""Subtract sky per WFPC2 chip and track the exposures contributing to each pixel."""
 from pathlib import Path
 import json
 import numpy as np
@@ -44,7 +44,7 @@ def read(path):
 
 
 def fill(image, valid):
-    # Normalized Gaussian pyramid interpolation using nearest supported scales
+    # Fill missing samples from valid neighbors in a Gaussian pyramid.
     if min(image.shape) < 5:
         return np.zeros_like(image)
     b = cv2.pyrDown(valid)
@@ -99,7 +99,7 @@ def proc(path, halo, pts):
     th = np.deg2rad(d['pa'] - 225)
     X = x * np.cos(th) + y * np.sin(th)
     Y = -x * np.sin(th) + y * np.cos(th)
-    # Mask chip perimeters and the PC (small chip, much noisier)
+    # Exclude chip edges and the noisier Planetary Camera chip.
     footprint = (w > 0.97) & (abs(X) > 15) & (abs(Y) > 15) & (abs(X) < 718) & (abs(Y) < 718) & ~((X < 0) & (Y > 0))
     maskstars = mask(pts, d['pa'], 1.05) | area
     starcross(maskstars, d['pa'], 10)
@@ -110,7 +110,7 @@ def proc(path, halo, pts):
             dx, dy = (np.cos(np.deg2rad(angle)) * 210, np.sin(np.deg2rad(angle)) * 210)
             cv2.line(maskstars, (round(x0 - dx), round(y0 - dy)), (round(x0 + dx), round(y0 + dy)), 1, 7)
     maskstars[(r < 8) | (r < 14) & (a > 0.17)] = 1
-    # Isolated diffraction spikes identified in the northern field on the orientation previews
+    # Mask northern diffraction spikes in coordinates of a 600 × 600 grid with north up.
     for band, x, y, x1, y1 in [
         ('u9z903', 140, 101, 160, 196), ('u9z904', 140, 101, 160, 196),
         ('ub9v', 132, 86, 153, 201), ('u9z901', 97, 160, 105, 95),
@@ -119,12 +119,12 @@ def proc(path, halo, pts):
             cv2.line(maskstars, (x * 3, 1799 - y * 3), (x1 * 3, 1799 - y1 * 3), 1, 16)
     if d['mjd'] > 54400:
         cv2.rectangle(maskstars, (870, 0), (1050, 180), 1, -1)
-    # Saturated charge blooming along the WFPC2 detector rows and columns
+    # Mask charge blooming along detector rows and columns.
     U = X - X[900, 900]
     V = Y - Y[900, 900]
     if 'f814w' in path.name:
         maskstars[((abs(U) < 10) | (abs(V) < 10)) & (r < 40)] = 1
-    # Derive separate chip pedestals on the sky away from the bulk of the echo
+    # Estimate the sky offset on each chip near the edge of the field.
     valid = footprint & (maskstars == 0)
     ped = {}
     sm = g(np.clip(a, -0.03, 0.04), 6)
@@ -176,7 +176,7 @@ def combine(paths, key, pts):
         bad = (tmp > np.maximum(med, 0) * 2.1 + max(noise * 4, 0.0025)) | (tmp < -5 * noise)
         good *= 1 - cv2.dilate(bad.astype('uint8'), np.ones((size // 2 + 1,) * 2, 'uint8'))
         tmp = fill(raw, good)
-    # Conservative footprint including small interpolated chip seams
+    # Taper coverage at chip boundaries while allowing narrow gaps.
     support = np.clip((103.0 - cv2.distanceTransform((good == 0).astype('uint8'), cv2.DIST_L2, 5)) / 39.0, 0, 1)
     closed = cv2.morphologyEx(foot.astype('uint8'), cv2.MORPH_CLOSE, np.ones((81, 81), 'uint8'))
     support = g(support, 15) * np.clip((g(closed.astype('f'), 22) - 0.3) / 0.48, 0, 1)
@@ -221,8 +221,8 @@ def combine(paths, key, pts):
     np.save(wd / (key + '_weight.npy'), support)
     np.savez_compressed(wd / (key + '_mask.npz'), observed=good.astype(bool), footprint=foot)
     (wd / (key + '.json')).write_text(json.dumps(out, indent=2))
-    # Each bit selects one product midpoint in the ordered footprint list.
-    # The original mask excludes any pixels rejected by the group outlier filter.
+    # Bit i marks accepted pixels from paths[i]. Clear all bits where
+    # the combined image failed the outlier test.
     bits = np.zeros(good.shape, dtype='uint8')
     for i, valid in enumerate(ok):
         bits |= valid.astype('uint8') << i

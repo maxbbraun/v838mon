@@ -15,7 +15,7 @@ if not vfile.is_file():
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-scene.name = 'V838 Mon · Continuum · Steady light'
+scene.name = 'V838 Monocerotis · Steady illumination'
 scene.render.engine = 'CYCLES'
 scene.cycles.samples = 240
 scene.cycles.use_denoising = True
@@ -38,7 +38,7 @@ scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - High Contrast'
 scene['Scale'] = '1 Blender unit = 1 light-year. +Z toward Earth, +Y north, +X west.'
 
-# Load a single volume containing all three grids.
+# All three grids share a world-space origin, even though their resolutions differ.
 bpy.ops.object.volume_import(filepath=str(vfile))
 obj = bpy.context.object
 obj.name = 'Echo tomography | relative dust density'
@@ -49,7 +49,7 @@ bpy.context.view_layer.update()
 print('Loaded', [(g.name, g.data_type) for g in obj.data.grids], obj.dimensions[:], obj.location[:], flush=True)
 obj.data.display.density = 0.35
 
-# Use a camera-dependent emission shader for optically thin single scattering.
+# In the optically thin limit, emission along each ray represents light scattered toward the camera.
 mat = bpy.data.materials.new('Steady point source · single scattering')
 mat.use_nodes = True
 obj.data.materials.clear()
@@ -89,7 +89,10 @@ def vec(op, name, a, b, x, y):
         put(n, 1, b)
     return n.outputs['Vector' if op == 'NORMALIZE' else 'Value']
 
-# F814W is the reference band. Its Henyey–Greenstein parameter is 0.56.
+
+# F814W sets the reference emissivity. The radial direction points from the
+# star to the dust, and Incoming points from the dust toward the camera.
+# Their dot product is the scattering cosine. The reference asymmetry is g = 0.56.
 geo = node('NewGeometry', 'At scattering point', -1150, 80)
 p = geo.outputs['Position']
 inc = geo.outputs['Incoming']
@@ -97,10 +100,10 @@ radial = vec('NORMALIZE', 'Radial direction', p, None, -930, -140)
 cost = vec('DOT_PRODUCT', 'Scattering cosine', radial, inc, -715, -140)
 mu = mathnode('MULTIPLY', '2g cos θ', cost, 1.12, -510, -140)
 den = mathnode('SUBTRACT', '1 + g² − 2g cos θ', 1.3136, mu, -300, -140)
-phase = mathnode('POWER', 'HG angular term', den, -1.5, -90, -140)
+phase = mathnode('POWER', 'Angular response', den, -1.5, -90, -140)
 rad = vec('LENGTH', 'Radius in light-years', p, None, -930, 300)
 r2 = mathnode('MULTIPLY', 'Squared distance', rad, rad, -705, 300)
-fac = mathnode('DIVIDE', 'Incident flux × 1 − g²', 0.6864, r2, -485, 300)
+fac = mathnode('DIVIDE', 'Incident flux × (1 − g²)', 0.6864, r2, -485, 300)
 info = node('VolumeInfo', 'Inferred dust density', -490, 540)
 flux = mathnode('MULTIPLY', 'Illuminated dust', info.outputs['Density'], fac, -260, 380)
 j = mathnode('MULTIPLY', 'Into viewing direction', flux, phase, 155, 115)
@@ -119,7 +122,9 @@ def ratio(field, band, g, gain, y):
     scale = mathnode('MULTIPLY', 'Source and balance ' + band, local, gain * (1.0 - g * g) / 0.6864, 370, y - 265)
     return mathnode('MULTIPLY', 'Ratio to F814W ' + band, angular, scale, 600, y - 30)
 
-# Relative fluence × scattering × white balance, in F814W units.
+
+# Multiply the filter weights from reconstruction/color/pack.py by the
+# Blender white balance, with F814W fixed at unity.
 green = ratio('log606', 'F606W', 0.6, 0.9175063 * 1.035, -535)
 blue = ratio('log435', 'F435W', 0.64, 0.27016687 * 3.38, -1170)
 bands = node('CombineXYZ', 'F814W · F606W · F435W', 825, -485)
@@ -132,7 +137,7 @@ put(em, 'Strength', j)
 output = node('OutputMaterial', 'Volume only', 1340, 125)
 put(output, 'Volume', em.outputs[0])
 
-# Exaggerated marker with the white-balanced source color.
+# The oversized star marks the source position and uses the integrated outburst color.
 bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=0.036, location=(0, 0, 0))
 star = bpy.context.object
 star.name = 'V838 Mon | position marker (oversized)'
@@ -145,6 +150,7 @@ star.data.materials.append(st)
 
 
 def camera(name, yaw, pitch, span):
+    """Place an orthographic camera using angles in degrees and a span in light-years."""
     d = bpy.data.cameras.new(name)
     cam = bpy.data.objects.new(name, d)
     scene.collection.objects.link(cam)
@@ -177,7 +183,8 @@ for screen in bpy.data.screens:
             sp.clip_end = 1000
             sp.shading.background_type = 'WORLD'
 
-# The bounded log-luminance adjustment affects the image only.
+# Compare log luminance to three blurred images, then limit the contrast
+# adjustment and apply the same exposure multiplier to all channels.
 comp = bpy.data.node_groups.new('V838 Mon · Local contrast', 'CompositorNodeTree')
 scene.compositing_node_group = comp
 comp.interface.new_socket(name='Image', in_out='OUTPUT', socket_type='NodeSocketColor')
@@ -261,7 +268,7 @@ local contrast in log luminance before AgX. Set the highlighted Local contrast
 multiplier to zero to bypass this step.
 """)
 
-# Anchor the external file beside the scene and verify after reopening.
+# Save once to establish the base directory for the relative OpenVDB path.
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(blend), relative_remap=False)
 obj.data.filepath = "//" + vfile.name
@@ -275,7 +282,7 @@ assert {g.name for g in volume.grids} == {"density", "log606", "log435"}
 assert volume.filepath == "//" + vfile.name
 print("Verified reference", volume.filepath, flush=True)
 
-# Render a small check only on request, leaving the saved 2400 px scene intact.
+# Apply preview settings only after reopening the saved full-resolution scene.
 if "--" in sys.argv and "--preview" in sys.argv[sys.argv.index("--") + 1:]:
     scene.render.resolution_x = scene.render.resolution_y = 620
     scene.cycles.samples = 80

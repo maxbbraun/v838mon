@@ -1,5 +1,5 @@
-// Pack two baseline JPEGs without recompression. The map encodes 0–4 stops
-// as 0–255, with the same gain applied to each linear-light base channel.
+// Combine the SDR image and gain map without recompressing either JPEG.
+// Map values 0–255 encode 0–4 stops of gain, shared by all linear RGB channels.
 function gainMapJPEG(base,map){
   function split(j){
     if(j[0]!==255||j[1]!==216||j[j.length-2]!==255||j[j.length-1]!==217)
@@ -27,8 +27,8 @@ function gainMapJPEG(base,map){
   const info=xmp('hdrgm:GainMapMin="0" hdrgm:GainMapMax="4" hdrgm:Gamma="1" '+
     'hdrgm:OffsetSDR="0" hdrgm:OffsetHDR="0" hdrgm:HDRCapacityMin="0" '+
     'hdrgm:HDRCapacityMax="4" hdrgm:BaseRenditionIsHDR="False"');
-  // ISO 21496-1 single channel, base primaries, rational headrooms,
-  // log gain endpoints, gamma, and zero SDR and HDR offsets.
+  // ISO 21496-1 uses one channel and the base image's color primaries here.
+  // The seven fractions encode two headrooms, two log gains, gamma and two offsets.
   const params=iso([64,...[0,4,0,4,1,0,0].flatMap(x=>[...u32(x),...u32(1)])]);
   const secondary=new Blob([mh,info,params,ms]);
   const item=(role,attrs='')=>'<rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="'+
@@ -51,14 +51,13 @@ function gainMapJPEG(base,map){
   return new Blob([bh,directory,version,index,bs,secondary],{type:'image/jpeg'});
 }
 
-// Deliver the paired exposures to the browser as a single image. It can now
-// adapt the gain when the display or its brightness changes, even at rest.
+// The browser adapts the gain to display brightness even when the camera is still.
 function highRange(onChange){
   if(!canvas.toBlob || !Image.prototype.decode)return null;
   const range=matchMedia('(dynamic-range: high)');
   let active=null;
-  // A gain-map JPEG already contains its SDR rendition. Once we need one,
-  // leave it in place across screen changes and let the browser composite it.
+  // Retain the decoded image across display changes. Its SDR base also
+  // works on screens without HDR support.
   function enable(){
     if(!range.matches||stopped)return;
     range.removeEventListener('change',enable);
@@ -74,8 +73,8 @@ function highRange(onChange){
       if(active?.close===close)active=null;
     }
     function jpeg(){
-      // Tiny motion previews avoid scheduling two idle encodes. Full frames
-      // always encode asynchronously, keeping pointer events responsive.
+      // Encode small previews synchronously to reduce latency. Larger frames
+      // use asynchronous encoding to keep pointer events responsive.
       if(canvas.width*canvas.height<=280800&&Uint8Array.fromBase64){
         const data=canvas.toDataURL('image/jpeg',1);
         return Uint8Array.fromBase64(data.slice(data.indexOf(',')+1));
@@ -89,8 +88,8 @@ function highRange(onChange){
       pending++;
       let url,timer,finished=false;
       try{
-        // Suppress the SDR preview only at startup. A visible canvas must
-        // stay on screen until the first gain-map image has decoded.
+        // Hide the canvas only at startup. During a display change, keep the
+        // previous image visible until the new gain map finishes decoding.
         if(!shown&&!document.body.dataset.earth&&!document.body.dataset.ready)canvas.style.visibility='hidden';
         let map;
         try{draw(true);map=jpeg();}finally{draw(false);}

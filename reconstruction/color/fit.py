@@ -54,6 +54,8 @@ def estimate(lib, rays, pairs, deltas, weights):
 
 def check_projection(rays, image):
     """Check scattered intensity against a float64 integral on a subset of rays."""
+    # rho2 is the squared projected radius in the plane through the star.
+    # The factor q converts axial depth increments to distances along a ray.
     rng = np.random.default_rng(838)
     y, x = rng.integers(1800, size=(2, 2048))
     rho2 = ((x - 899.5)**2 + (y - 899.5)**2)[:, None] * (model.W / 1800)**2
@@ -78,6 +80,7 @@ def check_projection(rays, image):
 
 
 def reconstruct():
+    """Fit both correction fields, then verify and save the three-band Earth projection."""
     cv2.setNumThreads(6)
     lib = C.CDLL(str((ROOT / "chroma.so").resolve()))
     for name in ("coarse", "add", "projectRGB"):

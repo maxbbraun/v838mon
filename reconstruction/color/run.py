@@ -1,4 +1,4 @@
-"""Build both color streams from calibrated HST maps and the ray density."""
+"""Fit relative filter responses and the Earth projection from Hubble images and ray densities."""
 
 import argparse
 from pathlib import Path
@@ -10,7 +10,7 @@ from pack import ROOT, pack
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pack-only", action="store_true",
-                        help="Use the existing projection.npy and colors.npy")
+                        help="Encode the existing projection.npy and colors.npy without repeating the fit.")
     if parser.parse_args().pack_only:
         pack()
         return

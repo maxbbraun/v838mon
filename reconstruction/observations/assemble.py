@@ -1,4 +1,4 @@
-"""Group calibrated exposures into the production density and color maps."""
+"""Group calibrated exposures into sky maps for the density and color fits."""
 
 from collections import defaultdict
 import json
@@ -51,7 +51,7 @@ def acs_visit(bands, stars):
         image = image * (1 - fraction) + (visible * gain) * fraction
         image = np.maximum(0, image + detail.increment(row, stars))
     row["visible_weight"] = fraction
-    # Legacy summary delay in years. The fit reads the actual product midpoints.
+    # Approximate delay in years for map metadata. The fit uses individual product midpoints.
     row["delay"] = (row["mjd"] - (52352.5 - 10 * fraction)) / 365.25
     save_target(row, inpaint(image, valid) * outer)
     return row
