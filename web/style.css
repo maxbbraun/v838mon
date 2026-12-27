@@ -32,8 +32,9 @@ button:active{background:#ffffff38}
 #hud{transition:opacity .18s,visibility .18s}
 header,#dock,#readout,#help{position:fixed;pointer-events:none;text-shadow:0 1px 7px #000}
 header{top:var(--top);left:var(--left);right:var(--right);display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-h1{font-size:clamp(21px,2vw,31px);line-height:1.14;font-weight:550;letter-spacing:-.04em;margin:0}
-#meta{font-size:11px;letter-spacing:.065em;text-transform:uppercase;margin:8px 0 0;color:var(--muted)}
+.heading{font-size:clamp(21.5px,2vw,31px);white-space:nowrap}
+h1{font-size:1em;line-height:1.14;font-weight:550;letter-spacing:-.04em;margin:0}
+#meta{font-size:.56em;letter-spacing:.065em;text-transform:uppercase;margin:.4em 0 0;color:var(--muted)}
 .tools,#controls{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px;display:flex;align-items:center;gap:4px;backdrop-filter:grayscale(1) blur(16px);-webkit-backdrop-filter:grayscale(1) blur(16px)}
 #readout{left:var(--left);bottom:var(--bottom);color:#e3e3e3;font-size:12px;line-height:1.45}
 #scale{display:flex;flex-direction:column;align-items:center}
@@ -107,14 +108,12 @@ dialog ::selection,#status::selection{background:#fff;color:#111}
  .slider input[type=range]{flex:1;width:0;min-width:0}
 }
 @media(max-width:740px){
- #meta{margin-top:5px;font-size:10.5px;white-space:nowrap}
  .tools{gap:2px;padding:4px;border-radius:13px}
  .tools button.icon{width:38px}
  #full{display:none}
 }
 @media(max-width:530px){
  :root{--pad:16px}
- h1{font-size:clamp(18px,5.1vw,22px)}
  header{align-items:center}
  #controls{width:calc(100vw - var(--left) - var(--right));grid-template-columns:1fr 1fr;gap:13px 22px;
     grid-template-areas:"choices choices" "exposure contrast";padding:9px 10px 7px;position:relative}
@@ -141,7 +140,6 @@ dialog ::selection,#status::selection{background:#fff;color:#111}
 @media(min-width:531px){.choices{display:contents}}
 @media(max-width:389px){
  :root{--pad:13px}
- #meta{font-size:10px;letter-spacing:.03em}
  #controls{font-size:12.5px;padding:8px 8px 6px;gap:12px 18px}
  .settings{gap:3px}
  .choices{gap:7px}
@@ -150,18 +148,17 @@ dialog ::selection,#status::selection{background:#fff;color:#111}
 }
 @media(max-width:359px){
  :root{--pad:11px}
- #meta{letter-spacing:0}
  #controls{font-size:12px;padding:7px 6px 5px}
  #controls .settings button.icon{width:32px}
  #controls .views button{padding:0 3px}
  .choices{gap:5px}
  .tools button.icon{width:32px}
- h1{font-size:17px}
+ .heading{font-size:min(6.25vw,21.5px)}
 }
 @media(max-height:530px){
  :root{--pad:12px}
  #help,#meta{display:none}
- h1{font-size:19px}
+ .heading{font-size:19px}
  #readout{font-size:11px}
  #status{bottom:var(--bottom)}
 }
