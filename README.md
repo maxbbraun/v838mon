@@ -17,7 +17,9 @@ Open [localhost:8000](http://localhost:8000). The build checks the archive’s S
 
 Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan. The opening turn stops as soon as you interact. Select **Earth**, **Oblique** or **Side** to change direction while keeping your framing. **Reset** returns to the original Earth view.
 
-The [WebGL 2 renderer](web/) integrates scattered light through the volume. The default Earth view uses a higher-resolution projection of the same model. Exposure changes overall brightness. Contrast emphasizes local differences at three scales. On compatible displays, the browser uses a [JPEG gain map](reconstruction/palette/README.md#display) to show brighter highlights. PNG exports use standard dynamic range.
+The viewer needs WebGL 2 and gzip support through `DecompressionStream`. The first visit downloads about 63 MB of model data. The browser caches the model in parts of up to 8 MiB and can retry individual parts. On devices with limited graphics memory, the viewer can reduce the resolution across the sky while keeping all depth layers.
+
+The [renderer](web/) integrates scattered light through the volume. The default Earth view uses a higher-resolution projection of the same model. Exposure changes overall brightness. Contrast emphasizes local differences at three scales. On compatible displays, the browser uses a [JPEG gain map](reconstruction/palette/README.md#display) to show brighter highlights. PNG exports use standard dynamic range.
 
 - **Interpolate** shows dust inferred between observations. Turning it off dims poorly sampled regions of the same reconstruction.
 - **Color** switches between the Hubble palette and grayscale.
@@ -25,14 +27,14 @@ The [WebGL 2 renderer](web/) integrates scattered light through the volume. The 
 
 ## Reconstruct from the observations
 
-Light that scatters off dust takes longer to reach Earth than light traveling directly from the star. That delay helps locate the dust in three dimensions. Because the outburst lasted months, each image samples a range of depths.
+Light scattered by dust reaches Earth later than light traveling directly from the star. That delay helps locate the dust in three dimensions. Because the outburst lasted months, each image samples a range of depths. We assume stationary dust, the same outburst in every direction and a single scattering event per photon. We neglect attenuation within the cloud.
 
 | Stage | How it works |
 | --- | --- |
 | [Observations](reconstruction/observations/) | We align [78 Hubble image products](data/Observations.csv) from 23 observation groups and mask stars and detector artifacts. |
-| [Density](reconstruction/density/) | We use the [outburst light curves](data/Light-curves.csv) to predict 27 brightness maps. We alternate between smoothing the dust distribution across surfaces of equal light delay and correcting it to match the observations. Structure in the gaps is less certain. |
+| [Density](reconstruction/density/) | We use the [outburst light curves](data/Light-curves.csv) to fit 27 brightness maps. We alternate between smoothing the dust distribution and correcting it to match the observations. Smoothing across surfaces of equal light delay helps fill gaps, where structure is less certain. |
 | [Color](reconstruction/color/) | We compare measured and predicted brightness ratios across three filters, giving more weight to the dust layers that contribute the most light. Where measurements are sparse, the dust model has more influence. |
-| [Palette](reconstruction/palette/) | We fit the display colors to diffuse regions in six published Hubble composites. |
+| [Palette](reconstruction/palette/) | We fit the display colors to diffuse regions in [six published Hubble composites](reconstruction/palette/#reference-samples). The colors approximate that palette under steady illumination. |
 
 The full reconstruction uses Python 3.12, a C++17 compiler and OpenMP. On macOS, install `libomp`. Allow roughly 50 GB of free disk space and at least 48 GB of available memory. Start in the repository root with a fresh virtual environment.
 
@@ -97,3 +99,6 @@ Deployment uses the `cloudflare-pages` environment, restricted to `main`, with `
 
 8. [Preparing Red-Green-Blue Images from CCD Data](https://arxiv.org/abs/astro-ph/0312483)\
    R. Lupton, M. R. Blanton, G. Fekete, D. W. Hogg, W. O’Mullane, A. Szalay and N. Wherry (2004). [*Publications of the Astronomical Society of the Pacific* **116**, 133–137](https://doi.org/10.1086/382245).
+
+9. [A molecular cloud within the light echo of V838 Monocerotis](https://arxiv.org/abs/1102.5237)\
+   T. Kamiński, R. Tylenda and S. Deguchi (2011). [*Astronomy & Astrophysics* **529**, A48](https://doi.org/10.1051/0004-6361/201016229).

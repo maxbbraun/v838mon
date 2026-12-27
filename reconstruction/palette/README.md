@@ -8,7 +8,7 @@ Run from the repository root with Python and NumPy.
 python reconstruction/palette/run.py --check
 ```
 
-The fit uses the paired measurements in [samples.npz](samples.npz). The check compares all 12 coefficients to [web/palette.json](../../web/palette.json) at the shader’s precision of nine decimal places. Omit `--check` to write the fitted 6 × 2 matrix.
+The fit uses the paired measurements in [samples.npz](samples.npz). The check compares all 12 coefficients to [web/palette.json](../../web/palette.json) at the shader’s precision of nine decimal places and tests the fit on each composite in turn. Omit `--check` to write the fitted 6 × 2 matrix.
 
 ## Reference samples
 
@@ -23,7 +23,7 @@ We used field stars to align the composites and compared diffuse regions with th
 | 2004-02-08 | [ESA/Hubble, heic0405a](https://esahubble.org/images/heic0405a/) | 15,848 |
 | 2004-10-23 to 2004-10-24 | [NASA/STScI, October 2004](https://science.nasa.gov/asset/hubble/light-echoes-from-red-supergiant-star-v838-monocerotis-october-2004/) | 16,052 |
 
-The [images in the viewer](../../web/echoes/) show the six composites in this order. The two wider 2004 images are aligned and cropped to the same field as the 2002 sequence. The February 2004 image is credited to NASA, the Hubble Heritage Team (AURA/STScI) and ESA. The other five are credited to NASA, ESA and H. E. Bond (STScI).
+The [images in the viewer](../../web/echoes/) show the six composites in this order. We aligned and cropped the two wider 2004 images to match the 2002 field. The [February 2004 image](https://esahubble.org/images/heic0405a/) is credited to NASA, the Hubble Heritage Team (AURA/STScI) and ESA under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The other five are credited to NASA, ESA and H.E. Bond (STScI).
 
 ## Fit the palette
 
@@ -32,6 +32,12 @@ The [images in the viewer](../../web/echoes/) show the six composites in this or
 With $t=\sqrt{\mathrm{clip}(Y,0.15,0.80)}$, the regression uses the row $(1,u,v,t,tu,tv)$ to predict both display ratios in log space. Each of ten least-squares iterations uses a diagonal regularization term of $10^{-4}$. Samples with large residuals in either ratio receive less weight on the next pass.
 
 The viewer evaluates the palette at the default exposure of the steadily lit model. This keeps the color estimate stable when the exposure or contrast slider moves.
+
+## Check the palette
+
+We leave out one composite at a time, fit the palette to the other five and predict the omitted image’s color ratios at its observed luma. For predicted ratio $\hat q$ and observed ratio $q$, we take the median of $|\hat q/q-1|$ across all 61,929 samples, counting each equally. The errors are **8.6% for green/red** and **10.7% for blue/red**.
+
+The underlying reconstruction uses all six dates, so this checks how well the palette transfers between images. It cannot establish the physical accuracy of the reconstructed colors.
 
 ## Display
 

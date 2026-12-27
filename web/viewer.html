@@ -10,9 +10,11 @@
 __FONTS__
 __CSS__
 </style>
+<noscript><style>#status{display:none}</style></noscript>
 __SITE_HEAD__
 </head>
 <body>
+<noscript><p class="fallback">Enable JavaScript to explore the cloud in 3D, or <a href="https://github.com/maxbbraun/v838mon">view the image and methods on GitHub</a>.</p></noscript>
 <main id="stage"><canvas id="sky" tabindex="0" aria-label="Interactive three-dimensional reconstruction of dust around V838 Monocerotis. Drag to orbit or use arrow keys. Scroll to zoom. Press I for methods and sources. Press H to toggle controls. Tap the view to restore hidden controls."></canvas></main>
 <div id="status">
   <div class="loaderText"><span id="loadLabel" role="status">Loading 3D model</span><span id="percent" aria-hidden="true">0%</span></div>
@@ -81,9 +83,9 @@ __SITE_HEAD__
 <mspace width="0.22em"/><msub><mi>F</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo>−</mo><mi>s</mi><mo>/</mo><mi>c</mi><mo stretchy="false">)</mo><mspace width="0.2em"/><mi mathvariant="normal">d</mi><mi>L</mi>
 </mrow><annotation encoding="application/x-tex">I_b(t)\propto\int \frac{n\,\Phi_b(\alpha)}{r^2}\,F_b(t-s/c)\,\mathrm{d}L</annotation></semantics></math></div>
   <p>Surface brightness <i>I</i><sub>b</sub> at time <i>t</i> in filter <i>b</i> sums light from each segment d<i>L</i> along the line of sight. Each contribution depends on relative dust density <i>n</i>, direct stellar flux <i>F</i><sub>b</sub> at time <i>t</i> − <i>s</i>/<i>c</i>, and the scattering law Φ<sub>b</sub> at angle <i>α</i>.</p>
-  <p style="margin-top:7px">We fit a 3D volume to 27 brightness maps, assuming single scattering and neglecting attenuation within the cloud. As you orbit, dust brightens or dims because it scatters more light forward.</p>
+  <p style="margin-top:7px">We fit 27 brightness maps assuming stationary dust, the same outburst in every direction and single scattering. We neglect attenuation within the cloud. As you orbit, dust brightens or dims because it scatters more light forward.</p>
   <div class="guides">
-    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> shows dust inferred by smoothing across surfaces of equal light delay. Turn it off to dim regions where the observations give us less information.</p>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> shows dust inferred by smoothing across surfaces of equal light delay. Several shapes can fit the same images. Turn it off to dim the least constrained regions.</p>
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> uses a separate light curve for each of three filters. We fit the palette to the six Hubble composites above. Where measurements are sparse, colors rely more on the dust model.</p>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> adds a bright core and red halo inspired by Hubble images. The cross mimics the telescope’s diffraction spikes.</p>
   </div>
@@ -92,7 +94,7 @@ __SITE_HEAD__
       <a href="https://github.com/maxbbraun/v838mon" target="_blank" rel="noopener noreferrer">GitHub</a>
       <a href="https://github.com/maxbbraun/v838mon/blob/main/data/Observations.csv" target="_blank" rel="noopener noreferrer" title="Inventory of 78 calibrated Hubble images with links to the MAST archive">Hubble observations</a>
       <a href="https://github.com/maxbbraun/v838mon/blob/main/data/Light-curves.csv" target="_blank" rel="noopener noreferrer" title="Daily fractions of the modeled outburst light in three filters and links to the source papers">Light curves</a>
-      <a href="https://science.nasa.gov/asset/hubble/flash-from-star-v838-monocerotis-echoes-through-space/" target="_blank" rel="noopener noreferrer" title="Images by NASA, ESA, H. E. Bond (STScI) and the Hubble Heritage Team (AURA/STScI)">Color composites</a>
+      <a href="https://github.com/maxbbraun/v838mon/tree/main/reconstruction/palette#reference-samples" target="_blank" rel="noopener noreferrer" title="Observation dates and links to all six Hubble composites">Color composites</a>
     </div>
     <strong id="refs">References</strong><div aria-labelledby="refs" role="group">
       <a href="https://archive.stsci.edu/missions-and-data/hst" target="_blank" rel="noopener noreferrer" title="NASA/ESA Hubble Space Telescope · Mikulski Archive for Space Telescopes (STScI) · HST programs 9587, 9588, 9694, 10089, 10392, 10618, 10913, 11217, 11713, 11968, 12297 and 12599">Hubble (MAST)</a>
@@ -103,6 +105,11 @@ __SITE_HEAD__
       <a href="https://arxiv.org/abs/astro-ph/0304060" target="_blank" rel="noopener noreferrer" title="Draine · Optical scattering by Milky Way dust">Draine</a>
       <a href="https://arxiv.org/abs/astro-ph/0507614" target="_blank" rel="noopener noreferrer" title="Sirianni et al. · Converting stellar magnitudes to Hubble filters">Sirianni et al.</a>
       <a href="https://arxiv.org/abs/astro-ph/0312483" target="_blank" rel="noopener noreferrer" title="Lupton et al. · Mapping astronomical data to RGB">Lupton et al.</a>
+      <a href="https://arxiv.org/abs/1102.5237" target="_blank" rel="noopener noreferrer" title="Kamiński et al. · The molecular cloud and later red glow">Kamiński et al.</a>
+    </div>
+    <strong id="credits">Images</strong><div class="credits" aria-labelledby="credits" role="group">
+      <span>1–4 and 6 by NASA, ESA and H.E. Bond (STScI)</span>
+      <span>5 by NASA, the <a href="https://esahubble.org/images/heic0405a/" target="_blank" rel="noopener noreferrer">Hubble Heritage Team</a> (AURA/STScI) and ESA (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>)</span>
     </div>
   </footer>
 </dialog>
@@ -385,22 +392,26 @@ function compile(gl,type,src){
   return shader;
 }
 __COMPACT__
-async function upload(gl,id,{nx,ny,nz},pair=false,compact=false){
+async function upload(gl,id,{nx,ny,nz},reductions){
   // Decompress into depth slabs to avoid a second full copy of the volume.
-  const stream=decompress(id).getReader();
+  const pair=id==='bandRatios';
   const slice=nx*ny*(pair?2:1);
   const raw=new Uint8Array(slice*Math.max(1,Math.ceil(1048576/slice)));
   let z=0,pos=0;
   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-  const w=compact?nx/2:nx,h=compact?ny/2:ny;
-  gl.texStorage3D(gl.TEXTURE_3D,1,pair?gl.RG8:gl.R8,w,h,nz);
-  if(gl.getError()!==gl.NO_ERROR){
-    stream.cancel().catch(()=>{});
-    throw new RangeError('Insufficient graphics memory to load the model.');
+  const w=nx>>reductions,h=ny>>reductions;
+  function check(){
+    const error=gl.getError();
+    if(error===gl.OUT_OF_MEMORY)throw new RangeError('Insufficient graphics memory to load the model.');
+    if(error!==gl.NO_ERROR)throw Error('Could not load the 3D model. WebGL error '+error+'.');
   }
+  gl.texStorage3D(gl.TEXTURE_3D,1,pair?gl.RG8:gl.R8,w,h,nz);
+  check();
+  const stream=decompress(id).getReader();
   function transfer(){
-    if(pos%slice!==0||z+pos/slice>nz)throw Error('Invalid embedded volume size.');
-    const bytes=compact?reduceSlab(raw,nx,ny,pos/slice,id):raw;
+    if(pos%slice!==0||z+pos/slice>nz)throw Error('Invalid volume size.');
+    let bytes=raw;
+    for(let i=0;i<reductions;i++)bytes=reduceSlab(bytes,nx>>i,ny>>i,pos/slice,id);
     gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,z,w,h,pos/slice,pair?gl.RG:gl.RED,gl.UNSIGNED_BYTE,bytes);
     z+=pos/slice;pos=0;
   }
@@ -418,7 +429,8 @@ async function upload(gl,id,{nx,ny,nz},pair=false,compact=false){
     }
   }
   if(pos)transfer();
-  if(z!==nz)throw Error('The embedded volume has the wrong size. Check that the file downloaded completely.');
+  if(z!==nz)throw Error('The model is incomplete. Please try again.');
+  check();
 }
 async function start(){
   let hdr=null;
@@ -435,7 +447,7 @@ async function start(){
   }catch{}
   const limit=gl.getParameter(gl.MAX_3D_TEXTURE_SIZE);
   const compact=!!prior||limit<Math.max(cfg.nx,cfg.ny);
-  if(limit<Math.max(cfg.nx/2,cfg.ny/2,cfg.nz,cfg.supportSize))throw Error('This volume exceeds the 3D texture size available on this device.');
+  if(limit<Math.max(cfg.nx/4,cfg.ny/4,cfg.nz,cfg.supportSize))throw Error('This volume exceeds the 3D texture size available on this device.');
   function recover(){
     if(prior)return false;
     try{
@@ -568,7 +580,7 @@ async function start(){
     if(Math.min(cw,ch)<32)return;
     const moving=hdr?.current?280000:360000;
     const native=Math.min(devicePixelRatio||1,compact?2:3,Math.sqrt((preview?moving:full)/(cw*ch)));
-    const dpr=Math.min(maxEdge/Math.max(cw,ch),save?Math.max(native,3000/Math.max(cw,ch)):native);
+    const dpr=Math.min(maxEdge/Math.max(cw,ch),save&&!compact?Math.max(native,3000/Math.max(cw,ch)):native);
     const w=Math.max(1,Math.round(cw*dpr)),h=Math.max(1,Math.round(ch*dpr));
     const next=[w,h].join(',');
     if(dims!==next){
@@ -580,7 +592,7 @@ async function start(){
           full=3600000;
           return draw(false);
         }
-        if(recover())stopped=true;
+        if(!compact&&recover())stopped=true;
         else fail('Insufficient graphics memory to render this view.');
         return;
       }
@@ -645,19 +657,17 @@ async function start(){
   try{
     gl.activeTexture(gl.TEXTURE0);
     texture(gl.TEXTURE_3D);
-    await upload(gl,'data',cfg,false,compact);
-    const error=gl.getError();if(error!==gl.NO_ERROR)throw Error('Could not load the 3D texture. WebGL error '+error+'.');
+    const reductions=limit<Math.max(cfg.nx,cfg.ny)/2?2:Number(compact);
+    await upload(gl,'data',cfg,reductions);
     gl.activeTexture(gl.TEXTURE1);
     texture(gl.TEXTURE_3D);
     const nSupport=cfg.supportSize;
-    await upload(gl,'sampling',{nx:nSupport,ny:nSupport,nz:nSupport});
-    if(gl.getError()!==gl.NO_ERROR)throw Error('Could not load the sampling volume.');
+    await upload(gl,'sampling',{nx:nSupport,ny:nSupport,nz:nSupport},Number(compact));
     gl.activeTexture(gl.TEXTURE11);
     texture(gl.TEXTURE_3D);
-    await upload(gl,'bandRatios',{nx:360,ny:360,nz:360},true);
-    if(gl.getError()!==gl.NO_ERROR)throw Error('Could not load the band ratios.');
+    await upload(gl,'bandRatios',{nx:360,ny:360,nz:360},Number(compact));
   }catch(e){
-    if(e instanceof RangeError && !gl.isContextLost() && recover())return;
+    if(e instanceof RangeError && !compact && !gl.isContextLost() && recover())return;
     throw e;
   }
   gl.useProgram(ray.id);
@@ -714,7 +724,7 @@ async function start(){
     if(intro&&lastTurn!==null){
       // Limit angular jumps after a delayed frame.
       turnMs+=Math.min(now-lastTurn,38);lastTurn=now;
-      const t=Math.min(1,turnMs/600);
+      const t=Math.min(1,turnMs/1400);
       if(t===1){yaw=pitch=0;endIntro();}
       else{
         yaw=2*Math.PI*travel(t,.22);

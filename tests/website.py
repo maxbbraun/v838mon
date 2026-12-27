@@ -37,8 +37,12 @@ for doc in (site, local):
     assert len(formulas) == 3 and all(f"$${formula}$$" in density for formula in formulas), (
         "Keep the viewer equations in sync with the density README"
     )
-    links = re.findall(r'href="([^"]+)"', info.split('aria-labelledby="refs"')[1])
+    refs = info.split('aria-labelledby="refs"')[1].split('</div>')[0]
+    links = re.findall(r'href="([^"]+)"', refs)
     assert links == citations, "Keep the viewer and README references in the same order"
+    assert 'reconstruction/palette#reference-samples' in info
+    assert 'https://esahubble.org/images/heic0405a/' in info
+    assert 'https://creativecommons.org/licenses/by/4.0/' in info
     assert program_list in info
 
 assert len(images) == 6
@@ -55,8 +59,10 @@ assert b'v838mon.cloud' not in local
 for name in ("_headers", "_redirects", "favicon.svg", "favicon.ico"):
     assert (web / name).read_bytes() == (Path("web") / name).read_bytes()
 for icon, mime in (("favicon.ico", "image/x-icon"), ("favicon.svg", "image/svg+xml")):
-    assert f'<link rel="icon" href="{icon}"'.encode() in site
-    assert f'data:{mime};base64,'.encode() + base64.b64encode((web / icon).read_bytes()) in local
+    data = (web / icon).read_bytes()
+    digest = hashlib.sha256(data).hexdigest()[:14]
+    assert f'<link rel="icon" href="{icon}?v={digest}"'.encode() in site
+    assert f'data:{mime};base64,'.encode() + base64.b64encode(data) in local
 redirects = [line.split() for line in (web / "_redirects").read_text().splitlines()]
 for name, count in [("Observations.csv", 78), ("Light-curves.csv", 120)]:
     target = f"https://github.com/maxbbraun/v838mon/blob/main/data/{name}"

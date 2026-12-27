@@ -102,7 +102,8 @@ def write_viewer(html, arrays, manifest, offline):
             href = f"data:{mime};base64," + base64.b64encode((WEB / name).read_bytes()).decode()
         else:
             shutil.copyfile(WEB / name, dest / name)
-            href = name
+            digest = hashlib.sha256((WEB / name).read_bytes()).hexdigest()[:14]
+            href = f"{name}?v={digest}"
         head += f'<link rel="icon" href="{href}" type="{mime}" sizes="{sizes}">\n'
 
     if offline:

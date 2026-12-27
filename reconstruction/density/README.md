@@ -11,9 +11,9 @@ python ../reconstruction/density/run.py --check
 python ../reconstruction/density/run.py
 ```
 
-The optional first command compiles the native kernels and tests a small synthetic measurement without the observation files. The second builds the complete volume. Use `--pack-only` to regenerate the web files from existing `web.npy` and `support.npy` arrays.
+The first command checks the native solver without the observation files. For uniform dust, it compares the integral over depth with an independent integral over emission time in all three filters. The second command builds the complete volume. Use `--pack-only` to regenerate the web files from existing `web.npy` and `support.npy` arrays.
 
-On Linux, use GCC with OpenMP. On macOS, install libomp and use Apple Clang. The build accepts `CXX`, `CXXFLAGS` and `LIBOMP_PREFIX`. If the linker rejects architectures in the default macOS SDK, set `SDKROOT` to an installed SDK compatible with that linker. The reference build used macOS SDK 26.5. Compiler, library and processor differences can affect floating-point rounding and compression.
+On Linux, use GCC with OpenMP. On macOS, install libomp and use Apple Clang. The build accepts `CXX`, `CXXFLAGS` and `LIBOMP_PREFIX`. If the linker rejects architectures in the default macOS SDK, set `SDKROOT` to an installed SDK compatible with that linker. Compiler, library and processor differences can affect floating-point rounding and compression.
 
 ## Light curves
 
@@ -22,7 +22,9 @@ On Linux, use GCC with OpenMP. On macOS, install libomp and use Apple Clang. The
 * `sparks_bvi.csv` comes from [Sparks et al. (2008), Figure 5](https://arxiv.org/pdf/0711.1495#page=29). The F435W and F606W curves use the synthetic ACS color terms in [Sirianni et al. (2005), preprint Table 18](https://arxiv.org/pdf/astro-ph/0507614#page=92).
 * `source_stmag.csv` gives the dashed stellar curves in [Tylenda & Kamiński (2012), Figure 4](https://arxiv.org/pdf/1210.4330#page=6). The density fit uses its F814W column. The color stage integrates the flux densities in all three bands to set the relative brightness under steady illumination.
 
-We use the same light curves for ACS and WFPC2 filters with the same name. Their responses differ, so this is an approximation. The curves describe broad bands and cannot recover the full spectrum of the outburst.
+We use the same light curves for ACS and WFPC2 filters with the same name. Their responses differ, so this is an approximation. The curves describe broad bands and cannot recover the full spectrum of the outburst. We treat the heliocentric dates in the Sparks photometry as observation dates, neglecting a correction of minutes on the daily grid.
+
+The 120-day window excludes later light from the star. [Kamiński et al. (2011, §5.3.3)](https://arxiv.org/pdf/1102.5237#page=13) suggest that this later light contributes to a red glow near the star after 2007. We mask the central region in the late images, but light from outside the mask could still be assigned to the wrong depth.
 
 ## From time delay to depth
 
@@ -36,11 +38,13 @@ $$z\simeq\frac{\rho^2-s^2}{2s}$$
 
 ## From brightness to dust density
 
-We assume single scattering and neglect attenuation within the cloud. The surface brightness $I_b$ at time $t$ in filter $b$ sums the light scattered along the line of sight.
+We assume stationary dust and the same outburst history in every direction. We model single scattering and neglect attenuation within the cloud. The surface brightness $I_b$ at time $t$ in filter $b$ sums the light scattered along the line of sight.
 
 $$I_b(t)\propto\int \frac{n\,\Phi_b(\alpha)}{r^2}\,F_b(t-s/c)\,\mathrm{d}L$$
 
 Each segment $\mathrm{d}L$ contributes according to the relative dust density $n$, the direct stellar flux $F_b$ at the earlier time $t-s/c$ and the Henyey–Greenstein phase function $\Phi_b$ at scattering angle $\alpha$. The inverse-square factor accounts for the dilution of starlight. We adopt mean scattering cosines of 0.56 for F814W, 0.60 for F606W and 0.64 for F435W from the fit to the brighter half of the echo in [Tylenda & Kamiński, Table 2](https://arxiv.org/pdf/1210.4330#page=7). We hold each value fixed across the volume.
+
+The fitted optical depths for the brighter half range from 0.137 to 0.306. These values support single scattering as a first approximation. The dust is uneven, so attenuation and multiple scattering can still bias the inferred density and color in denser regions.
 
 At a fixed sky position, the scattering angle determines how a range of delays maps onto distance along the ray.
 
@@ -58,7 +62,9 @@ At coarse scales, [`steer.cpp`](steer.cpp) also smooths across surfaces of equal
 
 $$n_{\mathrm{new}}=0.68\,n_0+0.16\,(n_-+n_+).$$
 
-This spreads information between sampled echoes. Hubble observed the cloud from one direction, so several dust distributions can explain the same images. Structure in the gaps is especially uncertain in side views. The fit cannot establish an absolute dust mass.
+This spreads information between sampled echoes. Hubble observed the cloud from one direction, so several dust distributions can explain the same images. Structure in the gaps is especially uncertain in side views. The solver also tapers the density near the masked star and the limits of the grid. The apparent edges there do not establish a physical cavity or an outer boundary. The fit cannot establish an absolute dust mass.
+
+Earlier studies used the positions of individual features to trace [dust layers](https://arxiv.org/pdf/astro-ph/0306555#page=8) and the [outer edge of the echo](https://arxiv.org/abs/astro-ph/0608222). We fit the brightness maps directly without prescribing a shell shape.
 
 ## Outputs relative to the build directory
 

@@ -19,7 +19,7 @@ web = Path("model")
 
 
 def prepare():
-    for directory in (base, color, web, Path("work/light")):
+    for directory in (base, color, Path("work/light")):
         directory.mkdir(parents=True, exist_ok=True)
     np.savez("work/light/light.npz", **pulse())
     compile_shared([src/name for name in ("response.cpp", "steer.cpp", "raster.cpp")],
@@ -84,7 +84,39 @@ def pack():
     print("Emissivity scale", scale)
 
 
+def check_pulse_response(m):
+    """Check the native depth integral against quadrature in emission time for uniform dust."""
+    n = 64
+    dates = (52414.9, 52575.5, 53043.5, 56181.2)
+    bands = (("f435w", -1, .64), ("f606w", 1, .60), ("f814w", 0, .56))
+    rows = [dict(mjd=t, visible_weight=mix) for t in dates for _, mix, _ in bands]
+    system = m.System(n, m.NZ, rows)
+    offsets = np.array([2, 4, 6, 8, 14, 19, 23])
+    rho = np.hypot(offsets + .5, .5) * m.W / n
+    theta = np.arctan(rho[:, None] / m.Dist)
+    h = 2 * m.Dist * np.sin(theta / 2)**2
+    curves = pulse()
+    nodes, weights = np.polynomial.legendre.leggauss(8)
+    days = (curves["mjd"][:, None] + nodes / 2).ravel()
+    for k, row in enumerate(rows):
+        band, _, g = bands[k % len(bands)]
+        s = (row["mjd"] - days) / 365.25
+        # Only compare sightlines that contain the entire pulse.
+        distance = s * (m.Dist + s / 2) / (s + h)
+        z = m.Dist - distance * np.cos(theta)
+        full = ((s > 0) & (z > m.LO) & (z < m.LO + m.H)).all(axis=1)
+        assert full.any()
+        # The ellipsoid gives r*(s+h) below and 1-cos(alpha) = (s+h)/r.
+        den = h[full] * (m.Dist + s) + s**2 / 2
+        phase = (1 - g**2) / ((1 - g)**2 + 2 * g * (s + h[full])**2 / den)**1.5
+        expected = (phase / den) @ (curves[band][:, None] * weights / 2).ravel()
+        actual = system.scale[n // 2, n // 2 + offsets[full], k]
+        # The native response uses radial bins and midpoint geometry within each subcell.
+        np.testing.assert_allclose(actual, expected, rtol=.002)
+
+
 def smoke(m):
+    check_pulse_response(m)
     # A synthetic two-product measurement. A unit field projects to its
     # normalization and should remain stationary under the row update.
     parts = [dict(mjd=53040., visible_weight=0.), dict(mjd=53041., visible_weight=1.)]

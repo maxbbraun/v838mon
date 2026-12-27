@@ -14,9 +14,13 @@ from pack import ROOT
 def smooth_field(x, wide=False):
     """Filter transverse coordinates and depth separately on a [y, x, z] grid."""
     size, width = (43, 6.5) if wide else (11, 1.3)
-    a = cv2.GaussianBlur(x.reshape(-1, 360), (1, size), 0, sigmaY=width)
-    a = cv2.GaussianBlur(a.reshape(360, -1), (1, size), 0, sigmaY=width)
-    return cv2.GaussianBlur(a.reshape(-1, 360), (19, 1), 2.6).reshape(x.shape)
+    ny, _, nz = x.shape
+    # Filter x within each sky row so opposite edges cannot contribute to each other.
+    a = np.empty_like(x)
+    for y, row in enumerate(x):
+        cv2.GaussianBlur(row, (1, size), 0, dst=a[y], sigmaY=width, borderType=cv2.BORDER_CONSTANT)
+    a = cv2.GaussianBlur(a.reshape(ny, -1), (1, size), 0, sigmaY=width, borderType=cv2.BORDER_CONSTANT)
+    return cv2.GaussianBlur(a.reshape(-1, nz), (19, 1), 2.6).reshape(x.shape)
 
 
 def estimate(lib, rays, pairs, deltas, weights):

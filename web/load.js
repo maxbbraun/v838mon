@@ -4,6 +4,7 @@ const embedded=__EMBEDDED__;
 const totalBytes=Object.values(manifest).flat().reduce((sum,item)=>sum+item.bytes,0);
 const incoming=new Map();
 let loadedBytes=0,stopped=false;
+let activeRequest=null;
 function progress(n) {
   if(stopped)return;
   loadedBytes+=n;
@@ -16,6 +17,7 @@ function progress(n) {
 function fail(message){
   if(stopped)return;
   stopped=true;
+  activeRequest?.abort();
   $('status').hidden=false;$('status').classList.add('error');
   $('loadLabel').textContent=message;
   $('retry').hidden=false;$('hud').hidden=true;
@@ -50,23 +52,66 @@ function part(id){
   }catch(e){fail('Could not read the model. Check the file and try again.')}
   finally{tag.remove();script.remove();}
 }
-async function* download(id){
-  for(const {name,bytes} of manifest[id]){
-    const response=await fetch(name);
-    if(!response.ok||!response.body)throw Error('The model download failed ('+response.status+'). Please try again.');
-    const reader=response.body.getReader();
+// Verify one compressed part (at most 8 MiB) before passing it to gzip.
+// A retry can then replace a partial response without replaying earlier bytes.
+async function fetchPart({name,bytes}){
+  const data=new Uint8Array(bytes);
+  let credited=0;
+  for(let attempt=0;attempt<3;attempt++){
+    if(stopped)throw Error('Download stopped.');
+    const request=new AbortController();
+    activeRequest=request;
+    let timer,permanent=false;
+    function watch(){
+      clearTimeout(timer);
+      timer=setTimeout(()=>request.abort(),25000);
+    }
     let count=0;
     try {
+      watch();
+      const response=await fetch(name,{signal:request.signal,cache:attempt?'reload':'default'});
+      if(!response.ok||!response.body){
+        permanent=response.status>=400&&response.status<500&&![408,429].includes(response.status);
+        throw Error('The model download failed ('+response.status+'). Please try again.');
+      }
+      const reader=response.body.getReader();
       while(true){
+        watch();
         const chunk=await reader.read();
         if(chunk.done)break;
-        count+=chunk.value.byteLength;
-        if(count>bytes)throw Error('Unexpected model size. Check the published files.');
-        progress(chunk.value.byteLength);
-        yield chunk.value;
+        if(count+chunk.value.length>bytes)throw Error('Unexpected model size.');
+        data.set(chunk.value,count);
+        count+=chunk.value.length;
+        // Leave the final byte pending until the integrity check succeeds.
+        const next=Math.min(count,bytes-1);
+        if(next>credited){progress(next-credited);credited=next;}
       }
-      if(count!==bytes)throw Error('The model download was interrupted. Please try again.');
-    }finally{reader.releaseLock();}
+      clearTimeout(timer);
+      if(count!==bytes)throw Error('Incomplete model part.');
+      if(globalThis.crypto?.subtle){
+        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',data));
+        const prefix=Array.from(hash.subarray(0,7),v=>v.toString(16).padStart(2,'0')).join('');
+        if(!name.endsWith('-'+prefix+'.bin'))throw Error('Damaged model part.');
+      }
+      progress(bytes-credited);
+      return data;
+    }catch(error){
+      request.abort();
+      if(stopped||permanent)throw error;
+      if(attempt===2)throw Error('Could not download the model. Check your connection and try again.');
+      $('loadLabel').textContent='Retrying download';
+    }finally{
+      clearTimeout(timer);
+      activeRequest=null;
+    }
+    await new Promise(resolve=>setTimeout(resolve,500*3**attempt));
+    if(!stopped)$('loadLabel').textContent='Loading 3D model';
+  }
+}
+async function* download(id){
+  for(const part of manifest[id]){
+    const data=await fetchPart(part);
+    for(let i=0;i<data.length;i+=65536)yield data.subarray(i,i+65536);
   }
 }
 function remoteStream(id){
@@ -77,7 +122,7 @@ function remoteStream(id){
       const {done,value}=await chunks.next();
       if(done)controller.close();else controller.enqueue(value);
     },
-    cancel(){return chunks.return();}
+    cancel(){activeRequest?.abort();return chunks.return();}
   });
 }
 // The first plane is absolute. Each later byte is a difference from the

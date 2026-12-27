@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {test}=require('node:test');
 const source=fs.readFileSync(__dirname+'/../web/compact.js','utf8');
 const reduceSlab=vm.runInNewContext(source+'\nreduceSlab');
 const reduce=(input,kind)=>Array.from(reduceSlab(Uint8Array.from(input),2,2,1,kind));
@@ -33,35 +34,41 @@ assert.throws(()=>reduceSlab(new Uint8Array(4),2,2,1,'other'),/encoding/);
 
 // Only emissivity uses depth differences. Check all four streams in both viewers.
 const {gzipSync}=require('node:zlib');
+const {createHash,webcrypto}=require('node:crypto');
 const loader=fs.readFileSync(__dirname+'/../web/load.js','utf8');
 const original=Uint8Array.of(255,0,127,128, 0,255,126,129, 253,254,255,0, 1,0,2,255);
 const deltas=original.map((v,i)=>i<4?v:v-original[i-4]);
-function setup(embedded){
-  const manifest={},chunks=new Map();
-  for(const id of ['data','earthData','sampling','bandRatios']){
+const streams=['data','earthData','sampling','bandRatios'];
+function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
+  const manifest={},chunks=new Map(),progress=[];
+  const bar={set value(v){progress.push(v)}};
+  for(const id of ids){
     const compressed=gzipSync(id==='data'?deltas:original);
     manifest[id]=[compressed.subarray(0,5),compressed.subarray(5)].map((part,i)=>{
-      const name=id+i;
+      const hash=createHash('sha256').update(part).digest('hex').slice(0,14);
+      const name=`model/${id}-${i}-${hash}.bin`;
       chunks.set(name,part);
       return {name,bytes:part.length};
     });
   }
   const api=vm.runInNewContext(loader+'\n({restoreDepthDeltas,decompress,incoming})',{
     __MANIFEST__:manifest,__EMBEDDED__:embedded,cfg:{nx:2,ny:2,nz:4},
-    ReadableStream,TransformStream,DecompressionStream,$:()=>({}),
+    ReadableStream,TransformStream,DecompressionStream,AbortController,crypto:webcrypto,
+    // Trigger stalled reads and retry delays on the next event loop turn.
+    setTimeout:setImmediate,clearTimeout:clearImmediate,$:id=>id==='progress'?bar:{},
     document:{addEventListener(){}},location:{protocol:embedded?'file:':'https:'},
-    fetch:async name=>new Response(chunks.get(name))
+    fetch:async (name,options)=>respond(chunks.get(name),options,name)
   });
   if(embedded)for(const [id,item] of api.incoming){
     for(const part of manifest[id])item.sink.enqueue(chunks.get(part.name));
     item.sink.close();
   }
-  return api;
+  return {...api,progress,manifest};
 }
 async function checkStreams(){
   for(const embedded of [false,true]){
     const {decompress}=setup(embedded);
-    for(const id of ['data','earthData','sampling','bandRatios']){
+    for(const id of streams){
       const bytes=new Uint8Array(await new Response(decompress(id)).arrayBuffer());
       assert.deepEqual(bytes,original,id);
     }
@@ -82,4 +89,45 @@ async function checkStreams(){
     assert.deepEqual(new Uint8Array(await decoded.arrayBuffer()),original);
   }
 }
-checkStreams().then(()=>console.log('Slab reduction and streaming depth decoding passed.'));
+// Fail only the second part. The first must never be fetched or counted twice.
+async function checkRetry(failures,error){
+  const calls=[],aborted=[];
+  function respond(bytes,{signal,cache},name){
+    calls.push([name,cache]);
+    const fault=failures[calls.length-2];
+    if(typeof fault==='number')return new Response(null,{status:fault});
+    if(fault==='offline')throw new TypeError('Failed to fetch');
+    if(fault==='short')return new Response(bytes.subarray(0,4));
+    if(fault==='corrupt')return new Response(bytes.map(x=>x^1));
+    if(fault==='stall')return new Response(new ReadableStream({start(controller){
+      controller.enqueue(bytes.subarray(0,3));
+      signal.addEventListener('abort',()=>{aborted.push(name);controller.error(signal.reason)});
+      // Deliver the rest one turn after the simulated timeout.
+      setImmediate(()=>setImmediate(()=>{
+        if(!signal.aborted){controller.enqueue(bytes.subarray(3));controller.close();}
+      }));
+    }}));
+    return new Response(bytes);
+  }
+  const {decompress,progress,manifest}=setup(false,respond,['data']);
+  const [first,last]=manifest.data;
+  const body=new Response(decompress('data')).arrayBuffer();
+  if(error)await assert.rejects(body,error);
+  else assert.deepEqual(new Uint8Array(await body),original);
+  const retries=failures.length-(error?1:0);
+  assert.deepEqual(calls,[[first.name,'default'],[last.name,'default'],...Array(retries).fill([last.name,'reload'])]);
+  assert.deepEqual(aborted,failures.filter(x=>x==='stall').map(()=>last.name));
+  assert.equal(progress[0],0);
+  assert(progress.every((v,i)=>v<=1&&(!i||v>progress[i-1])));
+  assert.equal(progress.at(-1)===1,!error);
+}
+test('Slab reduction and streaming depth decoding',checkStreams);
+test('Resuming a download preserves data and counts each byte once',async()=>{
+  await checkRetry(['offline',429]);
+  await checkRetry([503,'short']);
+  await checkRetry(['stall','corrupt']);
+});
+test('Missing and persistently damaged parts stop retrying',async()=>{
+  await checkRetry([404],/404/);
+  await checkRetry(['corrupt','corrupt','corrupt'],/Could not download/);
+});

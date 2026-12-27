@@ -9,10 +9,12 @@
   font-variant-numeric:tabular-nums; -webkit-text-size-adjust:100%;
 }
 *{box-sizing:border-box}
-body{margin:0;height:100dvh;overflow:hidden;user-select:none;background:black;color:var(--fg)}
+body{margin:0;height:100vh;height:100dvh;overflow:hidden;user-select:none;background:black;color:var(--fg)}
+.fallback{position:relative;z-index:1;max-width:30em;margin:20vh auto;padding:20px}
+.fallback a{color:inherit}
 [hidden]{display:none!important}
 #stage{position:fixed;inset:0;display:grid;place-items:center;touch-action:none;cursor:grab;outline:0;-webkit-tap-highlight-color:transparent}
-#sky{display:block;width:100vw;height:100dvh;outline:0}
+#sky{display:block;width:100vw;height:100vh;height:100dvh;outline:0}
 #stage:active{cursor:grabbing}
 button{
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
@@ -82,7 +84,7 @@ progress::-moz-progress-bar{background:white}
 body:has(#status:not([hidden]))::before{content:"";position:fixed;inset:auto 0 0;height:calc(106px + var(--bottom));pointer-events:none;background:linear-gradient(to top,black,#000a 48%,transparent);z-index:1}
 #status.error :is(#percent,progress){display:none}
 #retry{margin-top:9px;background:none;color:#fff;text-decoration:underline;text-decoration-thickness:var(--stroke);text-underline-offset:7px;border-radius:0}
-dialog{width:min(706px,100vw);max-width:none;max-height:100dvh;
+dialog{width:min(706px,100vw);max-width:none;max-height:100vh;max-height:100dvh;
   padding:calc(27px + env(safe-area-inset-top)) max(28px,env(safe-area-inset-right)) calc(27px + env(safe-area-inset-bottom)) max(28px,env(safe-area-inset-left));border:0;
   background:black;color:#ccc;user-select:text;font:inherit;font-size:14px;line-height:1.53;scrollbar-color:#555 black;scrollbar-width:thin;overscroll-behavior:contain}
 dialog::backdrop{background:black}
@@ -110,6 +112,7 @@ dialog .guides{display:grid;grid-template-columns:20px auto;gap:12px 13px;margin
 dialog footer{display:grid;grid-template-columns:max-content 1fr;align-items:baseline;gap:7px 16px;font-size:13px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 dialog footer div{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
 dialog footer [aria-labelledby=refs]{max-width:34em}
+dialog footer .credits{display:grid;gap:2px;color:var(--muted);font-size:12px}
 dialog footer strong{color:var(--muted);font-size:11px;font-weight:500;letter-spacing:.065em;text-transform:uppercase}
 dialog footer a{position:relative;color:white;text-decoration:none;white-space:nowrap}
 dialog footer a::after{content:"";position:absolute;inset:auto 0 .06em;height:1px;background:currentColor;opacity:.4}

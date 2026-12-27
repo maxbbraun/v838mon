@@ -10,8 +10,8 @@ HERE = Path(__file__).resolve().parent
 PALETTE = HERE.parents[1] / "web" / "palette.json"
 
 
-def fit():
-    """Fit green/red and blue/red log ratios with a shared weight for each sample."""
+def load_samples():
+    """Build the regression inputs in composite order."""
     with np.load(HERE / "samples.npz", allow_pickle=False) as table:
         counts = table["counts"]
         weight = table["weight"].astype(np.float64)
@@ -29,6 +29,11 @@ def fit():
         group /= group.sum()
     t = np.sqrt(np.clip(luma, 0.15, 0.80))
     design = np.column_stack((np.ones(n), x, t, x * t[:, None]))
+    return design, y, weight, counts
+
+
+def fit(design, y, weight):
+    """Fit green/red and blue/red log ratios with a shared weight for each sample."""
     # Downweight outliers using the joint residual of both log ratios.
     robust = weight
     for _ in range(10):
@@ -39,16 +44,34 @@ def fit():
     return coefficients
 
 
+def held_out_error(design, y, weight, counts):
+    """Predict each composite using a palette fitted to the other five."""
+    group = np.repeat(np.arange(len(counts)), counts)
+    predicted = np.empty_like(y, dtype=np.float64)
+    for i in range(len(counts)):
+        train = group != i
+        coefficients = fit(design[train], y[train], weight[train])
+        predicted[~train] = design[~train] @ coefficients
+    # Convert log differences to fractional errors before pooling the samples.
+    return np.median(np.abs(np.expm1(predicted - y)), axis=0)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Check the stored coefficients to nine decimal places without writing a file.")
+    parser.add_argument("--check", action="store_true",
+                        help="Verify the stored coefficients and hold out each composite in turn.")
     args = parser.parse_args()
-    fitted = fit()
+    design, y, weight, counts = load_samples()
+    fitted = fit(design, y, weight)
     if args.check:
         expected = np.asarray(json.loads(PALETTE.read_text()))
         if expected.shape != fitted.shape or any(f"{a:.9f}" != f"{b:.9f}" for a, b in zip(fitted.flat, expected.flat)):
             raise SystemExit("The refitted palette differs from web/palette.json at shader precision.")
         print("All 12 palette coefficients match at nine decimal places.")
+        green, blue = held_out_error(design, y, weight, counts)
+        print(f"Median absolute relative error on held-out samples is {green:.1%} for G/R and {blue:.1%} for B/R.")
+        if not np.allclose([green, blue], [0.086, 0.107], rtol=0, atol=0.0005):
+            raise SystemExit("The held-out errors differ from the results in the palette README.")
     else:
         PALETTE.write_text(json.dumps(fitted.tolist(), indent=2, allow_nan=False) + "\n")
         print(f"Wrote {PALETTE}")

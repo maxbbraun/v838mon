@@ -114,11 +114,11 @@ function opening({reduce=false,restored=false}={}){
   step(0);return {window,document,frames,step,gl,pref};
 }
 const lap=opening();
-for(let ms=16;ms<600;ms+=16)lap.step(ms);
+for(let ms=16;ms<1400;ms+=16)lap.step(ms);
 assert(lap.frames.at(-1)[1]);
-lap.step(600);lap.step(4200);
+lap.step(1400);lap.step(4200);
 const angles=lap.frames.slice(1,-1).map(([angle,fast])=>{assert(fast);return angle;});
-assert(angles.length===37 && angles[0]>0 && angles[0]<.01 && angles.at(-1)>2*Math.PI-.01);
+assert(angles.length===87 && angles[0]>0 && angles[0]<.01 && angles.at(-1)>2*Math.PI-.01);
 assert(angles.every((angle,i)=>!i||angle>=angles[i-1]&&angle<=2*Math.PI));
 const tilts=lap.frames.map(frame=>frame[2]*180/Math.PI);
 assert(Math.abs(Math.min(...tilts)+12)<.1 && Math.abs(Math.max(...tilts)-12)<.1);
