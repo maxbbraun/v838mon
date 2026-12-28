@@ -146,7 +146,9 @@ async function downloads(){
     passes.length=0;
     const image=save(map=>{passes.push(map);current=map?bare:jpg;},cfg.source,view);
     assert.deepEqual(passes,[true,false]);
-    const {xml}=await check(jpg,bare,await image);
+    const {blob,filename}=await image;
+    assert.match(filename,/^V838-Monocerotis-[0-9a-f]{8}\.jpg$/);
+    const {xml}=await check(jpg,bare,blob);
     assert(xml.includes('<dc:source>https://v838mon.cloud</dc:source>'));
     assert.match(xml,/<dc:title>.*V838 Monocerotis/);
     const description=xml.match(/<dc:description>.*?<rdf:li[^>]*>(.*?)<\/rdf:li>/s)[1];
@@ -154,9 +156,13 @@ async function downloads(){
     assert(description.includes(cfg.source));
     assert.equal(settings.render.dynamicRange,'HDR');
     assert.deepEqual(settings,JSON.parse(JSON.stringify(view)));
-    return [description,settings];
+    return {description,settings,filename};
   }
-  const [full,a]=await read(initial),[cut,b]=await read(layer);
+  const {description:full,settings:a,filename}=await read(initial);
+  const {description:cut,settings:b,filename:layerName}=await read(layer);
+  assert.notEqual(filename,layerName);
+  assert.equal((await read(a)).filename,filename);
+  assert.notEqual((await read({...a,color:!a.color})).filename,filename);
   assert.match(full,/Earth view.*\n.*\n.*\nSlice Z, full volume/);
   assert.equal(a.slice.active,false);
   assert.equal(a.interpolate,true);
