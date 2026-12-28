@@ -40,7 +40,7 @@ $$z\simeq\frac{\rho^2-s^2}{2s}$$
 
 We assume stationary dust and the same outburst history in every direction. We model single scattering and neglect attenuation within the cloud. The surface brightness $I_b$ at time $t$ in filter $b$ sums the light scattered along the line of sight.
 
-$$I_b(t)\propto\int \frac{n\,\Phi_b(\alpha)}{r^2}\,F_b(t-s/c)\,\mathrm{d}L$$
+$$I_b(t)\propto\int \frac{n \Phi_b(\alpha)}{r^2} F_b(t-s/c) \mathrm{d}L$$
 
 Each segment $\mathrm{d}L$ contributes according to the relative dust density $n$, the direct stellar flux $F_b$ at the earlier time $t-s/c$ and the Henyey–Greenstein phase function $\Phi_b$ at scattering angle $\alpha$. The inverse-square factor accounts for the dilution of starlight. We adopt mean scattering cosines of 0.56 for F814W, 0.60 for F606W and 0.64 for F435W from the fit to the brighter half of the echo in [Tylenda & Kamiński, Table 2](https://arxiv.org/pdf/1210.4330#page=7). We hold each value fixed across the volume.
 
@@ -58,7 +58,7 @@ $$\frac{\mathrm{d}L}{\mathrm{d}s} = \frac{1}{1-\cos\alpha}$$
 
 For the 14 paired ACS visits, we match the total F606W brightness to F814W separately in the observations and in the predicted echo. We use the same pixels $\Omega$ in both cases, where both observed maps are positive between 6 and 70 arcseconds from the star.
 
-$$B=(1-w)I_{814}+w\,\frac{\sum_{\Omega} I_{814}}{\sum_{\Omega} I_{606}}\,I_{606}$$
+$$B=(1-w)I_{814}+w \frac{\sum_{\Omega} I_{814}}{\sum_{\Omega} I_{606}} I_{606}$$
 
 Here $B$ is the combined map, $I_{814}$ and $I_{606}$ are the two filter maps, and $w$ is the [F606W weight](../observations/#how-the-maps-are-made). The predicted ratio depends on the dust distribution. We start with a ratio of one, then compute it from the fitted density and refit twice, holding the ratios fixed during each solve.
 
@@ -68,7 +68,7 @@ The solver alternates between smoothing the density and correcting it to fit the
 
 At coarse scales, [`steer.cpp`](steer.cpp) also smooths across surfaces of equal delay. It samples the density on opposite sides of each cell, using the local slope of the echo surface to choose the direction and giving extra weight to depth. For a central density $n_0$ and two trilinearly interpolated samples $n_-$ and $n_+$, this step gives
 
-$$n_{\mathrm{new}}=0.68\,n_0+0.16\,(n_-+n_+).$$
+$$n_{\mathrm{new}}=0.68 n_0+0.16 (n_-+n_+).$$
 
 This spreads information between sampled echoes. Hubble observed the cloud from one direction, so several dust distributions can explain the same images. Structure in the gaps is especially uncertain in side views. The solver also tapers the density near the masked star and the limits of the grid. The apparent edges there do not establish a physical cavity or an outer boundary. The fit cannot establish an absolute dust mass.
 
@@ -96,8 +96,8 @@ Turning off **Interpolate** multiplies the emissivity by $\min(1, 2.3w)$, where 
 
 The web build averages three depth cells per plane and resamples each plane by area. To compensate for some of the softness from averaging and linear interpolation, the packer applies a small correction in the sky plane. It leaves the scientific density, depth sampling and separate Earth projection unchanged.
 
-$$J' = \max(0,J-0.10\,\Delta_{xy}J), \qquad
-q = \min\!\left(255,\left\lfloor255\sqrt[3]{J'/S}+0.5\right\rfloor\right).$$
+$$J' = \max(0,J-0.10 \Delta_{xy}J), \qquad
+q = \min\left(255,\left\lfloor255\sqrt[3]{J'/S}+0.5\right\rfloor\right).$$
 
 Here $J$ is the averaged emissivity, $J'$ is the corrected value, $\Delta_{xy}J$ is the sum of the four adjacent samples in the plane minus four times the central value, and $S = \max(3.75,1.01\max J)$ is the common scale. The byte code $q$ allocates more levels to faint dust. All six outside faces are set to zero.
 

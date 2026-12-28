@@ -51,8 +51,8 @@ For high dynamic range (HDR) displays and all JPEG downloads, a second rendering
 
 For available headroom $H$ (peak brightness divided by SDR white) and the normalized map value $w$ at a pixel, the intended linear RGB output is
 
-$$\mathbf{C}_{\mathrm{HDR}}=\mathbf{C}_{\mathrm{SDR}}\,\min(16,\max(1,H))^w.$$
+$$\mathbf{C}_{\mathrm{HDR}}=\mathbf{C}_{\mathrm{SDR}} \min(16,\max(1,H))^w.$$
 
-The vectors $\mathbf{C}_{\mathrm{SDR}}$ and $\mathbf{C}_{\mathrm{HDR}}$ are the base color and the gain-adjusted color in linear light. One multiplier for all three channels preserves chromaticity before display processing. JPEG encoding introduces small rounding and compression errors.
+The vectors $`\mathbf{C}_{\mathrm{SDR}}`$ and $`\mathbf{C}_{\mathrm{HDR}}`$ are the base color and the gain-adjusted color in linear light. One multiplier for all three channels preserves chromaticity before display processing. JPEG encoding introduces small rounding and compression errors.
 
 The shader combines brightness before highlight compression with local luma after contrast enhancement. The gain weight rises smoothly from zero at black toward one in the brightest dust. The illustrative star reaches one at its center. The map encodes up to four stops of extra light. Actual output depends on the browser, operating system and display. These weights are display choices and do not estimate absolute stellar or dust luminosity.

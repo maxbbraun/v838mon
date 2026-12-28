@@ -99,7 +99,7 @@ __SITE_HEAD__
 <msub><mi>I</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>∝</mo><mo>∫</mo>
 <mfrac><mrow><mi>n</mi><msub><mi mathvariant="normal">Φ</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>α</mi><mo stretchy="false">)</mo></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac>
 <mspace width="0.22em"/><msub><mi>F</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo>−</mo><mi>s</mi><mo>/</mo><mi>c</mi><mo stretchy="false">)</mo><mspace width="0.2em"/><mi mathvariant="normal">d</mi><mi>L</mi>
-</mrow><annotation encoding="application/x-tex">I_b(t)\propto\int \frac{n\,\Phi_b(\alpha)}{r^2}\,F_b(t-s/c)\,\mathrm{d}L</annotation></semantics></math></div>
+</mrow><annotation encoding="application/x-tex">I_b(t)\propto\int \frac{n \Phi_b(\alpha)}{r^2} F_b(t-s/c) \mathrm{d}L</annotation></semantics></math></div>
   <p>Surface brightness <i>I</i><sub>b</sub> at time <i>t</i> in filter <i>b</i> sums light from each segment d<i>L</i> along the line of sight. Each contribution depends on relative dust density <i>n</i>, direct stellar flux <i>F</i><sub>b</sub> at time <i>t</i> − <i>s</i>/<i>c</i>, and the scattering law Φ<sub>b</sub> at angle <i>α</i>.</p>
   <p style="margin-top:7px">We fit 27 brightness maps assuming stationary dust, the same outburst in every direction and single scattering. We neglect attenuation within the cloud. As you orbit, dust brightens or dims because it scatters more light forward.</p>
   <div class="guides">
@@ -302,14 +302,19 @@ void main(){
   }
   outColor=packLight(sum/(footprint.x*footprint.y));
 }`;
-const tone=head+`
+const displayCurve=`
+float stretchLight(float y,float knee,float gammaOut){
+  float v=pow(max(asinh(knee*y)/asinh(knee),0.),1./gammaOut);
+  return max(0.,v-.006);
+}`;
+const tone=head+displayCurve+`
 uniform sampler2D source;
 uniform float knee,gammaOut,gain;
 void main(){
   float y=(exp2(24.*decode(texelFetch(source,ivec2(gl_FragCoord.xy),0).rg))-1.)*(gain/4096.);
-  float v=pow(max(asinh(knee*y)/asinh(knee),0.),1./gammaOut);
+  float v=stretchLight(y,knee,gammaOut);
   // Roll the highlights smoothly toward white.
-  const float shoulder=.77,width=1.-shoulder;
+  const float shoulder=.82,width=1.-shoulder;
   if(v>shoulder)v=shoulder+width*(1.-exp(-(v-shoulder)/width));
   outColor=packPair(vec2(v,v*v));
 }`;
@@ -326,7 +331,7 @@ void main(){
   }
   outColor=packPair(unpackPair(m));
 }`;
-const finish=head+bandCodec+`
+const finish=head+bandCodec+displayCurve+`
 uniform sampler2D source,fullRes,level0,level1,level2,level3,level4,level5;
 uniform vec3 center,rightAxis,upAxis;
 uniform vec2 res;
@@ -340,18 +345,18 @@ float guard(vec2 m,float floorSigma,float edgeSigma){
 }
 // In bright ridges, limit the larger scales first so fine detail still has room.
 float localContrast(float lum,float mean,float fine,float medium,float broad,float core){
-  float strength=detail*smoothstep(.008,.083,lum)*(.12+.88*smoothstep(.21,.68,core));
-  float coarse=strength*(3.15*medium+.34*broad);
-  float textureBoost=strength*7.69*fine;
-  float boost=textureBoost+coarse;
+  float gate=smoothstep(.008,.083,lum),attenuation=.12+.88*smoothstep(.21,.68,core);
+  float coarse=detail*(2.44*medium+.61*broad)*gate*attenuation;
+  float boost=detail*(5.79*fine+2.44*medium+.61*broad)*gate*attenuation;
+  float textureBoost=boost-coarse;
   float cap=max(.001,min(.23,boost>0.?.78*(1.-lum):.84*lum));
   float change=cap*tanh(boost/cap);
-  float protect=.86*smoothstep(.36,.73,mean)*smoothstep(0.,.085,coarse);
+  float protect=.545*smoothstep(.36,.73,mean)*smoothstep(0.,.085,coarse);
   if(protect>0.){
-    float budget=max(.001,min(.23,.365*(1.-lum)));
+    float budget=max(.001,min(.23,.485*(1.-lum)));
     float base=budget*tanh(coarse/budget);
     float room=max(.001,textureBoost>0.?.8*(1.-lum-base):.68*(lum+base));
-    change=mix(change,base+room*tanh(1.68*textureBoost/room),protect);
+    change=mix(change,base+room*tanh(textureBoost/room),protect);
   }
   return lum+change;
 }
@@ -379,7 +384,7 @@ __COEFFICIENTS__
     float broad=(b.r-c.r)*guard(c,.003,.185);
     lum=localContrast(lum,a.r,fine,medium,broad,core);
   }
-  lum-=.02*lum*(1.-lum)*(lum-.55)*(1.-.28*smoothstep(.58,.9,lum));
+  lum-=.6*lum*(1.-lum)*(lum-.57)*(1.-.28*smoothstep(.58,.9,lum));
   vec3 rgb=hue*(lum/dot(hue,yweights));
   // Increase saturation at fixed luma, stopping before a channel goes negative.
   float lowest=min(rgb.r,min(rgb.g,rgb.b));
@@ -395,9 +400,8 @@ __COEFFICIENTS__
   }
   float weight=0.;
   if(extended){
-    float pre=pow(max(asinh(knee*y*exposureGain)/asinh(knee),0.),1./gammaOut);
-    float flux=smoothstep(.08,.425,pre);
-    weight=smoothstep(0.,1.,lum)*mix(flux,1.,.85);
+    float flux=smoothstep(0.,1.,stretchLight(y*exposureGain,knee,gammaOut));
+    weight=smoothstep(0.,1.,lum)*mix(flux,1.,.7);
   }
   if(star){
     // The star marker is illustrative. Its diffraction spikes stay fixed in
@@ -411,7 +415,7 @@ __COEFFICIENTS__
       float s=.106+.07*exp(-r/10.);
       float sig=sqrt(s*s+1./(12.*pp*pp));
       float line=exp(-.5*q*q/(sig*sig))*s/sig+.10*exp(-q/.35);
-      line*=.47*exp(-pow(r/17.,3.));
+      line*=.275*exp(-pow(r/17.,3.));
       float halo=exp(-.5*pow(r/7.88,1.45));
       float cool=exp(-.5*pow(r/2.8,2.));
       float disc=exp(-.5*pow(r/2.13,3.));
