@@ -506,7 +506,8 @@ async function start(){
   }
   canvas.addEventListener('webglcontextlost',e=>{
     e.preventDefault();hdr?.stop();delete document.body.dataset.ready;
-    fail('Graphics interrupted. Waiting for the display to recover.');
+    stage.hidden=true;
+    fail('Graphics interrupted.');
   });
   canvas.addEventListener('webglcontextrestored',()=>{
     if(!recover())$('loadLabel').textContent='Graphics interrupted. Close other 3D views and try again.';
