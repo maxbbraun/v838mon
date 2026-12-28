@@ -90,11 +90,13 @@ The star is at the origin. Positive x points west, y north and z toward Earth. T
 
 For each cell, the sensitivity map takes the largest response across observations after dividing each response by its peak along the ray and multiplying by the fit weight. The map averages blocks of 5 × 5 × 3 cells before resampling to Cartesian coordinates. This indicates how strongly the observations sample each region. It cannot assign a probability to a reconstructed filament.
 
-Turning off **Interpolate** multiplies the emissivity by $\min(1, 2.3w)$, where $w$ is the interpolated sensitivity on a scale from zero to one. This display choice leaves the fitted density unchanged. Both the [Earth projection](../color/) and the volume renderer apply the weight at each depth before integrating along the line of sight.
+With **Interpolate** off, the viewer dims poorly sampled regions by multiplying the emissivity by $\min(1, 2.3w)$, where $w$ is the interpolated sensitivity from zero to one. Both the [Earth projection](../color/) and the volume renderer apply this weight at each depth before summing along the line of sight.
 
-## Web emissivity
+<details>
+<summary>How the viewer stores emissivity and sensitivity</summary>
 
-The web build averages three depth cells per plane and resamples each plane by area. To compensate for some of the softness from averaging and linear interpolation, the packer applies a small correction in the sky plane. It leaves the scientific density, depth sampling and separate Earth projection unchanged.
+
+The [density solver](run.py) averages three depth cells per plane and resamples each plane by area. Before quantization it sharpens the emissivity slightly within each plane to compensate for smoothing.
 
 $$J' = \max(0,J-0.10 \Delta_{xy}J), \qquad
 q = \min\left(255,\left\lfloor255\sqrt[3]{J'/S}+0.5\right\rfloor\right).$$
@@ -102,3 +104,5 @@ q = \min\left(255,\left\lfloor255\sqrt[3]{J'/S}+0.5\right\rfloor\right).$$
 Here $J$ is the averaged emissivity, $J'$ is the corrected value, $\Delta_{xy}J$ is the sum of the four adjacent samples in the plane minus four times the central value, and $S = \max(3.75,1.01\max J)$ is the common scale. The byte code $q$ allocates more levels to faint dust. All six outside faces are set to zero.
 
 The emissivity and sensitivity grids store byte differences between depth planes. After gzip decompression, keep the first plane and add each subsequent plane to the preceding decoded plane modulo 256. This step is lossless. Emissivity uses 1,200 × 1,200 bytes per plane and sensitivity uses 360 × 360. Decode emissivity as $S(q/255)^3$ before interpolating the final view.
+
+</details>

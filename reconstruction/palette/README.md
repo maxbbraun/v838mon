@@ -1,6 +1,6 @@
 # Hubble display palette
 
-We fit a display palette to diffuse regions in six published Hubble composites. It leaves the underlying [three-band reconstruction](../color/) unchanged. The colors are estimates of how the dust would appear in this palette under steady illumination. They cannot establish an intrinsic dust color.
+The palette maps the [three-band reconstruction](../color/) to colors drawn from diffuse regions in six Hubble composites. The result estimates how the cloud might look under steady illumination. The colors depend on the dust model and the choices made for the composites.
 
 Run from the repository root with Python and NumPy.
 
@@ -47,12 +47,15 @@ The [viewer](../../web/viewer.html) compresses projected brightness with an inve
 
 For the standard dynamic range (SDR) image, the viewer multiplies the fitted log ratios by 0.88 for green/red and 1.24 for blue/red. It then increases the distance from neutral gray at the same luma by up to a factor of 1.62, limiting saturation to keep the result within sRGB.
 
-For high dynamic range (HDR) displays and all JPEG downloads, a second rendering pass supplies a monochrome gain map. The viewer packages both as a JPEG with [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. Compatible apps adapt the image to the available brightness. Other decoders show the SDR base.
+For high dynamic range (HDR) displays and JPEG downloads, the viewer pairs the SDR image with a gain map. Compatible displays use it to brighten highlights by up to four stops. Other viewers show the SDR image.
 
-For available headroom $H$ (peak brightness divided by SDR white) and the normalized map value $w$ at a pixel, the intended linear RGB output is
+<details>
+<summary>HDR gain map</summary>
+
+The JPEG contains [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. Let $H$ be peak brightness divided by SDR white and $w$ the gain map value from zero to one at each pixel.
 
 $$\mathbf{C}_{\mathrm{HDR}}=\mathbf{C}_{\mathrm{SDR}} \min(16,\max(1,H))^w.$$
 
-The vectors $`\mathbf{C}_{\mathrm{SDR}}`$ and $`\mathbf{C}_{\mathrm{HDR}}`$ are the base color and the gain-adjusted color in linear light. One multiplier for all three channels preserves chromaticity before display processing. JPEG encoding introduces small rounding and compression errors.
+The vectors $`\mathbf{C}_{\mathrm{SDR}}`$ and $`\mathbf{C}_{\mathrm{HDR}}`$ give the base and gain-adjusted colors in linear light. The same gain scales all three channels. The weight $w$ depends on brightness before highlight compression and luma after local contrast enhancement. It approaches one in bright dust and reaches one at the star’s center.
 
-The shader combines brightness before highlight compression with local luma after contrast enhancement. The gain weight rises smoothly from zero at black toward one in the brightest dust. The illustrative star reaches one at its center. The map encodes up to four stops of extra light. Actual output depends on the browser, operating system and display. These weights are display choices and do not estimate absolute stellar or dust luminosity.
+</details>

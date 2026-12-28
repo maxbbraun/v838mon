@@ -1,6 +1,6 @@
 # Hubble products to sky maps
 
-We selected 78 Hubble image products covering 23 observation groups. A group can span more than one date or telescope pointing. The [density fit](../density/README.md) uses 67 products and the [color fit](../color/README.md) uses 61, with 50 in common.
+The reconstruction uses 78 Hubble image products from 23 observation groups. A group can span several dates or telescope pointings. The [density fit](../density/README.md) uses 67 products and the [color fit](../color/README.md) uses 61, with 50 in common.
 
 ## Download and reduce the observations
 
@@ -29,6 +29,8 @@ Keep the verified FITS files for the later stages. The inventory gives the UTC s
 
 The reduction uses the World Coordinate System in each FITS header to center the maps on V838 Monocerotis at right ascension 106.02009229° and declination −3.84740247°. Each grid has 1,800 × 1,800 samples spaced 0.1 arcsecond apart. Row indices increase northward and column indices westward.
 
+Four groups from 2002 contribute a separate blue map, giving 27 brightness maps for the density fit. The color fit uses the individual filter maps.
+
 ### ACS images in F606W and F814W
 
 For the Advanced Camera for Surveys (ACS), [`clean.py`](clean.py) and [`acs.py`](acs.py) subtract sky and stellar halos and mask stars, diffraction spikes and detector outliers. Fourteen of the 18 F814W maps have a matching F606W map. The December 1 and 16, 2005 observations each contribute one direct F606W image.
@@ -41,7 +43,7 @@ For the paired maps, [`assemble.py`](assemble.py) [matches the filter totals](..
 
 ### Wide Field and Planetary Camera 2
 
-The density fit uses four WFPC2 maps. For February 2007 we use four F814W pointings and omit the four matching F606W products. The color fit uses ACS images only.
+Four WFPC2 maps contribute to the density fit. The February 2007 map combines four F814W pointings. The color fit uses ACS images only.
 
 [`wfpc2.py`](wfpc2.py) estimates the sky separately for each usable chip. The inventory’s `photometricUnit` reproduces the science header’s `BUNIT` value of `counts`. The drizzle output keyword `D001OUUN` is `cps`, so we treat these mosaics as count rates without dividing by exposure time again. We use `PHOTFLAM` for flux calibration and correct for pixel area relative to a 0.05 arcsecond pixel. The four combined maps track which products contributed at each pixel.
 

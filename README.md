@@ -8,7 +8,7 @@ The star V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followe
 
 [Explore the hosted site](https://v838mon.cloud). The first visit downloads about 58 MB of model data.
 
-Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan. Choose **Earth**, **Oblique** or **Side** to change the viewing angle. **Reset** restores the original view and settings. If you hide the controls, tap or click the cloud to bring them back.
+Drag to orbit and scroll or pinch to zoom. To pan, Shift-drag or drag with two fingers. Choose **Earth**, **Oblique** or **Side** for a preset view. **Reset** restores the initial settings. Tap or click the view to restore hidden controls.
 
 - **Interpolate** shows the full reconstruction. Turn it off to dim dust where the observations are sparse. Try this in **Side** view.
 - **Color** switches between grayscale and a palette fitted to six Hubble composites.
@@ -32,14 +32,14 @@ Open [localhost:8000](http://localhost:8000). For offline use, open `build/offli
 
 ## Reconstruct from the observations
 
-Light scattered by dust takes a longer path to Earth than direct starlight. The delay helps locate the dust in three dimensions. Because the outburst lasted months, each image samples a range of depths. Several dust distributions can fit the same images. The shape of the cloud is least certain between observations.
+Scattered light takes a longer path to Earth. The delay helps locate the dust in three dimensions. Each image samples a range of depths because the outburst lasted months. Hubble saw the cloud from a single direction, so several arrangements of dust could explain the same images.
 
 We assume stationary dust, an outburst equally bright in all directions, single scattering and no attenuation within the cloud. Dust scatters more light forward, so its brightness changes as you orbit.
 
 | Stage | How it works |
 | --- | --- |
-| [Observations](reconstruction/observations/) | We align [78 Hubble image products](data/Observations.csv) from 23 observation groups and mask stars and detector artifacts. |
-| [Density](reconstruction/density/) | We use the [outburst light curves](data/Light-curves.csv) to fit 27 brightness maps. We alternate between smoothing the dust distribution across surfaces of equal delay and correcting it to match the observations. |
+| [Observations](reconstruction/observations/) | We align [78 Hubble image products](data/Observations.csv) from 23 groups and mask stars and detector artifacts. Four groups contribute a separate blue map, giving 27 brightness maps for the density fit. |
+| [Density](reconstruction/density/) | We use the [outburst light curves](data/Light-curves.csv) to predict the echo. We alternate between smoothing the density across surfaces of equal delay and adjusting it to match the images. |
 | [Color](reconstruction/color/) | We compare measured and predicted brightness ratios across three filters, giving more weight to the dust layers that contribute the most light. Where measurements are sparse, the dust model has more influence. |
 | [Palette](reconstruction/palette/) | We fit the palette to diffuse regions in [six published Hubble composites](reconstruction/palette/#reference-samples), then adjust color balance and saturation for display. |
 
@@ -83,12 +83,12 @@ python reconstruction/palette/run.py --check
 
 ## Publish the website
 
-The [Publish website](.github/workflows/pages.yml) workflow runs when a push or merged pull request changes the viewer, build script, tests, this README or the workflow itself on `main`. It builds and tests the viewer, deploys it to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) and checks the live files against the build. Google Analytics runs only on [v838mon.cloud](https://v838mon.cloud).
+The [Publish website](.github/workflows/pages.yml) workflow builds and tests the viewer, deploys it to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) and verifies the live files. Google Analytics runs only on [v838mon.cloud](https://v838mon.cloud).
 
 <details>
 <summary>Deployment setup</summary>
 
-The workflow downloads the [model archive](https://github.com/maxbbraun/v838mon/releases/tag/model). [The build script](build.py) verifies its checksum and uses the introduction and **Slice** description from this README in the viewer.
+Pushes to `main`, including merged pull requests, trigger deployment when they change `web/`, `build.py`, this README, the tests or the workflow. The [build script](build.py) verifies the checksum of the [model archive](https://github.com/maxbbraun/v838mon/releases/tag/model).
 
 Restrict the `cloudflare-pages` environment to `main`. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The token needs Pages Edit permission. Set the repository variable `CLOUDFLARE_PAGES_ENABLED` to `true` to publish.
 
