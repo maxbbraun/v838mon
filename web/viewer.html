@@ -46,7 +46,7 @@ __SITE_HEAD__
     <span class="separator"></span>
     <div class="group settings" role="group" aria-label="Display settings">
       <button class="icon" id="coverage" title="Interpolate · Include dust inferred between observations (E)" aria-label="Interpolate" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg></button>
-      <button class="icon" id="color" title="Color · Switch between the Hubble palette and monochrome (C)" aria-label="Color" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg></button>
+      <button class="icon" id="color" title="Color · Switch between color and grayscale (C)" aria-label="Color" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg></button>
       <button class="icon" id="star" title="Star · Show the bright core, red halo and diffraction spikes (S)" aria-label="Star" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg></button>
       <button class="icon" id="reset" title="Reset all settings (R)" aria-label="Reset camera and display"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg></button>
     </div>
@@ -104,7 +104,7 @@ __SITE_HEAD__
   <p style="margin-top:7px">We fit 27 brightness maps assuming stationary dust, the same outburst in every direction and single scattering. We neglect attenuation within the cloud. As you orbit, dust brightens or dims because it scatters more light forward.</p>
   <div class="guides">
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> shows dust inferred by smoothing across surfaces of equal light delay. Several shapes can fit the same images. Turn it off to dim the least constrained regions.</p>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> uses a separate light curve for each of three filters. We fit the palette to the six Hubble composites above. Where measurements are sparse, colors rely more on the dust model.</p>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> uses a separate light curve for each of three filters. We fit the palette to the six Hubble composites above, then adjust color balance and saturation for display. Where measurements are sparse, colors rely more on the dust model.</p>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> adds a bright core and red halo inspired by Hubble images. The cross mimics the telescope’s diffraction spikes.</p>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 8v8"/><circle cx="4" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg><p><b>Slice</b> __SLICE__</p>
   </div>
@@ -308,9 +308,9 @@ uniform float knee,gammaOut,gain;
 void main(){
   float y=(exp2(24.*decode(texelFetch(source,ivec2(gl_FragCoord.xy),0).rg))-1.)*(gain/4096.);
   float v=pow(max(asinh(knee*y)/asinh(knee),0.),1./gammaOut);
-  // Set the black level and compress the highlights smoothly above 0.76.
-  v=max(0.,(v-.003)*1.035);
-  if(v>.76)v=.76+.24*(1.-exp(-((v-.76)/.24)));
+  // Roll the highlights smoothly toward white.
+  const float shoulder=.77,width=1.-shoulder;
+  if(v>shoulder)v=shoulder+width*(1.-exp(-(v-shoulder)/width));
   outColor=packPair(vec2(v,v*v));
 }`;
 // Reduce luminance and its square together to estimate local variance at each scale.
@@ -338,19 +338,36 @@ float guard(vec2 m,float floorSigma,float edgeSigma){
   float var=max(0.,m.g-m.r*m.r);
   return smoothstep(floorSigma*floorSigma,16.*floorSigma*floorSigma,var)/(1.+var/(edgeSigma*edgeSigma));
 }
+// In bright ridges, limit the larger scales first so fine detail still has room.
+float localContrast(float lum,float mean,float fine,float medium,float broad,float core){
+  float strength=detail*smoothstep(.008,.083,lum)*(.12+.88*smoothstep(.21,.68,core));
+  float coarse=strength*(3.15*medium+.34*broad);
+  float textureBoost=strength*7.69*fine;
+  float boost=textureBoost+coarse;
+  float cap=max(.001,min(.23,boost>0.?.78*(1.-lum):.84*lum));
+  float change=cap*tanh(boost/cap);
+  float protect=.86*smoothstep(.36,.73,mean)*smoothstep(0.,.085,coarse);
+  if(protect>0.){
+    float budget=max(.001,min(.23,.365*(1.-lum)));
+    float base=budget*tanh(coarse/budget);
+    float room=max(.001,textureBoost>0.?.8*(1.-lum-base):.68*(lum+base));
+    change=mix(change,base+room*tanh(1.68*textureBoost/room),protect);
+  }
+  return lum+change;
+}
 void main(){
   vec2 pixel=gl_FragCoord.xy;
   vec2 st=pixel/res,uv=(pixel-.5*res)/res.y;
   float lum=decode(texelFetch(fullRes,ivec2(pixel),0).rg);
-  // The palette fit uses diffuse regions from six Hubble composites.
-  // Evaluate it at a fixed exposure so the sliders leave the fitted hue unchanged.
+  // Evaluate the palette at a fixed reference luma, independent of display tone.
   vec4 light=texelFetch(source,ivec2(pixel),0);
   vec2 x=log(relativeColor(light.ba).gb);
   float y=(exp2(24.*decode(light.rg))-1.)/4096.;
-  float tone0=pow(max(asinh(176.*y)/asinh(176.),0.),1./1.022)*1.035-.003;
-  float t=sqrt(clamp(tone0,.15,.8));
+  float referenceLuma=pow(max(asinh(176.*y)/asinh(176.),0.),1./1.022)*1.035-.003;
+  float t=sqrt(clamp(referenceLuma,.15,.8));
 __COEFFICIENTS__
-  vec3 hue=vec3(1.,exp(clamp(offset+t*slope,-1.3,1.3)));
+  vec2 logRatios=(offset+t*slope)*vec2(.88,1.24);
+  vec3 hue=vec3(1.,exp(clamp(logRatios,-1.3,1.3)));
   vec2 starXY=-vec2(dot(center,rightAxis),dot(center,upAxis))/span;
   float core=length(uv-starXY)*span;
   if(detail>0.&&lum>.008){
@@ -360,13 +377,15 @@ __COEFFICIENTS__
     float fine=(lum-a.r)*guard(a,.0018,.100);
     float medium=(a.r-b.r)*guard(b,.0024,.133);
     float broad=(b.r-c.r)*guard(c,.003,.185);
-    float boost=detail*(3.02*fine+1.93*medium+1.22*broad)*smoothstep(.008,.083,lum);
-    boost*=.12+.88*smoothstep(.21,.68,core);
-    float cap=max(.001,boost>0.?min(.23,.78*(1.-lum)):min(.23,.84*lum));
-    lum+=cap*tanh(boost/cap);
+    lum=localContrast(lum,a.r,fine,medium,broad,core);
   }
-  vec3 rgb=hue*(lum/dot(hue,vec3(.2126,.7152,.0722)));
-  // Reduce saturation near the sRGB gamut boundary while preserving luma and hue direction.
+  lum-=.02*lum*(1.-lum)*(lum-.55)*(1.-.28*smoothstep(.58,.9,lum));
+  vec3 rgb=hue*(lum/dot(hue,yweights));
+  // Increase saturation at fixed luma, stopping before a channel goes negative.
+  float lowest=min(rgb.r,min(rgb.g,rgb.b));
+  float saturation=min(1.62,lum/max(1.e-8,lum-lowest));
+  rgb=mix(vec3(lum),rgb,saturation);
+  // Ease back toward neutral as the brightest channel approaches the sRGB limit.
   float delta=max(rgb.r,max(rgb.g,rgb.b))-lum;
   float room=max(1.-lum,0.);
   if(delta>.75*room){
@@ -377,9 +396,8 @@ __COEFFICIENTS__
   float weight=0.;
   if(extended){
     float pre=pow(max(asinh(knee*y*exposureGain)/asinh(knee),0.),1./gammaOut);
-    float flux=smoothstep(.44,.96,(pre-.003)*1.035);
-    float ridge=smoothstep(.47,.97,lum);
-    weight=ridge*(.20+.74*flux);
+    float flux=smoothstep(.08,.425,pre);
+    weight=smoothstep(0.,1.,lum)*mix(flux,1.,.85);
   }
   if(star){
     // The star marker is illustrative. Its diffraction spikes stay fixed in
@@ -393,14 +411,14 @@ __COEFFICIENTS__
       float s=.106+.07*exp(-r/10.);
       float sig=sqrt(s*s+1./(12.*pp*pp));
       float line=exp(-.5*q*q/(sig*sig))*s/sig+.10*exp(-q/.35);
-      line*=.19*exp(-pow(r/17.,3.));
-      float halo=exp(-.5*pow(r/6.5,1.45));
+      line*=.47*exp(-pow(r/17.,3.));
+      float halo=exp(-.5*pow(r/7.88,1.45));
       float cool=exp(-.5*pow(r/2.8,2.));
       float disc=exp(-.5*pow(r/2.13,3.));
       float hot=exp(-.5*pow(r/1.7,2.));
-      if(extended)weight=mix(weight*(1.-.75*halo),1.,min(1.,disc*1.05));
+      if(extended)weight=mix(weight,1.,min(1.,disc*1.05));
       rgb*=1.-(.92*halo+.08*cool);
-      rgb+=halo*vec3(1.07,.015,.065)+cool*vec3(.5,.31,.3);
+      rgb+=halo*vec3(.855,.015,.065)+cool*vec3(.5,.31,.3);
       rgb+=disc*vec3(.74,1.04,.9)+hot*vec3(.36,.28,.36);
       rgb+=line*vec3(1.,.093,.048)+(.48*line*exp(-r/6.3))*vec3(.8,1.72,1.12);
     }
@@ -530,7 +548,7 @@ async function start(){
     gl.uniform2fv(front.bmin,cfg.min.slice(0,2));gl.uniform2fv(front.bmax,cfg.max.slice(0,2));
   }
   gl.useProgram(stretch.id);
-  gl.uniform1f(stretch.knee,cfg.knee??157);gl.uniform1f(stretch.gammaOut,cfg.gamma??1.055);
+  gl.uniform1f(stretch.knee,cfg.knee);gl.uniform1f(stretch.gammaOut,cfg.gamma);
   // Cache the projected bands so display adjustments can reuse the ray integral.
   // WebGL 2 supports RGBA8 buffers with two 16-bit luminance moments per pixel.
   const fbo=gl.createFramebuffer(),buffer=[];
@@ -758,7 +776,7 @@ async function start(){
       gl.uniform1i(display.extended,extended);
       if(extended){
         gl.uniform1f(display.exposureGain,Math.pow(2,ev));
-        gl.uniform1f(display.knee,cfg.knee??157);gl.uniform1f(display.gammaOut,cfg.gamma??1.055);
+        gl.uniform1f(display.knee,cfg.knee);gl.uniform1f(display.gammaOut,cfg.gamma);
       }
       render();
     };

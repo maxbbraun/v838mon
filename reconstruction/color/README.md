@@ -1,6 +1,6 @@
 # Three-band reconstruction
 
-The color fit estimates how strongly each region scatters light in two Hubble filters relative to F814W. The [display palette](../palette/) then maps these filter ratios to the colors of published Hubble images.
+The color fit estimates how strongly each region scatters light in two Hubble filters relative to F814W. The [display palette](../palette/) maps these filter ratios to colors based on six published Hubble composites.
 
 ## Build
 

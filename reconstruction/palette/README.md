@@ -33,17 +33,21 @@ For the February 2004 palette samples we used [ESA/Hubble’s release of the sam
 
 With $t=\sqrt{\mathrm{clip}(Y,0.15,0.80)}$, the regression uses the row $(1,u,v,t,tu,tv)$ to predict both display ratios in log space. Each of ten least-squares iterations uses a diagonal regularization term of $10^{-4}$. Samples with large residuals in either ratio receive less weight on the next pass.
 
-The viewer evaluates the palette at the default exposure of the steadily lit model. This keeps the color estimate stable when the exposure or contrast slider moves.
+For the steadily lit model, the viewer estimates $Y$ from projected brightness using a fixed reference curve. This keeps the fitted ratios independent of the exposure and contrast sliders.
 
 ## Check the palette
 
-We leave out one composite at a time, fit the palette to the other five and predict the omitted image’s color ratios at its observed luma. For predicted ratio $\hat q$ and observed ratio $q$, we take the median of $|\hat q/q-1|$ across all 61,929 samples, counting each equally. The errors are **8.6% for green/red** and **10.7% for blue/red**.
+We leave out one composite at a time, fit the palette to the other five and predict the omitted image’s color ratios at its observed luma. For predicted ratio $\hat q$ and observed ratio $q$, we take the median of $|\hat q/q-1|$ across all 61,929 samples, counting each equally. Before display adjustments, the median errors are **8.6% for green/red** and **10.7% for blue/red**.
 
 The underlying reconstruction uses all six dates, so this checks how well the palette transfers between images. It cannot establish the physical accuracy of the reconstructed colors.
 
 ## Display
 
-WebGL renders a standard dynamic range (SDR) image in sRGB and limits saturation gradually near the gamut boundary. For high dynamic range (HDR) displays and all JPEG downloads, a second rendering pass supplies a monochrome gain map. The viewer packages both as a JPEG with [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. Compatible apps adapt the image to the available brightness. Other decoders show the SDR base.
+The [viewer](../../web/viewer.html) compresses projected brightness with an inverse hyperbolic sine curve. It enhances local contrast at three scales. In bright ridges it limits the contribution from larger structures first to preserve fine detail.
+
+For the standard dynamic range (SDR) image, the viewer multiplies the fitted log ratios by 0.88 for green/red and 1.24 for blue/red. It then increases the distance from neutral gray at the same luma by up to a factor of 1.62, limiting saturation to keep the result within sRGB.
+
+For high dynamic range (HDR) displays and all JPEG downloads, a second rendering pass supplies a monochrome gain map. The viewer packages both as a JPEG with [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. Compatible apps adapt the image to the available brightness. Other decoders show the SDR base.
 
 For available headroom $H$ (peak brightness divided by SDR white) and the normalized map value $w$ at a pixel, the intended linear RGB output is
 
@@ -51,4 +55,4 @@ $$\mathbf{C}_{\mathrm{HDR}}=\mathbf{C}_{\mathrm{SDR}}\,\min(16,\max(1,H))^w.$$
 
 The vectors $\mathbf{C}_{\mathrm{SDR}}$ and $\mathbf{C}_{\mathrm{HDR}}$ are the base color and the gain-adjusted color in linear light. One multiplier for all three channels preserves chromaticity before display processing. JPEG encoding introduces small rounding and compression errors.
 
-The shader combines projected brightness before the final display limit with local brightness after contrast enhancement. Dark regions have $w=0$, bright dust reaches up to $0.94$, and the illustrative star reaches $1$ at its center. The map encodes up to four stops of extra light. Actual output depends on the browser, operating system and display. These weights are display choices and do not estimate absolute stellar or dust luminosity.
+The shader combines brightness before highlight compression with local luma after contrast enhancement. The gain weight rises smoothly from zero at black toward one in the brightest dust. The illustrative star reaches one at its center. The map encodes up to four stops of extra light. Actual output depends on the browser, operating system and display. These weights are display choices and do not estimate absolute stellar or dust luminosity.

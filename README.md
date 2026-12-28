@@ -11,7 +11,7 @@ The star V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followe
 Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan. Choose **Earth**, **Oblique** or **Side** to change the viewing angle. **Reset** restores the original view and settings. If you hide the controls, tap or click the cloud to bring them back.
 
 - **Interpolate** shows dust inferred between observations. Turn it off to dim regions with sparse data. The difference is clearest in **Side** view.
-- **Color** switches between the Hubble palette and grayscale.
+- **Color** switches between a palette based on Hubble composites and grayscale.
 - **Star** adds an illustrative core, red halo and diffraction spikes inspired by Hubble images.
 - **Slice** isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). Drag the handles to resize it or the white segment to move it. The center tick marks the star.
 - **Exposure** adjusts overall brightness. **Contrast** brings out local detail.
@@ -41,7 +41,7 @@ We assume stationary dust, the same outburst in every direction and a single sca
 | [Observations](reconstruction/observations/) | We align [78 Hubble image products](data/Observations.csv) from 23 observation groups and mask stars and detector artifacts. |
 | [Density](reconstruction/density/) | We use the [outburst light curves](data/Light-curves.csv) to fit 27 brightness maps. We alternate between smoothing the dust distribution across surfaces of equal delay and correcting it to match the observations. |
 | [Color](reconstruction/color/) | We compare measured and predicted brightness ratios across three filters, giving more weight to the dust layers that contribute the most light. Where measurements are sparse, the dust model has more influence. |
-| [Palette](reconstruction/palette/) | We use diffuse regions in [six published Hubble composites](reconstruction/palette/#reference-samples) to estimate how the cloud would look in that palette under steady illumination. |
+| [Palette](reconstruction/palette/) | We fit the palette to diffuse regions in [six published Hubble composites](reconstruction/palette/#reference-samples), then adjust color balance and saturation for display. |
 
 ### Build the model
 
