@@ -439,6 +439,8 @@ function compile(gl,type,src){
   return shader;
 }
 __COMPACT__
+const graphicsInterrupted='Graphics interrupted.';
+const insufficientGraphicsMemory='Insufficient graphics memory.';
 async function upload(gl,id,{nx,ny,nz},reductions){
   // Decompress into depth slabs to avoid a second full copy of the volume.
   const pair=id==='bandRatios';
@@ -449,7 +451,7 @@ async function upload(gl,id,{nx,ny,nz},reductions){
   const w=nx>>reductions,h=ny>>reductions;
   function check(){
     const error=gl.getError();
-    if(error===gl.OUT_OF_MEMORY)throw new RangeError('Insufficient graphics memory to load the model.');
+    if(error===gl.OUT_OF_MEMORY)throw new RangeError(insufficientGraphicsMemory);
     if(error!==gl.NO_ERROR)throw Error('Could not load the 3D model. WebGL error '+error+'.');
   }
   gl.texStorage3D(gl.TEXTURE_3D,1,pair?gl.RG8:gl.R8,w,h,nz);
@@ -465,7 +467,7 @@ async function upload(gl,id,{nx,ny,nz},reductions){
   while(true){
     if(stopped||gl.isContextLost()){
       stream.cancel().catch(()=>{});
-      throw Error('Graphics context interrupted.');
+      throw Error(graphicsInterrupted);
     }
     const {done,value}=await stream.read();if(done)break;
     let i=0;
@@ -506,12 +508,9 @@ async function start(){
   }
   canvas.addEventListener('webglcontextlost',e=>{
     e.preventDefault();hdr?.stop();delete document.body.dataset.ready;
-    stage.hidden=true;
-    fail('Graphics interrupted.');
+    fail(graphicsInterrupted);
   });
-  canvas.addEventListener('webglcontextrestored',()=>{
-    if(!recover())$('loadLabel').textContent='Graphics interrupted. Close other 3D views and try again.';
-  },{once:true});
+  canvas.addEventListener('webglcontextrestored',recover,{once:true});
   function program(src){
     const id=gl.createProgram();
     gl.attachShader(id,compile(gl,gl.VERTEX_SHADER,vert));
@@ -545,8 +544,8 @@ async function start(){
     texture(gl.TEXTURE_2D);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
     const error=gl.getError();
-    if(error===gl.OUT_OF_MEMORY)throw new RangeError('Not enough graphics memory for the Earth projection.');
-    if(error!==gl.NO_ERROR)throw Error('Could not load the Earth projection.');
+    if(error===gl.OUT_OF_MEMORY)throw new RangeError(insufficientGraphicsMemory);
+    if(error!==gl.NO_ERROR)throw Error(earthViewError);
   }
   if(front){
     await uploadEarth('earthData',10);
@@ -720,7 +719,7 @@ async function start(){
           return draw(false);
         }
         if(!compact&&recover())stopped=true;
-        else fail('Insufficient graphics memory to render this view.');
+        else fail(insufficientGraphicsMemory);
         return;
       }
       dims=next;

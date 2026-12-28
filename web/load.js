@@ -20,6 +20,7 @@ function fail(message){
   if(stopped)return;
   stopped=true;
   activeRequest?.abort();
+  stage.hidden=true;
   $('status').hidden=false;$('status').classList.add('error');
   $('loadLabel').textContent=message;
   $('retry').hidden=false;$('hud').hidden=true;
@@ -183,6 +184,7 @@ function decompress(id,stride){
   const raw=source.pipeThrough(new DecompressionStream('gzip'));
   return raw.pipeThrough(restoreDeltas(stride));
 }
+const earthViewError='Could not load the view from Earth.';
 // Earth images store the four byte channels in order. Interleave them
 // directly into the texture upload buffer as the rows arrive.
 async function earthPixels(id){
@@ -195,7 +197,7 @@ async function earthPixels(id){
     if(done)break;
     if(pos+value.length>pixels.length){
       await reader.cancel();
-      throw Error('Invalid Earth projection size.');
+      throw Error(earthViewError);
     }
     for(let i=0;i<value.length;){
       const offset=pos%area;
@@ -205,7 +207,7 @@ async function earthPixels(id){
       while(i<end){pixels[target]=value[i++];target+=4;}
     }
   }
-  if(pos!==pixels.length)throw Error('Incomplete Earth projection.');
+  if(pos!==pixels.length)throw Error(earthViewError);
   return pixels;
 }
 progress(0);
