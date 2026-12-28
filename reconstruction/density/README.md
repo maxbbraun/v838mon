@@ -95,11 +95,9 @@ With **Interpolate** off, the viewer dims poorly sampled regions by multiplying 
 <details>
 <summary>How the viewer stores emissivity and sensitivity</summary>
 
-
 The [density solver](run.py) averages three depth cells per plane and resamples each plane by area. Before quantization it sharpens the emissivity slightly within each plane to compensate for smoothing.
 
-$$J' = \max(0,J-0.10 \Delta_{xy}J), \qquad
-q = \min\left(255,\left\lfloor255\sqrt[3]{J'/S}+0.5\right\rfloor\right).$$
+$`\displaystyle J' = \max(0,J-0.10 \Delta_{xy}J), \qquad q = \min\left(255,\left\lfloor255\sqrt[3]{J'/S}+0.5\right\rfloor\right).`$
 
 Here $J$ is the averaged emissivity, $J'$ is the corrected value, $\Delta_{xy}J$ is the sum of the four adjacent samples in the plane minus four times the central value, and $S = \max(3.75,1.01\max J)$ is the common scale. The byte code $q$ allocates more levels to faint dust. All six outside faces are set to zero.
 

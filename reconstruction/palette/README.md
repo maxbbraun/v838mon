@@ -54,7 +54,7 @@ For high dynamic range (HDR) displays and JPEG downloads, the viewer pairs the S
 
 The JPEG contains [Ultra HDR](https://developer.android.com/media/platform/hdr-image-format) and ISO 21496-1 metadata. Let $H$ be peak brightness divided by SDR white and $w$ the gain map value from zero to one at each pixel.
 
-$$\mathbf{C}_{\mathrm{HDR}}=\mathbf{C}_{\mathrm{SDR}} \min(16,\max(1,H))^w.$$
+$`\displaystyle \mathbf{C}_{\mathrm{HDR}}=\mathbf{C}_{\mathrm{SDR}} \min(16,\max(1,H))^w.`$
 
 The vectors $`\mathbf{C}_{\mathrm{SDR}}`$ and $`\mathbf{C}_{\mathrm{HDR}}`$ give the base and gain-adjusted colors in linear light. The same gain scales all three channels. The weight $w$ depends on brightness before highlight compression and luma after local contrast enhancement. It approaches one in bright dust and reaches one at the star’s center.
 
