@@ -67,75 +67,12 @@ function canvasJPEG(){
 
 // Start both snapshots in the same task. Restore the SDR image before
 // yielding so interaction can continue while the two JPEGs are encoded.
-async function captureJPEG(draw,map,encode=canvasJPEG){
+async function captureJPEG(draw,map){
   // Switching between color and grayscale leaves the gain map unchanged.
   try{
-    if(!map){draw(true);map=encode(true);}
+    if(!map){draw(true);map=canvasJPEG();}
   }finally{draw(false);}
-  return Promise.all([encode(false),map]);
-}
-
-// Each worker reuses one surface for its half of the HDR image.
-function jpegWorker(){
-  let surface,ctx;
-  self.onmessage=async({data:{id,bitmap}})=>{
-    try{
-      try{
-        const {width,height}=bitmap;
-        if(!surface||surface.width!==width||surface.height!==height){
-          surface=new OffscreenCanvas(width,height);
-          ctx=surface.getContext('2d',{alpha:false,willReadFrequently:true});
-        }
-        ctx.drawImage(bitmap,0,0);
-      }finally{bitmap.close();}
-      const blob=await surface.convertToBlob({type:'image/jpeg',quality:1});
-      if(blob.type!=='image/jpeg')throw Error('JPEG unavailable');
-      const bytes=await blob.arrayBuffer();
-      self.postMessage({id,bytes},[bytes]);
-    }catch{self.postMessage({id});}
-  };
-}
-
-function parallelJPEG(){
-  if(!globalThis.Worker||!globalThis.createImageBitmap||
-     !globalThis.OffscreenCanvas?.prototype.convertToBlob)return null;
-  const workers=[],jobs=new Map();
-  let url,serial=0;
-  function close(){
-    for(const worker of workers)worker.terminate();
-    workers.length=0;
-    if(url)URL.revokeObjectURL(url);
-    url=null;
-    for(const job of jobs.values())job.reject(Error('JPEG worker stopped'));
-    jobs.clear();
-  }
-  try{
-    const script=new Blob(['('+jpegWorker.toString()+')()'],{type:'text/javascript'});
-    url=URL.createObjectURL(script);
-    for(let i=0;i<2;i++){
-      const worker=new Worker(url);
-      workers.push(worker);
-      worker.onerror=worker.onmessageerror=close;
-      worker.onmessage=({data:{id,bytes}})=>{
-        const job=jobs.get(id);
-        if(!job)return;
-        jobs.delete(id);
-        if(bytes)job.resolve(new Uint8Array(bytes));
-        else job.reject(Error('JPEG encoding failed'));
-      };
-    }
-  }catch{close();return null;}
-  async function encode(gain){
-    const bitmap=await createImageBitmap(canvas);
-    return new Promise((resolve,reject)=>{
-      const id=++serial;
-      try{
-        workers[gain?1:0].postMessage({id,bitmap},[bitmap]);
-        jobs.set(id,{resolve,reject});
-      }catch(error){bitmap.close();reject(error);}
-    });
-  }
-  return {encode,close};
+  return Promise.all([canvasJPEG(),map]);
 }
 
 // The browser adapts the gain to display brightness even when the camera is still.
@@ -153,14 +90,12 @@ function highRange(onChange){
   }
   function presenter(){
     let shown=null,pending=0,serial=0,latest=0,closed=false;
-    let parallel=parallelJPEG();
     // Keep the two most recent settled views compressed for comparisons.
     // Only the visible image needs to stay decoded.
     const recent=new Map();
     let shownKey=null;
     function close(){
       closed=true;
-      parallel?.close();
       recent.clear();
       if(shown){shown.remove();URL.revokeObjectURL(shown.src);shown=null;}
       canvas.style.visibility='';
@@ -183,7 +118,7 @@ function highRange(onChange){
         const decode=async()=>{
           if(!cached){
             const map=view&&recent.get(view+':'+!color)?.map;
-            const [sdr,extra]=await captureJPEG(draw,map,parallel?.encode);
+            const [sdr,extra]=await captureJPEG(draw,map);
             if(finished||closed||frame<latest)return;
             cached={blob:gainMapJPEG(sdr,extra),map:extra};
           }
@@ -208,12 +143,7 @@ function highRange(onChange){
         }
         canvas.style.visibility='';
       }catch{
-        if(!closed&&frame===serial){
-          // Request a fresh frame. The WebGL canvas may already hold a newer view.
-          if(parallel){parallel.close();parallel=null;canvas.style.visibility='';}
-          else close();
-          onChange();
-        }
+        if(!closed&&frame===serial){close();onChange();}
       }finally{
         finished=true;
         clearTimeout(timer);

@@ -121,61 +121,6 @@ async function switching(){
   assert.equal(hdr.current,null);
 }
 
-// Complete two pairs of snapshots out of order, then lose a worker mid-frame.
-async function workers(){
-  const pool=[],jobs=[],urls=new Map();
-  let pixels,shown,changes=0,fallback=0;
-  const canvas={width:900,height:600,style:{},toBlob(done,type){
-    fallback++;
-    done(new Blob([pixels],{type}));
-  }};
-  const draw=gain=>{pixels=gain?bare:jpg;};
-  const URL={
-    createObjectURL(blob){const key=Symbol();urls.set(key,blob);return key;},
-    revokeObjectURL(key){urls.delete(key);}
-  };
-  class Worker{
-    constructor(){pool.push(this);}
-    postMessage({id,bitmap},[transfer]){
-      assert.equal(bitmap,transfer);
-      jobs.push({worker:this,finish:()=>this.onmessage({data:{id,bytes:bitmap.pixels}})});
-    }
-    terminate(){this.stopped=true;}
-  }
-  class Image{
-    style={};
-    async decode(){}
-    replaceWith(next){shown=next;}
-    remove(){shown=null;}
-  }
-  const highRange=vm.runInNewContext(src+'\nhighRange',{canvas,Blob,TextEncoder,srgb,Image,URL,Worker,
-    createImageBitmap:async()=>({pixels}),OffscreenCanvas:class{convertToBlob(){}},
-    document:{body:{dataset:{ready:true}}},stage:{append(image){shown=image;}},
-    matchMedia:()=>({matches:true,removeEventListener(){}}),setTimeout,clearTimeout});
-  const hdr=highRange(()=>changes++);
-  const first=hdr.current.present(gain=>draw(!gain),'a'),second=hdr.current.present(draw,'b');
-  await new Promise(setImmediate);
-  assert.equal(pool.length,2);
-  assert.deepEqual(jobs.map(j=>pool.indexOf(j.worker)),[1,0,1,0]);
-  for(const job of jobs.reverse())job.finish();
-  await Promise.all([first,second]);
-  await check(jpg,bare,urls.get(shown.src));
-  assert.equal(fallback,0);
-  jobs.length=0;
-  const gray=hdr.current.present(draw,'b',false);
-  await new Promise(setImmediate);
-  assert.equal(jobs.length,1);
-  pool[0].onerror();
-  await gray;
-  assert(pool.every(w=>w.stopped));
-  assert.equal(changes,1);
-  await hdr.current.present(draw,'b',false);
-  assert.equal(fallback,1);
-  await check(jpg,bare,urls.get(shown.src));
-  hdr.stop();
-  assert.equal(urls.size,0);
-}
-
 // Capture both layers before the asynchronous encoder returns either one.
 async function downloads(){
   const site=fs.readFileSync('dist/index.html','utf8');
@@ -242,7 +187,6 @@ async function downloads(){
   const icc=primary.subarray(20,22+primary.readUInt16BE(22));
   await check(Buffer.concat([jpg.subarray(0,20),icc,scan]),bare);
   await switching();
-  await workers();
   await downloads();
-  console.log('JPEG gain maps, parallel encoding, fallback, display switching and view metadata passed.');
+  console.log('JPEG gain maps, color profiles, display switching and view metadata passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
