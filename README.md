@@ -10,12 +10,12 @@ The star V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followe
 
 Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan. Choose **Earth**, **Oblique** or **Side** to change the viewing angle. **Reset** restores the original view and settings. If you hide the controls, tap or click the cloud to bring them back.
 
-- **Interpolate** shows dust inferred between observations. Turn it off to dim regions with sparse data. The difference is clearest in **Side** view.
-- **Color** switches between a palette based on Hubble composites and grayscale.
-- **Star** adds an illustrative core, red halo and diffraction spikes inspired by Hubble images.
-- **Slice** isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). Drag the handles to resize it or the white segment to move it. The center tick marks the star.
+- **Interpolate** shows the full reconstruction. Turn it off to dim dust where the observations are sparse. Try this in **Side** view.
+- **Color** switches between grayscale and a palette fitted to six Hubble composites.
+- **Star** marks V838 Monocerotis. The halo and diffraction spikes are illustrative.
+- **Slice** isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). Drag either end to resize it or the white bar to move it. The center tick marks the star.
 - **Exposure** adjusts overall brightness. **Contrast** brings out local detail.
-- **Save** downloads a JPEG with the site link and your view settings in its metadata. The filename includes a short hash of those settings.
+- **Save** downloads a JPEG with the site link and your view settings in its metadata.
 
 Both the viewer and saved images support [HDR](reconstruction/palette/#display).
 
@@ -34,7 +34,7 @@ Open [localhost:8000](http://localhost:8000). For offline use, open `build/offli
 
 Light scattered by dust takes a longer path to Earth than direct starlight. The delay helps locate the dust in three dimensions. Because the outburst lasted months, each image samples a range of depths. Several dust distributions can fit the same images. The shape of the cloud is least certain between observations.
 
-We assume stationary dust, the same outburst in every direction and a single scattering event per photon. We neglect attenuation within the cloud.
+We assume stationary dust, an outburst equally bright in all directions, single scattering and no attenuation within the cloud. Dust scatters more light forward, so its brightness changes as you orbit.
 
 | Stage | How it works |
 | --- | --- |

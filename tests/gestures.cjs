@@ -139,9 +139,7 @@ lap.step(1400);lap.step(4200);
 const angles=lap.frames.slice(1,-1).map(([angle,fast])=>{assert(fast);return angle;});
 assert(angles.length===87 && angles[0]>0 && angles[0]<.01 && angles.at(-1)>2*Math.PI-.01);
 assert(angles.every((angle,i)=>!i||angle>=angles[i-1]&&angle<=2*Math.PI));
-const tilts=lap.frames.map(frame=>frame[2]*180/Math.PI);
-assert(Math.abs(Math.min(...tilts)+15)<.1 && Math.abs(Math.max(...tilts)-15)<.1);
-assert(lap.frames.slice(1,-1).every(([yaw,,pitch])=>yaw<Math.PI ? pitch<0 : pitch>0));
+assert(lap.frames.every(([,,pitch])=>pitch===0));
 assert.deepEqual(lap.frames.at(-1),[0,false,0]);
 for(const opts of [{reduce:true},{restored:true}]){
   const o=opening(opts);o.step(1360);o.step(4500);
@@ -150,7 +148,7 @@ for(const opts of [{reduce:true},{restored:true}]){
 for(const event of ['pointerdown','keydown','wheel','input','click','change']){
   const o=opening();
   o.step(1600);const [yaw,fast,pitch]=o.frames.at(-1);
-  assert(yaw>0&&fast&&pitch<0);
+  assert(yaw>0&&fast&&pitch===0);
   (event==='change'?o.pref:o.window).dispatchEvent(new Event(event));
   o.step(1700);o.step(4800);
   assert.equal(o.frames.length,3);
@@ -171,4 +169,4 @@ background.document.dispatchEvent(new Event('visibilitychange'));background.step
 background.document.hidden=false;
 background.document.dispatchEvent(new Event('visibilitychange'));background.step(20000);
 assert.deepEqual(background.frames.at(-1),[0,false,0]);
-console.log('One tilted opening orbit, reduced motion, recovery, backgrounding and immediate input cancellation passed.');
+console.log('One level opening orbit, reduced motion, recovery, backgrounding and immediate input cancellation passed.');

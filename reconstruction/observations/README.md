@@ -31,7 +31,7 @@ The reduction uses the World Coordinate System in each FITS header to center the
 
 ### ACS images in F606W and F814W
 
-For the Advanced Camera for Surveys (ACS), [`clean.py`](clean.py) and [`acs.py`](acs.py) subtract sky and stellar halos and mask stars, diffraction spikes and detector outliers. Fourteen of the 18 F814W maps have a matching F606W map. For December 2005 we use the direct F606W image in place of three polarizer images.
+For the Advanced Camera for Surveys (ACS), [`clean.py`](clean.py) and [`acs.py`](acs.py) subtract sky and stellar halos and mask stars, diffraction spikes and detector outliers. Fourteen of the 18 F814W maps have a matching F606W map. The December 1 and 16, 2005 observations each contribute one direct F606W image.
 
 For the paired maps, [`assemble.py`](assemble.py) [matches the filter totals](../density/#combining-filters) and combines the maps with an F606W weight of 32%, reduced to 10% or 20% for polarizer images. [`detail.py`](detail.py) compares the two filters at four angular scales and restores detail where the residuals agree.
 

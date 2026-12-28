@@ -45,21 +45,21 @@ __SITE_HEAD__
     </div>
     <span class="separator"></span>
     <div class="group settings" role="group" aria-label="Display settings">
-      <button class="icon" id="coverage" title="Interpolate · Include dust inferred between observations (E)" aria-label="Interpolate" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg></button>
+      <button class="icon" id="coverage" title="Interpolate · Turn off to dim poorly sampled regions (E)" aria-label="Interpolate" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg></button>
       <button class="icon" id="color" title="Color · Switch between color and grayscale (C)" aria-label="Color" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg></button>
-      <button class="icon" id="star" title="Star · Show the bright core, red halo and diffraction spikes (S)" aria-label="Star" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg></button>
+      <button class="icon" id="star" title="Star · Mark the position of V838 Monocerotis (S)" aria-label="Star" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg></button>
       <button class="icon" id="reset" title="Reset all settings (R)" aria-label="Reset camera and display"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg></button>
     </div>
     </div><span class="separator"></span>
     <div class="group slider" id="exposureGroup">
-      <label title="Brightness in stops"><span>Exposure</span><input type="range" min="-5" max="5" value="0" step=".01" id="exposure" aria-label="Exposure offset in stops"></label>
+      <label title="Adjust overall brightness"><span>Exposure</span><input type="range" min="-5" max="5" value="0" step=".01" id="exposure" aria-label="Exposure"></label>
     </div>
     <span class="separator"></span>
     <div class="group slider" id="detailGroup">
-      <label title="Contrast · Bring out local brightness differences. Slide to zero to switch off."><span>Contrast</span><input type="range" min="0" max="3" value="1.5" step=".002" id="detail" aria-label="Contrast"></label>
+      <label title="Bring out local detail"><span>Contrast</span><input type="range" min="0" max="3" value="1.5" step=".002" id="detail" aria-label="Contrast"></label>
     </div>
     <span class="separator"></span>
-    <div id="sliceTools" role="group" aria-label="Slice the cloud">
+    <div id="sliceTools" role="group" aria-label="Slice the cloud" title="Isolate a layer of the cloud">
       <div id="axisRow">
         <span id="sliceLabel">Slice</span>
         <div id="axes" class="views" role="group" aria-label="Slice axis">
@@ -68,7 +68,7 @@ __SITE_HEAD__
           <button id="axisZ" aria-pressed="true" aria-label="Z, toward Earth" title="Z · Along the line of sight, toward Earth"><span>Z</span></button>
         </div>
       </div>
-      <div id="track" title="Move the handles to isolate a layer. Drag the white segment to slide it. Double-click to show the full cloud.">
+      <div id="track">
         <div class="rail" aria-hidden="true"><i></i></div>
         <input type="range" min="0" max="2000" step="1" value="0" id="sliceLow" aria-label="Start of slice">
         <input type="range" min="0" max="2000" step="1" value="2000" id="sliceHigh" aria-label="End of slice">
@@ -90,6 +90,7 @@ __SITE_HEAD__
     <span role="img" title="Hubble composite, October 2004&#10;NASA, ESA and H.E. Bond (STScI)"><img loading="lazy" src="echoes/2004-10-24.jpg" class="oct04" alt=""></span>
   </div>
   <p>__INTRO__</p>
+  <p style="margin-top:7px">Hubble saw the cloud from a single direction, so several arrangements of dust could explain the same images.</p>
   <h2>Depth from the echo</h2>
   <p>Light scattered by dust arrives later than direct starlight. The delay Δ<i>t</i> tells us the extra distance <i>s</i> the light traveled.</p>
   <div class="formula"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" aria-label="s equals c times delta t equals r plus L minus D"><semantics><mrow><mi>s</mi><mo>=</mo><mi>c</mi><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>=</mo><mi>r</mi><mo>+</mo><mi>L</mi><mo>−</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">s=c\Delta t=r+L-D</annotation></semantics></math><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" aria-label="z approximately equals rho squared minus s squared, divided by two s"><semantics><mrow><mi>z</mi><mo>≃</mo><mfrac><mrow><msup><mi>ρ</mi><mn>2</mn></msup><mo>−</mo><msup><mi>s</mi><mn>2</mn></msup></mrow><mrow><mn>2</mn><mi>s</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">z\simeq\frac{\rho^2-s^2}{2s}</annotation></semantics></math></div>
@@ -101,11 +102,11 @@ __SITE_HEAD__
 <mspace width="0.22em"/><msub><mi>F</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo>−</mo><mi>s</mi><mo>/</mo><mi>c</mi><mo stretchy="false">)</mo><mspace width="0.2em"/><mi mathvariant="normal">d</mi><mi>L</mi>
 </mrow><annotation encoding="application/x-tex">I_b(t)\propto\int \frac{n \Phi_b(\alpha)}{r^2} F_b(t-s/c) \mathrm{d}L</annotation></semantics></math></div>
   <p>Surface brightness <i>I</i><sub>b</sub> at time <i>t</i> in filter <i>b</i> sums light from each segment d<i>L</i> along the line of sight. Each contribution depends on relative dust density <i>n</i>, direct stellar flux <i>F</i><sub>b</sub> at time <i>t</i> − <i>s</i>/<i>c</i>, and the scattering law Φ<sub>b</sub> at angle <i>α</i>.</p>
-  <p style="margin-top:7px">We fit 27 brightness maps assuming stationary dust, the same outburst in every direction and single scattering. We neglect attenuation within the cloud. As you orbit, dust brightens or dims because it scatters more light forward.</p>
+  <p style="margin-top:7px">We fit 27 brightness maps assuming stationary dust, the same outburst in every direction and single scattering. We neglect attenuation within the cloud. Dust scatters more light forward, so its brightness changes as you orbit.</p>
   <div class="guides">
-    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> shows dust inferred by smoothing across surfaces of equal light delay. Several shapes can fit the same images. Turn it off to dim the least constrained regions.</p>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> uses a separate light curve for each of three filters. We fit the palette to the six Hubble composites above, then adjust color balance and saturation for display. Where measurements are sparse, colors rely more on the dust model.</p>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> adds a bright core and red halo inspired by Hubble images. The cross mimics the telescope’s diffraction spikes.</p>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> shows the full reconstruction. Turn it off to dim poorly sampled regions. We estimate dust in the gaps by smoothing across surfaces of equal light delay.</p>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> switches between grayscale and a palette fitted to the six Hubble composites above. We estimate colors from three filters, relying more on the dust model where data are sparse.</p>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> marks V838 Monocerotis. The halo and diffraction spikes are illustrative.</p>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 8v8"/><circle cx="4" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg><p><b>Slice</b> __SLICE__</p>
   </div>
   <footer>
@@ -877,8 +878,6 @@ async function start(){
       if(t===1){yaw=pitch=0;endIntro();}
       else{
         yaw=2*Math.PI*travel(t,.22);
-        // Dip below the equator, then rise above it with the same easing.
-        pitch=-15*D*Math.sin(yaw);
         fastFrame=true;
       }
     }

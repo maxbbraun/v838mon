@@ -44,7 +44,7 @@ We multiply each weight by the optical depth and single-scattering albedo, then 
 | F606W | Green | 0.249 | 0.677 | 0.918 | 0.60 |
 | F435W | Blue | 0.306 | 0.664 | 0.270 | 0.64 |
 
-The asymmetry is the mean cosine of the scattering angle in the Henyey–Greenstein phase function.
+The asymmetry is the mean cosine of the scattering angle in the Henyey–Greenstein phase function. As you orbit, the viewer recalculates the scattering angle at each point in the cloud and evaluates the phase function separately for each filter.
 
 Both Earth views integrate the three bands along the same telescope rays. With **Interpolate** off, each depth contributes in proportion to $\min(1, 2.3w)$, where $w$ is the relative sensitivity from the [density fit](../density/), trilinearly interpolated at that point. The fit checks both projections against independent double-precision integrals along 2,048 F814W sightlines.
 
