@@ -306,7 +306,7 @@ void main(){
 const displayCurve=`
 float stretchLight(float y,float knee,float gammaOut){
   float v=pow(max(asinh(knee*y)/asinh(knee),0.),1./gammaOut);
-  return max(0.,v-.006);
+  return max(0.,v-.029);
 }`;
 const tone=head+displayCurve+`
 uniform sampler2D source;

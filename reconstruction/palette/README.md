@@ -43,7 +43,7 @@ The underlying reconstruction uses all six dates, so this checks how well the pa
 
 ## Display
 
-The [viewer](../../web/viewer.html) compresses projected brightness with an inverse hyperbolic sine curve. It enhances local contrast at three scales. In bright ridges it limits the contribution from larger structures first to preserve fine detail.
+The [viewer](../../web/viewer.html) applies an inverse hyperbolic sine stretch, adjusts gamma and sets the black point before rolling off the highlights. It enhances local contrast at three scales. In bright ridges it limits the contribution from larger structures first to preserve fine detail.
 
 For the standard dynamic range (SDR) image, the viewer multiplies the fitted log ratios by 0.88 for green/red and 1.24 for blue/red. It then increases the distance from neutral gray at the same luma by up to a factor of 1.62, limiting saturation to keep the result within sRGB.
 
