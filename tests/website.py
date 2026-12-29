@@ -24,6 +24,8 @@ references = readme.split("\n## References\n", 1)[1]
 citations = re.findall(r"^\d+\. \[.*?\]\((https://[^)]+)\)", references, re.M)
 assert citations[0] == "https://archive.stsci.edu/missions-and-data/hst"
 assert len(set(citations)) == len(citations)
+paper_years = re.findall(r"\((\d{4})\)\.", references)
+assert len(paper_years) == len(citations) - 1
 with Path("data/Observations.csv").open(newline="") as f:
     programs = sorted({row["file"].split("_")[1] for row in csv.DictReader(f)}, key=int)
 program_list = "HST programs " + ", ".join(programs[:-1]) + " and " + programs[-1]
@@ -53,6 +55,9 @@ for doc in (site, local):
     refs = info.split('aria-labelledby="refs"')[1].split('</div>')[0]
     links = re.findall(r'href="([^"]+)"', refs)
     assert links == citations, "Keep the viewer and README references in the same order"
+    assert re.findall(r'title="[^"]+ \((\d{4})\) · ', refs) == paper_years, (
+        "Use the journal publication years from the README in the paper tooltips"
+    )
     assert 'reconstruction/palette#reference-samples' in info
     assert program_list in info
 
