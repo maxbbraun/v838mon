@@ -40,7 +40,7 @@ const camera=vm.runInNewContext([
   '}',
   src.slice(src.indexOf('  function travel('),src.indexOf('  function nextFrame(')),
   src.slice(src.indexOf('  function interrupt()'),end),
-  src.slice(src.indexOf("  $('reset').onclick="),src.indexOf("  window.addEventListener('resize'")),
+  src.slice(src.indexOf('  for(const id of Object.keys(presets))$(id).onclick='),src.indexOf("  window.addEventListener('resize'")),
   '({snapshot,frame,readout,travel,restore})'
 ].join('\n'),{cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,refresh:noop,performance:{now:()=>time},
   document:{body:{classList:{contains:()=>false}}},matchMedia:()=>({matches:false}),
@@ -99,7 +99,7 @@ for(const [id,degrees] of [['2',-35],['3',90],['1',0]]){
   time+=520;
 }
 key('r');tick(time+520);assert.deepEqual(framing(),initial);
-console.log('Drag, arrow keys and animated presets preserve pan and scale. Reset restores the Earth framing.');
+console.log('Drag, arrow keys and animated presets preserve pan and scale. R restores the Earth framing.');
 
 for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 stops'],['detail','detail',0,5.52,.002,'2.762']]){
   const start=(min+max)/2;

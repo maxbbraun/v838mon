@@ -82,9 +82,6 @@ __SITE_HEAD__
         <input type="range" min="0" max="2000" step="1" value="2000" id="sliceHigh" aria-label="End of slice">
       </div>
     </div>
-    <div id="resetSlot">
-      <button class="icon" id="reset" title="Reset all settings (R)" aria-keyshortcuts="R" aria-label="Reset camera and display"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg></button>
-    </div>
   </div>
 </div>
 </div>
@@ -923,7 +920,6 @@ async function start(){
       if(!stopped)alert('Could not save the JPEG. Please try again.');
     }finally{save.disabled=false;}
   };
-  $('reset').onclick=()=>preset('earth',true);
   for(const id of Object.keys(presets))$(id).onclick=()=>preset(id);
   $('coverage').onpointerdown=()=>{
     if(motion){interrupt();refresh(true);}
@@ -1017,8 +1013,10 @@ async function start(){
       }
       return;
     }
-    const keys={'1':'earth','2':'oblique','3':'side',r:'reset',s:'star',c:'color',e:'coverage',i:'about',d:'save',f:'full',h:'hide'};
-    const id=keys[e.key.toLowerCase()];
+    const key=e.key.toLowerCase();
+    if(key==='r'){e.preventDefault();if(!e.repeat)preset('earth',true);return;}
+    const keys={'1':'earth','2':'oblique','3':'side',s:'star',c:'color',e:'coverage',i:'about',d:'save',f:'full',h:'hide'};
+    const id=keys[key];
     if(id){e.preventDefault();if(!e.repeat)$(id).click();return;}
     if(e.key==='Escape'&&document.body.classList.contains('quiet')){quiet();return;}
     if(e.key==='Escape'&&(slice.lo>0||slice.hi<steps)){

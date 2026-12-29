@@ -58,11 +58,9 @@ h1{font-size:1em;line-height:1.14;font-weight:550;letter-spacing:-.04em;margin:0
 #dock{bottom:calc(var(--bottom) - 5px);left:50%;transform:translateX(-50%)}
 #controls{font-size:var(--control-size)}
 #controls button,.tools button{position:relative;isolation:isolate;color:#bebebe;background:none;border-radius:3px}
-#controls button[aria-pressed=true],.tools button,#controls #reset{color:white}
+#controls button[aria-pressed=true],.tools button{color:white}
 #controls .choices button{padding:0 10px}
 #controls .choices button[aria-pressed=false]{color:#aaa}
-#resetSlot{display:flex;align-items:center;justify-content:flex-end;gap:9px;padding-left:6px}
-#resetSlot::before{content:"";height:20px;width:1px;background:#ffffff45}
 @media(hover:hover){
  #controls button:hover,.tools button:hover{background:#ffffff1a}
  #controls button:hover,#controls .choices button[aria-pressed=false]:hover,#about:hover{color:white}
@@ -162,12 +160,8 @@ dialog ::selection,#status::selection{background:#fff;color:#111}
  #hud::after{height:calc(var(--bottom) + 145px);background:linear-gradient(to top,#000f,#000b 56%,transparent)}
  #help{display:none}
  #controls{
-   --reset-width:49px;--reset-gap:13px;position:relative;padding-right:calc(var(--reset-width) + var(--reset-gap));
    display:grid;grid-template-columns:1fr 1fr 1.45fr;gap:12px 20px;width:min(750px,calc(100vw - 2*max(var(--left),var(--right))))
  }
- #resetSlot{position:absolute;right:0;top:0;bottom:0;width:var(--reset-width);gap:0;padding:0;justify-content:space-between}
- #resetSlot::before{height:calc(100% - 20px)}
- #controls #reset{height:44px;width:42px}
  .choices{display:flex;align-items:center;grid-column:1/-1;width:min(100%,530px);justify-self:center;gap:10px}
  .choices .group{flex:1 0 auto;gap:2px}
  .choices .separator{margin:0;flex:none}
@@ -205,12 +199,9 @@ dialog ::selection,#status::selection{background:#fff;color:#111}
  header{align-items:center}
  .tools{margin-right:-7px}
  #controls{
-   --reset-width:clamp(38px,11.5vw,49px);--reset-gap:clamp(8px,2.8vw,13px);
    width:calc(100vw - var(--left) - var(--right));grid-template-columns:1fr 1fr;gap:10px 26px;
    grid-template-areas:"choices choices" "exposure contrast" "slice slice"
  }
- #resetSlot{right:-6px}
- #controls #reset{width:calc(100% - 4px)}
  .choices{grid-area:choices;width:auto;justify-self:stretch;justify-content:space-between;gap:clamp(3px,calc(7vw - 19px),10px);margin-inline:-4px}
  #sliceTools{grid-area:slice;font-size:12.5px;padding:0;gap:12px}
  #axisRow{padding-left:3px;gap:10px}
@@ -240,7 +231,6 @@ dialog ::selection,#status::selection{background:#fff;color:#111}
 }
 @media(max-width:359px){
  :root{--pad:11px;--control-size:12px}
- #controls{--reset-width:38px;--reset-gap:5px}
  .choices{margin-inline:-6px}
  #controls .choices button{padding-inline:1px}
  #controls .choices button span::after{left:-2px;right:-2px}
