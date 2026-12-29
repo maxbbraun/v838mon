@@ -62,6 +62,10 @@ for(const ramp of [.22,.38]){
 }
 const initial=framing();
 assert.deepEqual(initial,[...cfg.center,1,cfg.span*844/390,cfg.span]);
+// The displayed bitmap may still have the old aspect ratio during a resize.
+Object.assign(stage,{clientWidth:844,clientHeight:390});
+assert.equal(camera.frame(),cfg.span);
+Object.assign(stage,canvas);
 // A finger landing just outside the controls must not nudge the camera.
 down();move(103);move(106);up(106);
 assert.equal(camera.snapshot().yaw,0);
@@ -114,7 +118,11 @@ for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 sto
   win.keydown({key:'ArrowDown',target:slider,preventDefault:noop});
   assert.equal(camera.snapshot()[field],start+step);
   win.keydown({key:'ArrowUp',target:slider,shiftKey:true,preventDefault:assert.fail});
-  slider.ondblclick({target:slider});assert.equal(camera.snapshot()[field],start);
+  // Double-clicks from the slider or its label bubble to the same group.
+  $(id+'Group').ondblclick({target:slider});assert.equal(camera.snapshot()[field],start);
+  slider.stepUp(3);slider.oninput({target:slider});
+  $(id+'Group').ondblclick({target:{}});assert.equal(+slider.value,start);
+  assert.equal(camera.snapshot()[field],start);
   assert.deepEqual(framing(),initial);
 }
 // Recover the full contrast range, including its off position.

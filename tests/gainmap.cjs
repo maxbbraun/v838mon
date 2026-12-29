@@ -92,9 +92,12 @@ async function switching(){
     assert.ok(urls.has(shown.src));
   }
   assert.equal(changes,1);
-  const old=await frame(),recent=await frame();
+  const old=await frame();
+  canvas.className='portrait';
+  const recent=await frame();
   await recent.finish();await old.finish();
   assert.equal(shown,recent.image);
+  assert.equal(shown.className,'portrait');
   assert.deepEqual([...urls],[shown.src]);
   const a=await frame('a');await a.finish();
   const b=await frame('b');await b.finish();

@@ -114,7 +114,7 @@ function highRange(onChange){
         if(!shown&&!document.body.dataset.ready)canvas.style.visibility='hidden';
         const image=new Image();
         image.alt='';image.draggable=false;
-        image.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;dynamic-range-limit:no-limit';
+        image.className=canvas.className;
         const decode=async()=>{
           if(!cached){
             const map=view&&recent.get(view+':'+!color)?.map;

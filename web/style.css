@@ -13,8 +13,11 @@ body{margin:0;height:100vh;height:100dvh;overflow:hidden;user-select:none;backgr
 .fallback{position:relative;z-index:1;max-width:30em;margin:20vh auto;padding:20px}
 .fallback a{color:inherit}
 [hidden]{display:none!important}
-#stage{position:fixed;inset:0;display:grid;place-items:center;touch-action:none;cursor:grab;outline:0;-webkit-tap-highlight-color:transparent}
-#sky{display:block;width:100vw;height:100vh;height:100dvh;outline:0}
+#stage{position:fixed;inset:0;overflow:hidden;display:grid;grid-template:100% / 100%;place-items:center;touch-action:none;cursor:grab;outline:0;-webkit-tap-highlight-color:transparent}
+/* Camera scale follows the shorter viewport edge, even while the next frame renders. */
+#stage>*{grid-area:1/1;width:auto;height:100vmin;height:100dvmin;outline:0}
+#stage>.portrait{width:100vmin;width:100dvmin;height:auto}
+#stage img{pointer-events:none;dynamic-range-limit:no-limit}
 #stage:active{cursor:grabbing}
 button{
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
@@ -68,6 +71,7 @@ h1{font-size:1em;line-height:1.14;font-weight:550;letter-spacing:-.04em;margin:0
 #help.fade{opacity:0;transition:opacity .8s ease-in-out}
 .separator{width:1px;height:20px;background:#ffffff45;margin:0 5px}
 .group{display:flex;align-items:center;gap:4px}
+label,#sliceLabel{touch-action:manipulation}
 label{display:flex;align-items:center;gap:10px;padding:0 8px;color:#e9e9e9;white-space:nowrap}
 input[type=range]{width:116px;height:32px;cursor:pointer;accent-color:white;margin:0;filter:grayscale(1);touch-action:pan-y}
 #sliceTools,#axisRow,#axes{display:flex;align-items:center;gap:7px}

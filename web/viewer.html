@@ -145,6 +145,7 @@ function sizeCanvas(element,width,height){
   if(element.height>height)element.height=height;
   if(element.width!==width)element.width=width;
   if(element.height!==height)element.height=height;
+  element.className=height>width?'portrait':'';
 }
 const vert=`#version 300 es
 void main() {
@@ -546,7 +547,7 @@ async function start(){
     const co=Math.cos(yaw),si=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
     return [[co,0,-si],[-si*sp,cp,-co*sp],[si*cp,sp,co*cp]];
   }
-  function frame(h=canvas.clientHeight,w=canvas.clientWidth){
+  function frame(h=stage.clientHeight,w=stage.clientWidth){
     const base=cfg.span||Math.max(...bounds)*1.10;
     // Keep the same light-years per pixel as the camera orbits.
     return Math.max(base,base*h/w)/zoom;
@@ -572,8 +573,8 @@ async function start(){
     };
   }
   function readout(span,d){
-    const height=canvas.clientHeight;
-    const targetLy=span/height*clamp(canvas.clientWidth*.09,59,133);
+    const height=stage.clientHeight;
+    const targetLy=span/height*clamp(stage.clientWidth*.09,59,133);
     const unit=Math.pow(10,Math.floor(Math.log10(targetLy)));
     const ly=([1,2,5,10].reduce((r,x)=>Math.abs(targetLy/unit-x)<Math.abs(targetLy/unit-r)?x:r))*unit;
     $('bar').style.width=ly*height/span+'px';
@@ -591,7 +592,7 @@ async function start(){
   }
   function draw(preview,save=false){
     if(stopped||gl.isContextLost())return;
-    const cw=canvas.clientWidth,ch=canvas.clientHeight;
+    const cw=stage.clientWidth,ch=stage.clientHeight;
     if(Math.min(cw,ch)<32)return;
     const moving=hdr?.current?280000:360000;
     const native=Math.min(devicePixelRatio||1,compact?2:3,Math.sqrt((preview?moving:full)/(cw*ch)));
@@ -809,7 +810,7 @@ async function start(){
     yaw-=dx*.006;pitch=clamp(pitch+dy*.006,-Math.PI/2,Math.PI/2);
   }
   function pan(dx,dy){
-    const [r,v]=basis(),k=frame()/canvas.clientHeight;
+    const [r,v]=basis(),k=frame()/stage.clientHeight;
     center=center.map((x,i)=>x+k*(dy*v[i]-dx*r[i]));
   }
   function dolly(f,x,y=stage.clientHeight/2){
@@ -925,9 +926,9 @@ async function start(){
   $('star').onclick=()=>{star=!star;refresh(false);};
   $('detail').oninput=e=>{detail=Number(e.target.value);refresh(!!e.target.matches?.(':active'));};
   for(const id of ['detail','exposure'])$(id).onchange=()=>{if(settle)refresh(false);};
-  $('detail').ondblclick=e=>{detail=defaultDetail;e.target.value=detail;refresh(false);};
+  $('detailGroup').ondblclick=()=>{detail=defaultDetail;$('detail').value=detail;refresh(false);};
   $('exposure').oninput=e=>{ev=Number(e.target.value);refresh(!!e.target.matches?.(':active'));};
-  $('exposure').ondblclick=e=>{ev=0;e.target.value='0';refresh(false);};
+  $('exposureGroup').ondblclick=()=>{ev=0;$('exposure').value='0';refresh(false);};
   const track=$('track'),low=$('sliceLow'),high=$('sliceHigh');
   function clearSlice(){
     drag=null;slice.lo=0;slice.hi=steps;
@@ -987,7 +988,7 @@ async function start(){
       moveSlice(start>(slice.lo+slice.hi)/2?'hi':'lo',start,false);
     }else refresh(false);
   };
-  track.ondblclick=clearSlice;
+  $('sliceTools').ondblclick=clearSlice;
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey)return;
     if($('info').open){if(!e.repeat && e.key.toLowerCase()==='i')$('info').close();return;}
