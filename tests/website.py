@@ -40,8 +40,9 @@ assert "https://creativecommons.org/licenses/by/4.0/" in palette
 for doc in (site, local):
     info = doc[doc.index(b'<dialog id="info"'):doc.index(b'</dialog>')].decode()
     assert f"<p>{intro}</p>" in info
-    slice_help = re.search(r"^- \*\*Slice\*\* (.+)$", readme, re.M)[1]
-    assert f"<p><b>Slice</b> {escape(slice_help, quote=False)}</p>" in info
+    for label in ("Color", "Slice"):
+        description = re.search(rf"^- \*\*{label}\*\* (.+)$", readme, re.M)[1]
+        assert f"<p><b>{label}</b> {escape(description, quote=False)}</p>" in info
     assert re.findall(r'title="(Hubble composite, [^"]+)"', info) == labels
     formulas = re.findall(r'<annotation encoding="application/x-tex">(.*?)</annotation>', info)
     assert len(formulas) == 3 and all(f"$${formula}$$" in density for formula in formulas), (
