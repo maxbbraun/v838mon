@@ -92,7 +92,7 @@ assert(Math.abs(camera.snapshot().yaw)>1.5);
 compare();
 for(let i=0;i<24;i++){key('ArrowUp');assert.deepEqual(framing(),locked);}
 assert(camera.snapshot().pitch>1.5);
-for(const [id,degrees] of [['2',35],['3',90],['1',0]]){
+for(const [id,degrees] of [['2',-35],['3',90],['1',0]]){
   key(id);
   for(const dt of [130,260,520]){tick(time+dt);assert.deepEqual(framing(),locked);}
   assert(Math.abs(camera.snapshot().yaw-degrees*Math.PI/180)<1e-9);
@@ -101,7 +101,7 @@ for(const [id,degrees] of [['2',35],['3',90],['1',0]]){
 key('r');tick(time+520);assert.deepEqual(framing(),initial);
 console.log('Drag, arrow keys and animated presets preserve pan and scale. Reset restores the Earth framing.');
 
-for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 stops'],['detail','detail',0,5,.002,'2.502']]){
+for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 stops'],['detail','detail',0,5.52,.002,'2.762']]){
   const start=(min+max)/2;
   const tag=src.match(new RegExp('<input [^>]*id="'+id+'"[^>]*>'))[0];
   const slider=Object.assign($(id),Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(m=>[m[1],m[2]])));
@@ -116,7 +116,7 @@ for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 sto
   win.keydown({key:'ArrowRight',target:slider,preventDefault:noop});
   assert(Math.abs(camera.snapshot()[field]-start-step-.1)<1e-9);
   win.keydown({key:'ArrowDown',target:slider,preventDefault:noop});
-  assert.equal(camera.snapshot()[field],start+step);
+  assert(Math.abs(camera.snapshot()[field]-start-step)<1e-9);
   win.keydown({key:'ArrowUp',target:slider,shiftKey:true,preventDefault:assert.fail});
   // Double-clicks from the slider or its label bubble to the same group.
   $(id+'Group').ondblclick({target:slider});assert.equal(camera.snapshot()[field],start);
@@ -125,8 +125,17 @@ for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 sto
   assert.equal(camera.snapshot()[field],start);
   assert.deepEqual(framing(),initial);
 }
+// Download once per keypress and leave browser shortcuts alone.
+let downloads=0;
+$('save').onclick=()=>downloads++;
+for(const flags of [{},{repeat:true},{ctrlKey:true},{metaKey:true},{altKey:true}]){
+  win.keydown({key:'d',target:stage,preventDefault:noop,...flags});
+}
+$('info').open=true;key('d');$('info').open=false;
+assert.equal(downloads,1);
+
 // Recover the full contrast range, including its off position.
-for(const [value,label] of [[0,'Off'],[4.998,'4.998'],[5,'5.0']]){
+for(const [value,label] of [[0,'Off'],[5.518,'5.518'],[5.52,'5.52']]){
   camera.restore({state:{...camera.snapshot(),detail:value}});
   camera.readout(camera.frame());
   assert.equal(camera.snapshot().detail,value);
@@ -134,8 +143,8 @@ for(const [value,label] of [[0,'Off'],[4.998,'4.998'],[5,'5.0']]){
   assert.equal($('detail')['aria-valuetext'],label);
 }
 key('r');tick(time+520);
-assert.equal(camera.snapshot().detail,2.5);
-assert.equal(+$('detail').value,2.5);
+assert.equal(camera.snapshot().detail,2.76);
+assert.equal(+$('detail').value,2.76);
 console.log('Slider input, accessible labels, arrow increments, contrast recovery and resets passed.');
 
 // A graphics retry preserves the view even before the browser restores WebGL.

@@ -140,7 +140,7 @@ async function downloads(){
     site.slice(site.indexOf('const srgb='),site.indexOf('function sizeCanvas(')),
     site.slice(site.indexOf('  const D=Math.PI/180'),site.indexOf('  function readout(')),
     'const initial=exportSettings(frame(1,1),...sliceBounds(),true);',
-    'yaw=35*D;pitch=-12*D;zoom=2;center[0]=1;coverage=true;colorOn=false;detail=2.254;ev=-0.75;',
+    'yaw=-35*D;pitch=-12*D;zoom=2;center[0]=1;coverage=true;colorOn=false;detail=2.254;ev=-0.75;',
     'slice.lo=100;slice.hi=750;',
     'const layer=exportSettings(frame(1,1),...sliceBounds(),false);',
     'slice.lo=0;center[0]=0;({save:exportJPEG,initial,layer})'
@@ -169,10 +169,11 @@ async function downloads(){
   assert.match(full,/Earth view.*\n.*\n.*\nSlice Z, full volume/);
   assert.equal(a.slice.active,false);
   assert.equal(a.interpolate,true);
+  assert.equal(a.contrastRadiusLy,cfg.contrastRadiusLy);
   assert.deepEqual(a.camera.centerLy,cfg.center);
   assert.equal(a.render.projection,'volume');
   assert.deepEqual(a.render.grid,[600,600,360]);
-  assert.match(cut,/Oblique view \(yaw 35 deg, pitch -12 deg\)/);
+  assert.match(cut,/Oblique view \(yaw -35 deg, pitch -12 deg\)/);
   assert.match(cut,/Exposure -0.75 stops, contrast 2.254/);
   assert.match(cut,/Interpolate off, color off, star on \(outside slice\)/);
   assert.deepEqual(b.camera.centerLy,[1,0,1.65]);

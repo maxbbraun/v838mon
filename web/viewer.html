@@ -24,11 +24,17 @@ __SITE_HEAD__
 </div>
 <div id="hud" hidden>
 <header>
-  <div class="heading"><h1>V838 Monocerotis</h1><p id="meta">Light echo tomography</p></div>
+  <div class="heading">
+    <h1>V838 Monocerotis</h1>
+    <p id="meta">Light echo tomography</p>
+    <button id="about" title="Methods and sources (I)" aria-label="About the reconstruction" aria-haspopup="dialog" aria-controls="info" aria-keyshortcuts="I">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1 0h2"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg>
+      About
+    </button>
+  </div>
   <div class="tools">
-    <button class="icon" id="about" title="Methods and sources (I)" aria-label="Methods and sources"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1 0h2"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg></button>
-    <button class="icon" id="save" title="Save this view as an HDR JPEG" aria-label="Save this view as an HDR JPEG"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
-    <button class="icon" id="full" title="Full screen (F)" aria-label="Toggle full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+    <button class="icon" id="save" title="Download this view as an HDR JPEG (D)" aria-label="Download this view as an HDR JPEG" aria-keyshortcuts="D"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
+    <button class="icon" id="full" title="Full screen (F)" aria-keyshortcuts="F" aria-label="Toggle full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
     <button class="icon" id="hide" title="Hide controls (H) · Tap or click the view to restore" aria-label="Hide controls" aria-description="Tap or click the view to restore controls." aria-keyshortcuts="H"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M4.5 8.5A17 17 0 0 0 2 12s4 7 10 7c1.2 0 2.5-.2 3.5-.7M9 5.5A10 10 0 0 1 12 5c6 0 10 7 10 7s-1 1.8-3 3.5M9.3 9.3a3.8 3.8 0 0 0 5.4 5.4"/></svg></button>
   </div>
 </header>
@@ -39,34 +45,35 @@ __SITE_HEAD__
 <div id="help">Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Shift-drag to pan</div>
 <div id="dock">
   <div id="controls">
-    <div class="choices"><div class="group views" role="group" aria-label="Camera view">
-      <button id="earth" title="View from Earth (1)" aria-pressed="true"><span>Earth</span></button>
-      <button id="oblique" title="Oblique view (2)" aria-pressed="false"><span>Oblique</span></button>
-      <button id="side" title="View from the west (3)" aria-pressed="false"><span>Side</span></button>
+    <div class="choices">
+      <div class="group views" role="group" aria-label="Camera view">
+        <button id="earth" title="Look along our line of sight (1)" aria-keyshortcuts="1" aria-pressed="true"><span>Earth</span></button>
+        <button id="oblique" title="View at an angle (2)" aria-keyshortcuts="2" aria-pressed="false"><span>Oblique</span></button>
+        <button id="side" title="View from the west (3)" aria-keyshortcuts="3" aria-pressed="false"><span>Side</span></button>
+      </div>
+      <span class="separator"></span>
+      <div class="group settings" role="group" aria-label="Display settings">
+        <button id="coverage" title="Turn off to dim poorly sampled regions (E)" aria-keyshortcuts="E" aria-pressed="true"><span>Interpolate</span></button>
+        <button id="color" title="Switch between color and grayscale (C)" aria-keyshortcuts="C" aria-pressed="true"><span>Color</span></button>
+        <button id="star" title="Mark the position of V838 Monocerotis (S)" aria-keyshortcuts="S" aria-pressed="true"><span>Star</span></button>
+      </div>
     </div>
     <span class="separator"></span>
-    <div class="group settings" role="group" aria-label="Display settings">
-      <button class="icon" id="coverage" title="Interpolate · Turn off to dim poorly sampled regions (E)" aria-label="Interpolate" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg></button>
-      <button class="icon" id="color" title="Color · Switch between color and grayscale (C)" aria-label="Color" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg></button>
-      <button class="icon" id="star" title="Star · Mark the position of V838 Monocerotis (S)" aria-label="Star" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg></button>
-      <button class="icon" id="reset" title="Reset all settings (R)" aria-label="Reset camera and display"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg></button>
-    </div>
-    </div><span class="separator"></span>
     <div class="group slider" id="exposureGroup">
       <label title="Adjust overall brightness"><span>Exposure</span><input type="range" min="-5" max="5" value="0" step=".01" id="exposure" aria-label="Exposure"></label>
     </div>
     <span class="separator"></span>
     <div class="group slider" id="detailGroup">
-      <label title="Bring out local detail"><span>Contrast</span><input type="range" min="0" max="5" value="2.5" step=".002" id="detail" aria-label="Contrast"></label>
+      <label title="Bring out local detail"><span>Contrast</span><input type="range" min="0" max="5.52" value="2.76" step=".002" id="detail" aria-label="Contrast"></label>
     </div>
     <span class="separator"></span>
     <div id="sliceTools" role="group" aria-label="Slice the cloud" title="Isolate a layer of the cloud">
       <div id="axisRow">
         <span id="sliceLabel">Slice</span>
         <div id="axes" class="views" role="group" aria-label="Slice axis">
-          <button id="axisX" aria-pressed="false" aria-label="X, east to west" title="X · East to west (left to right from Earth)"><span>X</span></button>
-          <button id="axisY" aria-pressed="false" aria-label="Y, south to north" title="Y · South to north (bottom to top from Earth)"><span>Y</span></button>
-          <button id="axisZ" aria-pressed="true" aria-label="Z, toward Earth" title="Z · Along the line of sight, toward Earth"><span>Z</span></button>
+          <button id="axisX" aria-pressed="false" aria-label="X, east to west" title="East to west (left to right from Earth)"><span>X</span></button>
+          <button id="axisY" aria-pressed="false" aria-label="Y, south to north" title="South to north (bottom to top from Earth)"><span>Y</span></button>
+          <button id="axisZ" aria-pressed="true" aria-label="Z, toward Earth" title="Along the line of sight, toward Earth"><span>Z</span></button>
         </div>
       </div>
       <div id="track">
@@ -74,6 +81,9 @@ __SITE_HEAD__
         <input type="range" min="0" max="2000" step="1" value="0" id="sliceLow" aria-label="Start of slice">
         <input type="range" min="0" max="2000" step="1" value="2000" id="sliceHigh" aria-label="End of slice">
       </div>
+    </div>
+    <div id="resetSlot">
+      <button class="icon" id="reset" title="Reset all settings (R)" aria-keyshortcuts="R" aria-label="Reset camera and display"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg></button>
     </div>
   </div>
 </div>
@@ -103,11 +113,14 @@ __SITE_HEAD__
 </mrow><annotation encoding="application/x-tex">I_b(t)\propto\int \frac{n \Phi_b(\alpha)}{r^2} F_b(t-s/c) \mathrm{d}L</annotation></semantics></math></div>
   <p>Surface brightness <i>I</i><sub>b</sub> at time <i>t</i> in filter <i>b</i> sums light from each segment d<i>L</i> along the line of sight. Each contribution depends on relative dust density <i>n</i>, direct stellar flux <i>F</i><sub>b</sub> at time <i>t</i> − <i>s</i>/<i>c</i>, and the scattering law Φ<sub>b</sub> at angle <i>α</i>.</p>
   <p style="margin-top:7px">We fit 27 brightness maps assuming stationary dust, the same outburst in every direction and single scattering. We neglect attenuation within the cloud. Dust scatters more light forward, so its brightness changes as you orbit.</p>
+  <h2>Viewer controls</h2>
   <div class="guides">
-    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 19h18"/><path stroke-dasharray="2 3" d="M3 9.6h18M3 14.4h18"/></svg><p><b>Interpolate</b> shows the full reconstruction. Turn it off to dim poorly sampled regions. We estimate dust in the gaps by smoothing across surfaces of equal light delay.</p>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5.5"/><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="15.5" cy="14.5" r="5.5"/></svg><p><b>Color</b> __COLOR__</p>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.8 7 3 9.2 10 10-7 .8-9.2 3-10 10-.8-7-3-9.2-10-10 7-.8 9.2-3 10-10Z"/></svg><p><b>Star</b> marks V838 Monocerotis. The halo and diffraction spikes are illustrative.</p>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 8v8"/><circle cx="4" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg><p><b>Slice</b> __SLICE__</p>
+    <p><b>Interpolate</b> shows the full reconstruction. Turn it off to dim poorly sampled regions. We estimate dust in the gaps by smoothing across surfaces of equal light delay.</p>
+    <p><b>Color</b> __COLOR__</p>
+    <p><b>Star</b> __STAR__</p>
+    <p><b>Exposure</b> __EXPOSURE__</p>
+    <p><b>Contrast</b> __CONTRAST__</p>
+    <p><b>Slice</b> __SLICE__</p>
   </div>
   <footer>
     <strong id="sources">Data &amp; code</strong><div aria-labelledby="sources" role="group">
@@ -505,7 +518,7 @@ async function start(){
   let toneKey='';
   const D=Math.PI/180,clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
   const bounds=cfg.max.map((x,i)=>x-cfg.min[i]),target=cfg.center||cfg.max.map((x,i)=>(x+cfg.min[i])*.5);
-  const presets={earth:[0,0],oblique:[35,-12],side:[90,0]};
+  const presets={earth:[0,0],oblique:[-35,-12],side:[90,0]};
   let yaw=0,pitch=0,zoom=1,center=target.slice(),star=cfg.star??true,coverage=false,colorOn=true,ev=0;
   const defaultDetail=cfg.detail;
   let detail=defaultDetail;
@@ -562,7 +575,7 @@ async function start(){
     const {axis}=slice;
     return {
       camera:{view:currentView(),yawDeg:yaw/D,pitchDeg:pitch/D,zoom,centerLy:center.slice(),verticalSpanLy:span},
-      exposureStops:ev,contrast:detail,interpolate:!coverage,color:colorOn,star,
+      exposureStops:ev,contrast:detail,contrastRadiusLy:cfg.contrastRadiusLy,interpolate:!coverage,color:colorOn,star,
       slice:{axis:'XYZ'[axis],active:slice.lo!==0||slice.hi!==steps,containsStar,
         handles:[slice.lo,slice.hi],steps,rangeLy:[position(slice.lo),position(slice.hi)],
         clippedRangeLy:lo[axis]<=hi[axis]?[lo[axis],hi[axis]]:null},
@@ -671,8 +684,8 @@ async function start(){
       gl.uniform1i(ray.coverage,coverage);
       render();buffer[0].key=key;buffer[0].coverage=coverage;toneKey='';
     }
-    // Blend adjacent pyramid levels to keep one blur radius as zoom changes.
-    const lod=clamp(Math.log2((h/span)*.912/.74),5,8);
+    // A blur level spans roughly 0.74 times its pixel spacing in the image.
+    const lod=clamp(Math.log2((h/span)*cfg.contrastRadiusLy/.74),3,8);
     const firstLevel=Math.floor(lod);
     if(toneKey!==ev){
       targetPass(stretch,1);bind(stretch.source,0,2);
@@ -1004,7 +1017,7 @@ async function start(){
       }
       return;
     }
-    const keys={'1':'earth','2':'oblique','3':'side',r:'reset',s:'star',c:'color',e:'coverage',i:'about',f:'full',h:'hide'};
+    const keys={'1':'earth','2':'oblique','3':'side',r:'reset',s:'star',c:'color',e:'coverage',i:'about',d:'save',f:'full',h:'hide'};
     const id=keys[e.key.toLowerCase()];
     if(id){e.preventDefault();if(!e.repeat)$(id).click();return;}
     if(e.key==='Escape'&&document.body.classList.contains('quiet')){quiet();return;}

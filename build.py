@@ -63,7 +63,7 @@ def template(scale):
                   CONFIG=json.dumps(cfg), COEFFICIENTS=coefficients,
                   PREVIEW=base64.b64encode((WEB / "preview.jpg").read_bytes()).decode(),
                   SRGB=base64.b64encode((WEB / "sRGB.icc").read_bytes()).decode())
-    for label in ("Color", "Slice"):
+    for label in ("Color", "Star", "Exposure", "Contrast", "Slice"):
         description = readme.split(f"- **{label}** ", 1)[1].splitlines()[0]
         fields[label.upper()] = escape(description, quote=False)
     for key, name in (("CSS", "style.css"), ("LOADER", "load.js"),
