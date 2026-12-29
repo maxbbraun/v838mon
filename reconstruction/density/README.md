@@ -20,7 +20,7 @@ On Linux, use GCC with OpenMP. On macOS, install libomp and use Apple Clang. The
 `pulse.py` linearly interpolates digitized magnitudes and averages the corresponding fluxes at 64 evenly spaced times per day. The grid starts at Modified Julian Date (MJD) 52284 and ends just before MJD 52404. Each band has unit total fluence. The 120 daily bins describe a model of the outburst, with uncertainty from digitization, sampling and filter conversion.
 
 * `sparks_bvi.csv` comes from [Sparks et al. (2008), Figure 5](https://arxiv.org/pdf/0711.1495#page=29). The F435W and F606W curves use the synthetic ACS color terms in [Sirianni et al. (2005), preprint Table 18](https://arxiv.org/pdf/astro-ph/0507614#page=92).
-* `source_stmag.csv` gives the dashed stellar curves in [Tylenda & Kamiński (2012), Figure 4](https://arxiv.org/pdf/1210.4330#page=6). The density fit uses its F814W column. The color stage integrates the flux densities in all three bands to set the relative brightness under steady illumination.
+* `source_stmag.csv` gives the dashed stellar curves in [Tylenda & Kamiński (2012), Figure 4](https://arxiv.org/pdf/1210.4330#page=6). The density fit uses its F814W column. The integrated flux densities in all three bands set the [relative brightness under steady illumination](../color/#render-steady-illumination).
 
 We use the same light curves for ACS and WFPC2 filters with the same name. Their responses differ, so this is an approximation. The curves describe broad bands and cannot recover the full spectrum of the outburst. We treat the heliocentric dates in the Sparks photometry as observation dates, neglecting a correction of minutes on the daily grid.
 
@@ -80,7 +80,6 @@ Earlier studies used the positions of individual features to trace [dust layers]
 | --- | --- |
 | `work/color/rays.npy` | Relative density on 1,800 × 1,800 telescope rays, each with 1,080 depth cells, in y, x, z order |
 | `work/density/density.npy` | Same fit on a Cartesian grid in z, y, x order for volume export |
-| `work/density/red.npy` | Steady red projection along telescope rays, increasing north along rows |
 | `work/density/web.npy` | Red emissivity toward Earth in the parallel-ray approximation, averaged onto 360 × 1,200 × 1,200 cells |
 | `work/density/support.npy` | Relative sensitivity to the fitted echoes on a 360³ grid |
 | `model/data.gz` and `model/emissivityScale.json` | Differences between cube-root emissivity codes in successive depth planes and the scale used to decode them |
@@ -90,7 +89,7 @@ The star is at the origin. Positive x points west, y north and z toward Earth. T
 
 For each cell, the sensitivity map takes the largest response across observations after dividing each response by its peak along the ray and multiplying by the fit weight. The map averages blocks of 5 × 5 × 3 cells before resampling to Cartesian coordinates. This indicates how strongly the observations sample each region. It cannot assign a probability to a reconstructed filament.
 
-With **Interpolate** off, the viewer dims poorly sampled regions by multiplying the emissivity by $\min(1, 2.3w)$, where $w$ is the interpolated sensitivity from zero to one. Both the [Earth projection](../color/) and the volume renderer apply this weight at each depth before summing along the line of sight.
+With **Interpolate** off, the viewer dims poorly sampled regions by multiplying the emissivity at each point by $\min(1, 2.3w)$, where $w$ is the interpolated sensitivity from zero to one.
 
 <details>
 <summary>How the viewer stores emissivity and sensitivity</summary>

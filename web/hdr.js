@@ -111,7 +111,7 @@ function highRange(onChange){
       try{
         // Hide the canvas only at startup. During a display change, keep the
         // previous image visible until the new gain map finishes decoding.
-        if(!shown&&!document.body.dataset.earth&&!document.body.dataset.ready)canvas.style.visibility='hidden';
+        if(!shown&&!document.body.dataset.ready)canvas.style.visibility='hidden';
         const image=new Image();
         image.alt='';image.draggable=false;
         image.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;dynamic-range-limit:no-limit';

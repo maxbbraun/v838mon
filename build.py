@@ -15,9 +15,8 @@ WEB = ROOT / "web"
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 SITE_URL = "https://v838mon.cloud"
-RELEASE_SHA256 = "4f1851d648e125bf0e9c96c8316f599eb2dbf6572d0224132c89cc3d381eae8e"
-SIZES = {"earthData": 1800**2 * 4, "data": 1200**2 * 360,
-         "sampling": 360**3, "bandRatios": 360**3 * 2, "earthSampled": 1800**2 * 4}
+RELEASE_SHA256 = "bf331d91a0e0c5eaba695ed5ff379d90cbe31b27d353a0b4d7a1f7f048d053d1"
+SIZES = {"data": 1200**2 * 360, "sampling": 360**3, "bandRatios": 360**3 * 2}
 
 
 def model():
@@ -91,7 +90,7 @@ def site_parts(arrays):
     # Only prune obsolete, generated parts from earlier local builds.
     active = {part["name"] for parts in manifest.values() for part in parts}
     for part in (DIST / "model").glob("*.bin"):
-        if (re.fullmatch(r"(?:earthData|earthSampled|data|sampling|bandRatios)-[0-9]+-[a-f0-9]{14}\.bin", part.name)
+        if (re.fullmatch(r"[a-zA-Z]+-[0-9]+-[a-f0-9]{14}\.bin", part.name)
                 and part.relative_to(DIST).as_posix() not in active):
             part.unlink()
     return manifest

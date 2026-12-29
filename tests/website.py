@@ -94,9 +94,11 @@ immutable = re.findall(r"^/(.+)\n  ! Cache-Control\n  Cache-Control: public, max
                        headers, re.M)
 assert sorted(immutable) == sorted(part["name"] for files in parts.values() for part in files)
 assert headers.count("immutable") == len(immutable)
-sizes = {"data": 1200**2 * 360, "sampling": 360**3, "bandRatios": 360**3 * 2,
-         "earthData": 1800**2 * 4, "earthSampled": 1800**2 * 4}
+sizes = {"data": 1200**2 * 360, "sampling": 360**3, "bandRatios": 360**3 * 2}
 assert parts.keys() == sizes.keys()
+assert sorted(p.name for p in (web / "model").glob("*.bin")) == sorted(
+    Path(part["name"]).name for files in parts.values() for part in files
+)
 for key, files in parts.items():
     stream = io.BytesIO()
     for part in files:

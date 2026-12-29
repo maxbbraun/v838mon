@@ -32,20 +32,19 @@ for(const kind of ['data','sampling','bandRatios']){
 }
 assert.throws(()=>reduceSlab(new Uint8Array(4),2,2,1,'other'),/encoding/);
 
-// Exercise the plane and row predictors in both viewers.
+// Exercise the depth predictor in both viewers.
 const {gzipSync}=require('node:zlib');
 const {createHash,webcrypto}=require('node:crypto');
 const loader=fs.readFileSync(__dirname+'/../web/load.js','utf8');
 const original=Uint8Array.of(255,0,127,128, 0,255,126,129, 253,254,255,0, 1,0,2,255);
 const deltas=original.map((v,i)=>i<4?v:v-original[i-4]);
-const streams=['data','earthData','earthSampled','sampling','bandRatios'];
+const streams=['data','sampling','bandRatios'];
 function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
   const manifest={},chunks=new Map(),progress=[];
   const bar={set value(v){progress.push(v)}};
   for(const id of ids){
-    const stride={data:4,sampling:4,bandRatios:8,earthData:2,earthSampled:2}[id];
-    const raw=id.startsWith('earth')?original.map((_,i)=>original[(i%4)*4+(i>>2)]):original;
-    const compressed=gzipSync(raw.map((v,i)=>i<stride?v:v-raw[i-stride]));
+    const stride=id==='bandRatios'?8:4;
+    const compressed=gzipSync(original.map((v,i)=>i<stride?v:v-original[i-stride]));
     manifest[id]=[compressed.subarray(0,5),compressed.subarray(5)].map((part,i)=>{
       const hash=createHash('sha256').update(part).digest('hex').slice(0,14);
       const name=`model/${id}-${i}-${hash}.bin`;
@@ -53,8 +52,8 @@ function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
       return {name,bytes:part.length};
     });
   }
-  const api=vm.runInNewContext(loader+'\n({restoreDeltas,decompress,earthPixels,remoteStream,incoming})',{
-    __MANIFEST__:manifest,__EMBEDDED__:embedded,cfg:{nx:2,ny:2,nz:2,earthSize:2,supportSize:2},
+  const api=vm.runInNewContext(loader+'\n({restoreDeltas,decompress,remoteStream,incoming})',{
+    __MANIFEST__:manifest,__EMBEDDED__:embedded,
     ReadableStream,TransformStream,DecompressionStream,AbortController,crypto:webcrypto,
     // Trigger stalled reads and retry delays on the next event loop turn.
     setTimeout:setImmediate,clearTimeout:clearImmediate,$:id=>id==='progress'?bar:{},
@@ -69,10 +68,9 @@ function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
 }
 async function checkStreams(){
   for(const embedded of [false,true]){
-    const {decompress,earthPixels}=setup(embedded);
+    const {decompress}=setup(embedded);
     for(const id of streams){
-      const bytes=id.startsWith('earth')?new Uint8Array(await earthPixels(id)):
-        new Uint8Array(await new Response(decompress(id,id==='bandRatios'?8:4)).arrayBuffer());
+      const bytes=new Uint8Array(await new Response(decompress(id,id==='bandRatios'?8:4)).arrayBuffer());
       assert.deepEqual(bytes,original,id);
     }
   }

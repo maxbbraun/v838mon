@@ -140,8 +140,7 @@ function remoteStream(id){
     cancel(){stream.abort();activeRequest?.abort();return chunks.return();}
   });
 }
-// A block is one volume plane or one image row. Each byte is a difference
-// from the same position in the previous block, modulo 256.
+// Each byte is a difference from the same position in the preceding plane, modulo 256.
 function restoreDeltas(stride){
   if(!Number.isSafeInteger(stride)||stride<1)throw Error('Invalid delta stride.');
   const previous=new Uint8Array(stride);
@@ -183,31 +182,5 @@ function decompress(id,stride){
   const source=embedded?incoming.get(id).stream:remoteStream(id);
   const raw=source.pipeThrough(new DecompressionStream('gzip'));
   return raw.pipeThrough(restoreDeltas(stride));
-}
-const earthViewError='Could not load the view from Earth.';
-// Earth images store the four byte channels in order. Interleave them
-// directly into the texture upload buffer as the rows arrive.
-async function earthPixels(id){
-  const area=cfg.earthSize**2;
-  const pixels=new Uint8Array(area*4);
-  const reader=decompress(id,cfg.earthSize).getReader();
-  let pos=0;
-  while(true){
-    const {done,value}=await reader.read();
-    if(done)break;
-    if(pos+value.length>pixels.length){
-      await reader.cancel();
-      throw Error(earthViewError);
-    }
-    for(let i=0;i<value.length;){
-      const offset=pos%area;
-      const end=i+Math.min(value.length-i,area-offset);
-      let target=4*offset+Math.floor(pos/area);
-      pos+=end-i;
-      while(i<end){pixels[target]=value[i++];target+=4;}
-    }
-  }
-  if(pos!==pixels.length)throw Error(earthViewError);
-  return pixels;
 }
 progress(0);

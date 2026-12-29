@@ -16,7 +16,7 @@ base = Path("work/density")
 so = C.CDLL(str((base/"density.so").resolve()))
 so.setup.restype = C.c_void_p
 for op in ("fit", "destroy", "norm", "expand", "smooth", "window3", "steer",
-           "combineRows", "sensitivity", "raster"):
+           "combineRows", "sensitivity"):
     getattr(so, op).restype = None
 
 

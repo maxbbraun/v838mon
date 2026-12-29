@@ -30,14 +30,12 @@ def prepare():
 
 def raster(m, v):
     n, width, nz = v.shape
-    assert n == width and nz % 3 == 0
+    depth_block = 3
+    assert n == width and nz % depth_block == 0
     density = np.empty((nz, n, n), "f")
-    emissivity = np.zeros((nz//3, n, n), "f")
-    red = np.zeros((n, n), "f")
-    m.run("raster", v, n, nz, m.W, m.H, m.LO, m.Dist, density, emissivity, red, 1, 3)
-    assert np.isfinite(red).all() and red.max() > 0.
-    if n == m.N:
-        np.save(base/"red.npy", red)
+    emissivity = np.zeros((nz//depth_block, n, n), "f")
+    m.so.rasterVolume.restype = None
+    m.run("rasterVolume", v, n, nz, m.W, m.H, m.LO, m.Dist, density, emissivity, depth_block)
     for i in range(0, nz, 30):
         slab = density[i:i+30]
         assert np.isfinite(slab).all() and slab.min() >= 0.
@@ -151,7 +149,16 @@ def smoke(m):
     np.testing.assert_allclose(trial, field, atol=3e-6)
     rays = m.solve(fake, y, y, end=24)
     cart, light = raster(m, rays)
-    assert cart.max() > 0 and np.isfinite(light).all() and light.max() > 0
+    assert cart.max() > 0 and light.max() > 0
+    # Check the parallel-ray emissivity and depth averaging in double precision.
+    nz, n, _ = cart.shape
+    x = (np.arange(n) + .5 - n/2) * m.W/n
+    z = m.LO + (np.arange(nz)[:, None, None] + .5) * m.H/nz
+    r2 = x**2 + x[:, None]**2 + z**2
+    g = .56
+    phase = (1 - g*g) / (1 + g*g - 2*g*z/np.sqrt(r2))**1.5
+    expected = np.where(cart > 1.e-10, cart * phase / r2, 0.)
+    np.testing.assert_allclose(light, expected.reshape(-1, 3, n, n).mean(axis=1), rtol=5.e-6)
     # A bright point and a uniform plane exercise transverse filtering,
     # decreasing codes, and the final return to a zero boundary.
     test = np.zeros((4, 5, 5), "f")

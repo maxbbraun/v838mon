@@ -53,7 +53,7 @@ for(const bad of [jpg.subarray(1),jpg.subarray(0,-1),Buffer.from('ffd8ffe00001ff
 async function switching(){
   const range=Object.assign(new EventTarget(),{matches:false}),urls=new Set(),passes=[];
   const canvas={width:900,height:600,style:{},toBlob:cb=>cb(new Blob([jpg],{type:'image/jpeg'}))};
-  const document={body:{dataset:{earth:'true',ready:'true'}}};
+  const document={body:{dataset:{ready:'true'}}};
   let shown=null,changes=0,serial=0,decoding;
   const stage={append:image=>{shown=image;}};
   class Image{
@@ -136,10 +136,10 @@ async function downloads(){
   const {save,initial,layer}=vm.runInNewContext([
     site.slice(site.indexOf('const srgb='),site.indexOf('function sizeCanvas(')),
     site.slice(site.indexOf('  const D=Math.PI/180'),site.indexOf('  function readout(')),
-    'const initial=exportSettings(frame(1,1),...sliceBounds(),true,true);',
+    'const initial=exportSettings(frame(1,1),...sliceBounds(),true);',
     'yaw=35*D;pitch=-12*D;zoom=2;center[0]=1;coverage=true;colorOn=false;detail=2.254;ev=-0.75;',
     'slice.lo=100;slice.hi=750;',
-    'const layer=exportSettings(frame(1,1),...sliceBounds(),false,false);',
+    'const layer=exportSettings(frame(1,1),...sliceBounds(),false);',
     'slice.lo=0;center[0]=0;({save:exportJPEG,initial,layer})'
   ].join('\n'),{cfg,Blob,TextEncoder,atob,canvas,reductions:1,$:()=>({})});
   async function read(view){
@@ -167,7 +167,8 @@ async function downloads(){
   assert.equal(a.slice.active,false);
   assert.equal(a.interpolate,true);
   assert.deepEqual(a.camera.centerLy,cfg.center);
-  assert.deepEqual(a.render.grid,[1800,1800]);
+  assert.equal(a.render.projection,'volume');
+  assert.deepEqual(a.render.grid,[600,600,360]);
   assert.match(cut,/Oblique view \(yaw 35 deg, pitch -12 deg\)/);
   assert.match(cut,/Exposure -0.75 stops, contrast 2.254/);
   assert.match(cut,/Interpolate off, color off, star on \(outside slice\)/);

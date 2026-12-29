@@ -151,7 +151,7 @@ void main() {
   gl_Position=vec4(pos,0,1);
 }`;
 // Store log luminance in two bytes and two log band ratios in the other two.
-// Channel gains use F814W, F606W, F435W order as in reconstruction/color/pack.py.
+// Channel gains follow F814W, F606W, F435W order. See tests/optics.py.
 const bandCodec=`
 const vec3 bandGain=vec3(1.,.9175063,.27016687);
 const vec3 yweights=vec3(.2126,.7152,.0722);
@@ -263,46 +263,6 @@ vec4 decodedBilinear(sampler2D src,vec2 uv) {
 vec2 unpackPair(vec4 v){return vec2(decode(v.rg),decode(v.ba));}
 vec4 packPair(vec2 v){return vec4(encode(v.r),encode(v.g));}
 `;
-// Decode and integrate each linear channel before any brightness adjustment.
-const lightMoments=head+bandCodec+`
-uniform sampler2D source;
-uniform vec2 res;
-vec3 moment(ivec2 ij){
-  vec4 s=texelFetch(source,ij,0);
-  vec3 c=relativeColor(s.ba);
-  float y=(exp2(24.*decode(s.rg))-1.)/4096.;
-  return c*(y/dot(c,yweights));
-}
-`;
-const earthProjection=lightMoments+`
-uniform vec2 center,bmin,bmax,clipMin,clipMax;
-uniform float span;
-void main(){
-  vec2 xy=center+span*(gl_FragCoord.xy-.5*res)/res.y;
-  ivec2 size=textureSize(source,0);
-  vec2 density=vec2(size)/(bmax-bmin);
-  vec2 p=(xy-bmin)*density;
-  // Exact area weights for minification. A one-texel box gives bilinear
-  // interpolation when magnified. Contributions outside the grid are zero.
-  vec2 footprint=max(vec2(1.),density*span/res.y);
-  // X and Y cuts leave the whole depth integral intact. Integrate the
-  // surviving part of each footprint, preserving the full pixel area below.
-  vec2 lo=max(p-.5*footprint,(clipMin-bmin)*density);
-  vec2 hi=min(p+.5*footprint,(clipMax-bmin)*density);
-  if(any(lessThanEqual(hi,lo))){
-    outColor=packLight(vec3(0.));return;
-  }
-  ivec2 a=max(ivec2(floor(lo)),ivec2(0)),b=min(ivec2(ceil(hi)),size);
-  vec3 sum=vec3(0.);
-  for(int j=a.y;j<b.y;j++){
-    float wy=min(hi.y,float(j+1))-max(lo.y,float(j));
-    for(int i=a.x;i<b.x;i++){
-      float wx=min(hi.x,float(i+1))-max(lo.x,float(i));
-      sum+=(wx*wy)*moment(ivec2(i,j));
-    }
-  }
-  outColor=packLight(sum/(footprint.x*footprint.y));
-}`;
 const displayCurve=`
 float stretchLight(float y,float knee,float gammaOut){
   float v=pow(max(asinh(knee*y)/asinh(knee),0.),1./gammaOut);
@@ -525,7 +485,6 @@ async function start(){
   }
   gl.disable(gl.DITHER);
   const ray=program(frag),stretch=program(tone),downsample=program(reduce),display=program(finish);
-  const front=cfg.earthSize?program(earthProjection):null;
   function texture(target){
     const t=gl.createTexture();
     gl.bindTexture(target,t);
@@ -533,24 +492,6 @@ async function start(){
     if(target===gl.TEXTURE_3D)gl.texParameteri(target,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
     for(const f of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(target,f,gl.LINEAR);
     return t;
-  }
-  // The Earth projection can render while the volume is still loading.
-  let interactive=false;
-  try{hdr=highRange(()=>{if(interactive&&!pending&&!settle)refresh(false);});}catch{}
-  async function uploadEarth(id,unit){
-    const n=cfg.earthSize;
-    const pixels=await earthPixels(id);
-    gl.activeTexture(gl.TEXTURE0+unit);
-    texture(gl.TEXTURE_2D);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-    const error=gl.getError();
-    if(error===gl.OUT_OF_MEMORY)throw new RangeError(insufficientGraphicsMemory);
-    if(error!==gl.NO_ERROR)throw Error(earthViewError);
-  }
-  if(front){
-    await uploadEarth('earthData',10);
-    gl.useProgram(front.id);
-    gl.uniform2fv(front.bmin,cfg.min.slice(0,2));gl.uniform2fv(front.bmax,cfg.max.slice(0,2));
   }
   gl.useProgram(stretch.id);
   gl.uniform1f(stretch.knee,cfg.knee);gl.uniform1f(stretch.gammaOut,cfg.gamma);
@@ -646,7 +587,7 @@ async function start(){
     })??'custom';
   }
   // Snapshot the rendered frame before toBlob yields to new input.
-  function exportSettings(span,lo,hi,useEarth,containsStar){
+  function exportSettings(span,lo,hi,containsStar){
     const {axis}=slice;
     return {
       camera:{view:currentView(),yawDeg:yaw/D,pitchDeg:pitch/D,zoom,centerLy:center.slice(),verticalSpanLy:span},
@@ -655,8 +596,8 @@ async function start(){
         handles:[slice.lo,slice.hi],steps,rangeLy:[position(slice.lo),position(slice.hi)],
         clippedRangeLy:lo[axis]<=hi[axis]?[lo[axis],hi[axis]]:null},
       render:{widthPx:canvas.width,heightPx:canvas.height,dynamicRange:'HDR',
-        projection:useEarth?'earth':'volume',
-        grid:useEarth?[cfg.earthSize,cfg.earthSize]:[cfg.nx>>reductions,cfg.ny>>reductions,cfg.nz]}
+        projection:'volume',
+        grid:[cfg.nx>>reductions,cfg.ny>>reductions,cfg.nz]}
     };
   }
   function readout(span,d){
@@ -686,8 +627,6 @@ async function start(){
     const dpr=Math.min(maxEdge/Math.max(cw,ch),save&&!compact?Math.max(native,3000/Math.max(cw,ch)):native);
     const w=Math.max(1,Math.round(cw*dpr)),h=Math.max(1,Math.round(ch*dpr));
     const [r,v,d]=basis(),[lo,hi]=sliceBounds();
-    const fullDepth=lo[2]===cfg.min[2]&&hi[2]===cfg.max[2];
-    const useEarth=front&&d[2]>.99999999&&fullDepth;
     const projectionKey=(width,height,fast)=>
       [width,height,zoom,yaw,pitch,...center,fast,...lo,...hi].join(',');
     const key=projectionKey(w,h,preview);
@@ -696,7 +635,7 @@ async function start(){
     }
     // Keep one extra projection only while comparing the same volume view.
     // Show a preview on the first switch while the full integral is pending.
-    if(!preview&&!save&&!useEarth&&!alternate&&buffer[0]?.key===key&&buffer[0].coverage!==coverage){
+    if(!preview&&!save&&!alternate&&buffer[0]?.key===key&&buffer[0].coverage!==coverage){
       alternate=buffer[0];dims='';
       refresh(false);
       return draw(true);
@@ -704,7 +643,7 @@ async function start(){
     const next=[w,h].join(',');
     // A tone slider can use the preview while keeping the full ray integral.
     const fullView=buffer[0];
-    if(preview&&!useEarth&&fullView?.coverage===coverage&&
+    if(preview&&fullView?.coverage===coverage&&
        fullView.key===projectionKey(fullView.w,fullView.h,false)){
       if(alternate)gl.deleteTexture(alternate.texture);
       alternate=fullView;dims='';
@@ -732,31 +671,33 @@ async function start(){
       toneKey='';
     }
     const span=frame(h,w);
-    const displayed=project(preview,r,v,d,span,h,save,{lo,hi,useEarth,key});
+    const displayed=project(preview,r,v,d,span,h,save,{lo,hi,key});
     if(fence)gl.deleteSync(fence);
     fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
     // A cached HDR image can leave the canvas untouched. Submit the fence
     // explicitly so WebKit can signal it even without a canvas repaint.
     if(!preview&&hdr?.current)gl.flush();
     readout(span,d);
-    if(first&&interactive&&!stopped){first=false;$('status').hidden=true;$('hud').hidden=false;document.body.dataset.ready='true';}
+    if(first){
+      if(displayed)displayed.then(ready);
+      else ready();
+    }
     return displayed;
   }
-  function project(preview,r,v,d,span,h,save,{lo,hi,useEarth,key}){
+  function ready(){
+    // Keep the loader visible until the first frame is on screen.
+    if(!first||stopped||canvas.style.visibility==='hidden')return;
+    first=false;
+    $('status').hidden=true;$('hud').hidden=false;document.body.dataset.ready='true';
+  }
+  function project(preview,r,v,d,span,h,save,{lo,hi,key}){
     if(key!==buffer[0].key||buffer[0].coverage!==coverage){
-      if(useEarth){
-        targetPass(front,0);
-        gl.uniform1i(front.source,coverage?12:10);
-        gl.uniform2f(front.clipMin,lo[0],lo[1]);gl.uniform2f(front.clipMax,hi[0],hi[1]);
-        gl.uniform2f(front.center,center[0],center[1]);gl.uniform1f(front.span,span);
-      }else{
-        targetPass(ray,0);
-        gl.uniform3fv(ray.clipMin,lo);gl.uniform3fv(ray.clipMax,hi);
-        gl.uniform3fv(ray.center,center);gl.uniform3fv(ray.rightAxis,r);gl.uniform3fv(ray.upAxis,v);gl.uniform3fv(ray.eyeDir,d);
-        gl.uniform1f(ray.span,span);
-        gl.uniform1f(ray.maxCount,preview?144:2048);gl.uniform1f(ray.stepFactor,preview ? .72 : 1.48);
-        gl.uniform1i(ray.coverage,coverage);
-      }
+      targetPass(ray,0);
+      gl.uniform3fv(ray.clipMin,lo);gl.uniform3fv(ray.clipMax,hi);
+      gl.uniform3fv(ray.center,center);gl.uniform3fv(ray.rightAxis,r);gl.uniform3fv(ray.upAxis,v);gl.uniform3fv(ray.eyeDir,d);
+      gl.uniform1f(ray.span,span);
+      gl.uniform1f(ray.maxCount,preview?144:2048);gl.uniform1f(ray.stepFactor,preview ? .72 : 1.48);
+      gl.uniform1i(ray.coverage,coverage);
       render();buffer[0].key=key;buffer[0].coverage=coverage;toneKey='';
     }
     // Match local contrast scales across display sizes, with a cap at high zoom.
@@ -785,17 +726,12 @@ async function start(){
       }
       render();
     };
-    if(save)return exportJPEG(drawPass,cfg.source,exportSettings(span,lo,hi,useEarth,containsStar));
+    if(save)return exportJPEG(drawPass,cfg.source,exportSettings(span,lo,hi,containsStar));
     if(hdr?.current){
       const view=preview?null:[key,coverage,ev,detail,star&&containsStar].join(':');
       return hdr.current.present(drawPass,view,colorOn);
     }
     drawPass(false);
-  }
-  if(front){
-    await draw(false);
-    if(stopped)return;
-    document.body.dataset.earth='true';
   }
   try{
     gl.activeTexture(gl.TEXTURE0);
@@ -805,16 +741,15 @@ async function start(){
     texture(gl.TEXTURE_3D);
     const nSupport=cfg.supportSize;
     await upload(gl,'sampling',{nx:nSupport,ny:nSupport,nz:nSupport},Number(compact));
-    gl.activeTexture(gl.TEXTURE11);
+    gl.activeTexture(gl.TEXTURE10);
     texture(gl.TEXTURE_3D);
     await upload(gl,'bandRatios',{nx:360,ny:360,nz:360},Number(compact));
-    if(front)await uploadEarth('earthSampled',12);
   }catch(e){
     if(e instanceof RangeError && !compact && !gl.isContextLost() && recover())return;
     throw e;
   }
   gl.useProgram(ray.id);
-  gl.uniform1i(ray.chromatic,11);
+  gl.uniform1i(ray.chromatic,10);
   gl.uniform1i(ray.tex,0);gl.uniform1i(ray.support,1);
   gl.uniform3fv(ray.bmin,cfg.min);gl.uniform3fv(ray.bmax,cfg.max);
   gl.uniform1f(ray.g,cfg.g??.56);gl.uniform1f(ray.scale,cfg.emissivityScale*cfg.exposure);
@@ -836,7 +771,7 @@ async function start(){
     if(saved.quiet){document.body.classList.add('quiet');$('hud').inert=true;}
   }
   syncSlice();
-  interactive=true;
+  try{hdr=highRange(()=>{if(!pending&&!settle)refresh(false);});}catch{}
   // The opening orbit shares the interactive render loop. Cancel it on
   // the first input without consuming the gesture.
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');

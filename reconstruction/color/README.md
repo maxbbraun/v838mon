@@ -10,7 +10,7 @@ Run from `build/` after the [observations](../observations/) and [density](../de
 python ../reconstruction/color/run.py
 ```
 
-The color fit uses the same C++17 and OpenMP configuration as the density solver. To rebuild the compressed files from `projection.npy`, `sampled.npy` and `colors.npy`, add `--pack-only`.
+The color fit uses the same C++17 and OpenMP configuration as the density solver. To rebuild `bandRatios.gz` from `colors.npy`, add `--pack-only`.
 
 ## Estimate local color
 
@@ -44,9 +44,7 @@ We multiply each weight by the optical depth and single-scattering albedo, then 
 | F606W | Green | 0.249 | 0.677 | 0.918 | 0.60 |
 | F435W | Blue | 0.306 | 0.664 | 0.270 | 0.64 |
 
-The asymmetry is the mean cosine of the scattering angle in the Henyey–Greenstein phase function. As you orbit, the viewer recalculates the scattering angle at each point in the cloud and evaluates the phase function separately for each filter.
-
-The two Earth projections use the same telescope rays. With **Interpolate** off, the renderer [weights each depth by observational support](../density/#outputs-relative-to-the-build-directory) before summing. The fit checks both projections against independent double-precision integrals along 2,048 F814W sightlines.
+The asymmetry is the mean cosine of the scattering angle in the Henyey–Greenstein phase function. The [emissivity grid](../density/#outputs-relative-to-the-build-directory) includes F814W scattering toward Earth. For each viewing direction and filter, the viewer multiplies that baseline by the ratio of the new phase function to the baseline phase function. It applies the filter weights and local color corrections before summing along each ray.
 
 ## Output files
 
@@ -56,10 +54,5 @@ Paths are relative to `build/`.
 | --- | --- |
 | `work/color/visits.json` | 38 ACS filter maps from 61 Hubble products, with product midpoints as Modified Julian Dates |
 | `work/color/colors.npy` and `model/bandRatios.gz` | A 360³ grid in z, y, x order with two unsigned bytes per cell. Each byte decodes to a natural-log correction as `(code - 128) / 160`, in F606W, F435W order. |
-| `work/color/projection.npy` and `work/color/sampled.npy` | Earth views with **Interpolate** on and off, respectively. Each holds 1,800 × 1,800 × 3 single-precision intensity integrals before applying the relative filter weights. The row index increases northward. |
-| `model/earthData.gz` and `model/earthSampled.gz` | The corresponding views encoded with four bytes per pixel. The first two store big-endian log luminance. The last two encode the natural logs of the unweighted filter ratios to F814W as `(code - 128) / 112`. |
 
-The gzip files store byte differences. To decode them, decompress the stream and add each block to the preceding decoded block modulo 256. The first block is stored directly.
-
-- For the color grid, a block is a depth plane of 360 × 360 × 2 bytes.
-- For each Earth view, a block is a 1,800-byte row. Decode all four channels as one sequence of rows, then interleave the channels per pixel.
+The gzip stream stores byte differences between depth planes of 360 × 360 × 2 bytes. After decompression, keep the first plane and add each subsequent plane to the preceding decoded plane modulo 256.
