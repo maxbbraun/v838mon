@@ -85,7 +85,7 @@ input[type=range]{width:116px;height:32px;cursor:pointer;accent-color:white;marg
 body.quiet #hud{opacity:0;visibility:hidden}
 body.quiet :is(.tools,#controls){pointer-events:none}
 #status{
-  position:fixed;z-index:2;bottom:calc(var(--bottom) + 12px);left:50%;transform:translateX(-50%);
+  position:fixed;z-index:2;bottom:calc(var(--bottom) + 12px);inset-inline:0;margin-inline:auto;
   width:min(280px,78vw);padding:12px 0 15px;text-shadow:0 1px 5px black;
   font-size:13px;font-weight:450;color:#eee;
 }
@@ -98,7 +98,9 @@ progress::-webkit-progress-value{background:white}
 progress::-moz-progress-bar{background:white}
 #status.error{width:min(416px,88vw);user-select:text;text-align:center;padding:18px}
 #status.error .loaderText{justify-content:center}
-body:has(#status:not([hidden]))::before{content:"";position:fixed;inset:auto 0 0;height:calc(106px + var(--bottom));pointer-events:none;background:linear-gradient(to top,black,#000a 48%,transparent);z-index:1}
+#preview{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:black;pointer-events:none;z-index:-2}
+#status::before{content:"";position:fixed;inset:auto 0 0;height:calc(106px + var(--bottom));pointer-events:none;background:linear-gradient(to top,black,#000a 48%,transparent);z-index:-1}
+#status.error #preview{display:none}
 #status.error :is(#percent,progress){display:none}
 #retry{margin-top:9px;background:none;color:#fff;text-decoration:underline;text-decoration-thickness:var(--stroke);text-underline-offset:7px;border-radius:0}
 dialog{width:min(706px,100vw);max-width:none;max-height:100vh;max-height:100dvh;

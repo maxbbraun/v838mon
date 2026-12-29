@@ -17,6 +17,7 @@ __SITE_HEAD__
 <noscript><p class="fallback">Enable JavaScript to explore the cloud in 3D, or <a href="https://github.com/maxbbraun/v838mon">view the image and methods on GitHub</a>.</p></noscript>
 <main id="stage"><canvas id="sky" tabindex="0" aria-label="Interactive three-dimensional reconstruction of dust around V838 Monocerotis. Drag to orbit or use arrow keys. Scroll to zoom. Press I for methods and sources. Press H to toggle controls. Tap the view to restore hidden controls."></canvas></main>
 <div id="status">
+  <img id="preview" src="data:image/jpeg;base64,__PREVIEW__" alt="">
   <div class="loaderText"><span id="loadLabel" role="status">Loading 3D model</span><span id="percent" aria-hidden="true">0%</span></div>
   <progress id="progress" aria-labelledby="loadLabel" max="1" value="0"></progress>
   <button id="retry" hidden>Try again</button>
@@ -428,7 +429,6 @@ async function start(){
   const reductions=limit<Math.max(cfg.nx,cfg.ny)/2?2:Number(compact);
   if(limit<Math.max(cfg.nx/4,cfg.ny/4,cfg.nz,cfg.supportSize))throw Error('This volume exceeds the 3D texture size available on this device.');
   function recover(){
-    if(prior)return false;
     try{
       sessionStorage.setItem(ticket,JSON.stringify({time:Date.now(),state:snapshot()}));
       location.reload();
@@ -438,8 +438,10 @@ async function start(){
   canvas.addEventListener('webglcontextlost',e=>{
     e.preventDefault();hdr?.stop();delete document.body.dataset.ready;
     fail(graphicsInterrupted);
+    // A manual retry can precede the browser's context restoration event.
+    $('retry').onclick=()=>{if(!recover())location.reload();};
   });
-  canvas.addEventListener('webglcontextrestored',recover,{once:true});
+  if(!prior)canvas.addEventListener('webglcontextrestored',recover,{once:true});
   function program(src){
     const id=gl.createProgram();
     gl.attachShader(id,compile(gl,gl.VERTEX_SHADER,vert));

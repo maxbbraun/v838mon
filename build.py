@@ -61,6 +61,7 @@ def template(scale):
     intro = readme.split("\n\n", 2)[1]
     fields = dict(INTRO=escape(intro, quote=False), FONTS=css,
                   CONFIG=json.dumps(cfg), COEFFICIENTS=coefficients,
+                  PREVIEW=base64.b64encode((WEB / "preview.jpg").read_bytes()).decode(),
                   SRGB=base64.b64encode((WEB / "sRGB.icc").read_bytes()).decode())
     for label in ("Color", "Slice"):
         description = readme.split(f"- **{label}** ", 1)[1].splitlines()[0]

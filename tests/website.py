@@ -38,6 +38,8 @@ for image in images:
 assert "https://esahubble.org/images/heic0405a/" in palette
 assert "https://creativecommons.org/licenses/by/4.0/" in palette
 for doc in (site, local):
+    preview = re.search(rb'<img id="preview" src="data:image/jpeg;base64,([^"]+)"', doc)
+    assert preview and base64.b64decode(preview[1], validate=True) == (Path("web") / "preview.jpg").read_bytes()
     info = doc[doc.index(b'<dialog id="info"'):doc.index(b'</dialog>')].decode()
     assert f"<p>{intro}</p>" in info
     for label in ("Color", "Slice"):

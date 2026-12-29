@@ -130,6 +130,25 @@ assert.equal(camera.snapshot().detail,2.5);
 assert.equal(+$('detail').value,2.5);
 console.log('Slider input, accessible labels, arrow increments, contrast recovery and resets passed.');
 
+// A graphics retry preserves the view even before the browser restores WebGL.
+const recovery=src.slice(src.indexOf('  function recover()'),src.indexOf('  function program('));
+for(const [prior,manual] of [[null,true],[null,false],[{state:camera.snapshot()},false]]){
+  const target=new EventTarget(),retry={};
+  let reloads=0,saved;
+  vm.runInNewContext(recovery,{canvas:target,prior,hdr:null,document:{body:{dataset:{}}},fail:noop,
+    graphicsInterrupted:'',ticket:'view',$:()=>retry,snapshot:camera.snapshot,
+    sessionStorage:{setItem(_,data){saved=JSON.parse(data).state}},location:{reload(){reloads++}}});
+  target.dispatchEvent(new Event('webglcontextlost',{cancelable:true}));
+  if(manual)retry.onclick();
+  else target.dispatchEvent(new Event('webglcontextrestored'));
+  if(prior){
+    assert.equal(reloads,0);
+    retry.onclick();
+  }
+  assert.equal(reloads,1);
+  assert.equal(JSON.stringify(saved),JSON.stringify(camera.snapshot()));
+}
+
 // Run the opening camera loop against a simulated clock and GPU fence.
 const introSource=src.slice(src.indexOf('  const reduced=matchMedia('),src.indexOf('  function interrupt()'));
 function opening({reduce=false,restored=false}={}){
