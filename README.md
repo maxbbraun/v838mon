@@ -8,7 +8,7 @@ The star V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followe
 
 [Explore the hosted site](https://v838mon.cloud). The first visit downloads about 53 MB of model data.
 
-Drag to orbit and scroll or pinch to zoom. To pan, Shift-drag or drag with two fingers. Choose **Earth**, **Oblique** or **Side** for a preset view. Press **R** to restore the initial settings. Tap or click the view to restore hidden controls.
+Drag or use the arrow keys to orbit. Scroll, pinch or press **+** or **−** to zoom. To pan, Shift-drag or drag with two fingers. Choose **Earth**, **Oblique** or **Side** for a preset view. Tap the view or press **Esc** to restore hidden controls.
 
 - **Interpolate** shows the full reconstruction. Turn it off to dim dust where the observations are sparse. Try this in **Side** view.
 - **Color** switches between grayscale and a palette fitted to Hubble composites. We estimate colors from three filters and a model of how dust scatters light, then adjust color balance and saturation for display.

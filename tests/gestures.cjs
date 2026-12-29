@@ -29,6 +29,11 @@ console.log('Touch jitter, tap, double-click, orbit, two pinch release orders, p
 const nodes={},win={addEventListener:stage.addEventListener};
 const $=id=>nodes[id]??={classList:{add:noop},style:{setProperty:noop},
   setAttribute(k,v){this[k]=v},click(){this.onclick()}};
+const buttons=Array.from(src.matchAll(/<button [^>]*aria-keyshortcuts="([^"]+)"[^>]*>/g),([tag,key])=>{
+  assert(tag.match(/title="([^"]+)"/)[1].includes('('+key+')'));
+  const button=$(tag.match(/id="([^"]+)"/)[1]);
+  return Object.assign(button,{offsetWidth:38,getAttribute:()=>key});
+});
 const canvas={clientWidth:390,clientHeight:844};
 Object.assign(stage,canvas);
 const cfg=JSON.parse(src.match(/const cfg=(.*?);/)[1]);
@@ -43,7 +48,7 @@ const camera=vm.runInNewContext([
   src.slice(src.indexOf('  for(const id of Object.keys(presets))$(id).onclick='),src.indexOf("  window.addEventListener('resize'")),
   '({snapshot,frame,readout,travel,restore})'
 ].join('\n'),{cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,refresh:noop,performance:{now:()=>time},
-  document:{body:{classList:{contains:()=>false}}},matchMedia:()=>({matches:false}),
+  document:{body:{classList:{contains:()=>false}},querySelectorAll:()=>buttons},matchMedia:()=>({matches:false}),
   requestAnimationFrame:fn=>{tick=fn;return 1},cancelAnimationFrame:noop});
 const key=k=>win.keydown({key:k,target:canvas,preventDefault:noop});
 function framing(){
@@ -98,8 +103,13 @@ for(const [id,degrees] of [['2',-35],['3',90],['1',0]]){
   assert(Math.abs(camera.snapshot().yaw-degrees*Math.PI/180)<1e-9);
   time+=520;
 }
-key('r');tick(time+520);assert.deepEqual(framing(),initial);
-console.log('Drag, arrow keys and animated presets preserve pan and scale. R restores the Earth framing.');
+// Unassigned letters and commands without a displayed button leave the view alone.
+const before=camera.snapshot();
+for(const k of ['r','R','x','X'])win.keydown({key:k,target:canvas,preventDefault:assert.fail});
+$('full').offsetWidth=0;
+win.keydown({key:'f',target:canvas,preventDefault:assert.fail});
+assert.deepEqual(camera.snapshot(),before);
+console.log('Drag, arrow keys and animated presets preserve pan and scale. Button shortcuts match their hints.');
 
 for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 stops'],['detail','detail',0,5.52,.002,'2.762']]){
   const start=(min+max)/2;
@@ -123,7 +133,7 @@ for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 sto
   slider.stepUp(3);slider.oninput({target:slider});
   $(id+'Group').ondblclick({target:{}});assert.equal(+slider.value,start);
   assert.equal(camera.snapshot()[field],start);
-  assert.deepEqual(framing(),initial);
+  assert.deepEqual(framing(),locked);
 }
 // Download once per keypress and leave browser shortcuts alone.
 let downloads=0;
@@ -142,7 +152,7 @@ for(const [value,label] of [[0,'Off'],[5.518,'5.518'],[5.52,'5.52']]){
   assert.equal(+$('detail').value,value);
   assert.equal($('detail')['aria-valuetext'],label);
 }
-key('r');tick(time+520);
+$('detailGroup').ondblclick();
 assert.equal(camera.snapshot().detail,2.76);
 assert.equal(+$('detail').value,2.76);
 console.log('Slider input, accessible labels, arrow increments, contrast recovery and resets passed.');

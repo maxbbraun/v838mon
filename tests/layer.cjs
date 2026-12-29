@@ -22,7 +22,7 @@ const camera=vm.runInNewContext([
   section('  for(const id of Object.keys(presets))$(id).onclick=','  let resizeTimer'),
   'syncSlice(); ({snapshot,position,sliceBounds})'
 ].join('\n'),{cfg,$,window,Event,performance,refresh:noop,matchMedia:()=>({matches:true}),
-  document:{body:{classList:{contains:()=>false}}},requestAnimationFrame:noop,cancelAnimationFrame:noop});
+  document:{body:{classList:{contains:()=>false}},querySelectorAll:()=>[]},requestAnimationFrame:noop,cancelAnimationFrame:noop});
 const state=()=>({...camera.snapshot().slice});
 const check=(axis,lo,hi)=>{
   assert.deepEqual(state(),{axis,lo,hi});
@@ -70,5 +70,5 @@ $('sliceTools').ondblclick({target:track});check(2,0,2000);
 set(low,300);
 $('sliceTools').ondblclick({target:$('sliceLabel')});check(2,0,2000);
 $('axisY').click();set(high,900);check(1,0,900);
-key('r');check(2,0,2000);
+key('Escape');check(1,0,2000);
 console.log('Centered slices, range display, keyboard steps, taps, dragging and resets passed.');
