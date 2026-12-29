@@ -35,10 +35,13 @@ const cfg=JSON.parse(src.match(/const cfg=(.*?);/)[1]);
 let tick;
 const camera=vm.runInNewContext([
   src.slice(src.indexOf('  const D=Math.PI/180'),src.indexOf('  function draw(')),
+  'function restore(prior){',
+  src.slice(src.indexOf('  const saved=prior?.state;'),src.indexOf('  try{hdr=highRange')),
+  '}',
   src.slice(src.indexOf('  function travel('),src.indexOf('  function nextFrame(')),
   src.slice(src.indexOf('  function interrupt()'),end),
   src.slice(src.indexOf("  $('reset').onclick="),src.indexOf("  window.addEventListener('resize'")),
-  '({snapshot,frame,readout,travel})'
+  '({snapshot,frame,readout,travel,restore})'
 ].join('\n'),{cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,refresh:noop,performance:{now:()=>time},
   document:{body:{classList:{contains:()=>false}}},matchMedia:()=>({matches:false}),
   requestAnimationFrame:fn=>{tick=fn;return 1},cancelAnimationFrame:noop});
@@ -94,10 +97,12 @@ for(const [id,degrees] of [['2',35],['3',90],['1',0]]){
 key('r');tick(time+520);assert.deepEqual(framing(),initial);
 console.log('Drag, arrow keys and animated presets preserve pan and scale. Reset restores the Earth framing.');
 
-for(const [id,field,start,step,label] of [['exposure','ev',0,.01,'+0.01 stops'],['detail','detail',1.5,.002,'1.502']]){
+for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 stops'],['detail','detail',0,5,.002,'2.502']]){
+  const start=(min+max)/2;
   const tag=src.match(new RegExp('<input [^>]*id="'+id+'"[^>]*>'))[0];
   const slider=Object.assign($(id),Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(m=>[m[1],m[2]])));
-  assert.equal(Number(slider.value),start);assert.equal(Number(slider.step),step);
+  assert.deepEqual([+slider.min,+slider.max,+slider.value,+slider.step],[min,max,start,step]);
+  assert.equal(camera.snapshot()[field],start);
   assert((slider.max-slider.min)/step>=1000);
   slider.stepUp=n=>slider.value=(Number(slider.value)+n*step).toFixed(3);
   slider.stepDown=n=>slider.stepUp(-n);
@@ -112,7 +117,18 @@ for(const [id,field,start,step,label] of [['exposure','ev',0,.01,'+0.01 stops'],
   slider.ondblclick({target:slider});assert.equal(camera.snapshot()[field],start);
   assert.deepEqual(framing(),initial);
 }
-console.log('Fine slider input, accessible labels, arrow increments and double-click reset passed.');
+// Recover the full contrast range, including its off position.
+for(const [value,label] of [[0,'Off'],[4.998,'4.998'],[5,'5.0']]){
+  camera.restore({state:{...camera.snapshot(),detail:value}});
+  camera.readout(camera.frame());
+  assert.equal(camera.snapshot().detail,value);
+  assert.equal(+$('detail').value,value);
+  assert.equal($('detail')['aria-valuetext'],label);
+}
+key('r');tick(time+520);
+assert.equal(camera.snapshot().detail,2.5);
+assert.equal(+$('detail').value,2.5);
+console.log('Slider input, accessible labels, arrow increments, contrast recovery and resets passed.');
 
 // Run the opening camera loop against a simulated clock and GPU fence.
 const introSource=src.slice(src.indexOf('  const reduced=matchMedia('),src.indexOf('  function interrupt()'));

@@ -18,10 +18,9 @@
     1.65
   ],
   "span": 18.3,
-  "knee": 43.0,
-  "gamma": 1.227,
+  "knee": 95.0,
   "exposure": 0.101,
-  "detail": 1.5,
+  "detail": 2.5,
   "g": 0.56,
   "supportSize": 360,
   "star": true

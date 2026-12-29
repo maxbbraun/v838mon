@@ -56,7 +56,7 @@ __SITE_HEAD__
     </div>
     <span class="separator"></span>
     <div class="group slider" id="detailGroup">
-      <label title="Bring out local detail"><span>Contrast</span><input type="range" min="0" max="3" value="1.5" step=".002" id="detail" aria-label="Contrast"></label>
+      <label title="Bring out local detail"><span>Contrast</span><input type="range" min="0" max="5" value="2.5" step=".002" id="detail" aria-label="Contrast"></label>
     </div>
     <span class="separator"></span>
     <div id="sliceTools" role="group" aria-label="Slice the cloud" title="Isolate a layer of the cloud">
@@ -264,18 +264,17 @@ vec2 unpackPair(vec4 v){return vec2(decode(v.rg),decode(v.ba));}
 vec4 packPair(vec2 v){return vec4(encode(v.r),encode(v.g));}
 `;
 const displayCurve=`
-float stretchLight(float y,float knee,float gammaOut){
-  float v=pow(max(asinh(knee*y)/asinh(knee),0.),1./gammaOut);
-  return max(0.,v-.029);
+float stretchLight(float y,float knee){
+  return max(0.,asinh(knee*y)/asinh(knee)-.027);
 }`;
 const tone=head+displayCurve+`
 uniform sampler2D source;
-uniform float knee,gammaOut,gain;
+uniform float knee,gain;
 void main(){
   float y=(exp2(24.*decode(texelFetch(source,ivec2(gl_FragCoord.xy),0).rg))-1.)*(gain/4096.);
-  float v=stretchLight(y,knee,gammaOut);
+  float v=stretchLight(y,knee);
   // Roll the highlights smoothly toward white.
-  const float shoulder=.82,width=1.-shoulder;
+  const float shoulder=.87,width=1.-shoulder;
   if(v>shoulder)v=shoulder+width*(1.-exp(-(v-shoulder)/width));
   outColor=packPair(vec2(v,v*v));
 }`;
@@ -293,33 +292,21 @@ void main(){
   outColor=packPair(unpackPair(m));
 }`;
 const finish=head+bandCodec+displayCurve+`
-uniform sampler2D source,fullRes,level0,level1,level2,level3,level4,level5;
+uniform sampler2D source,fullRes,blur0,blur1;
 uniform vec3 center,rightAxis,upAxis;
 uniform vec2 res;
 uniform float span,frac,detail;
 uniform bool star,colorOn,extended;
-uniform float exposureGain,knee,gammaOut;
-// Reject near-uniform areas, then temper contrast around high-variance edges.
-float guard(vec2 m,float floorSigma,float edgeSigma){
-  float var=max(0.,m.g-m.r*m.r);
-  return smoothstep(floorSigma*floorSigma,16.*floorSigma*floorSigma,var)/(1.+var/(edgeSigma*edgeSigma));
-}
-// In bright ridges, limit the larger scales first so fine detail still has room.
-float localContrast(float lum,float mean,float fine,float medium,float broad,float core){
+uniform float exposureGain,knee;
+// Boost the difference from the local mean. The variance guard suppresses
+// near-uniform regions and tempers strong edges. Limit the change near black and white.
+float localContrast(float lum,vec2 moments,float core){
+  float variance=max(0.,moments.y-moments.x*moments.x);
+  float guard=smoothstep(.003*.003,.012*.012,variance)/(1.+variance/(.185*.185));
   float gate=smoothstep(.008,.083,lum),attenuation=.12+.88*smoothstep(.21,.68,core);
-  float coarse=detail*(2.44*medium+.61*broad)*gate*attenuation;
-  float boost=detail*(5.79*fine+2.44*medium+.61*broad)*gate*attenuation;
-  float textureBoost=boost-coarse;
+  float boost=detail*(lum-moments.x)*guard*gate*attenuation;
   float cap=max(.001,min(.23,boost>0.?.78*(1.-lum):.84*lum));
-  float change=cap*tanh(boost/cap);
-  float protect=.545*smoothstep(.36,.73,mean)*smoothstep(0.,.085,coarse);
-  if(protect>0.){
-    float budget=max(.001,min(.23,.485*(1.-lum)));
-    float base=budget*tanh(coarse/budget);
-    float room=max(.001,textureBoost>0.?.8*(1.-lum-base):.68*(lum+base));
-    change=mix(change,base+room*tanh(textureBoost/room),protect);
-  }
-  return lum+change;
+  return lum+cap*tanh(boost/cap);
 }
 void main(){
   vec2 pixel=gl_FragCoord.xy;
@@ -332,37 +319,23 @@ void main(){
   float referenceLuma=pow(max(asinh(176.*y)/asinh(176.),0.),1./1.022)*1.035-.003;
   float t=sqrt(clamp(referenceLuma,.15,.8));
 __COEFFICIENTS__
-  vec2 logRatios=(offset+t*slope)*vec2(.88,1.24);
+  vec2 logRatios=(offset+t*slope)*vec2(1.09,1.45);
   vec3 hue=vec3(1.,exp(clamp(logRatios,-1.3,1.3)));
   vec2 starXY=-vec2(dot(center,rightAxis),dot(center,upAxis))/span;
   float core=length(uv-starXY)*span;
   if(detail>0.&&lum>.008){
-    vec2 a=unpackPair(mix(decodedBilinear(level0,st),decodedBilinear(level1,st),frac));
-    vec2 b=unpackPair(mix(decodedBilinear(level2,st),decodedBilinear(level3,st),frac));
-    vec2 c=unpackPair(mix(decodedBilinear(level4,st),decodedBilinear(level5,st),frac));
-    float fine=(lum-a.r)*guard(a,.0018,.100);
-    float medium=(a.r-b.r)*guard(b,.0024,.133);
-    float broad=(b.r-c.r)*guard(c,.003,.185);
-    lum=localContrast(lum,a.r,fine,medium,broad,core);
+    vec2 moments=unpackPair(mix(decodedBilinear(blur0,st),decodedBilinear(blur1,st),frac));
+    lum=localContrast(lum,moments,core);
   }
-  lum-=.6*lum*(1.-lum)*(lum-.57)*(1.-.28*smoothstep(.58,.9,lum));
   vec3 rgb=hue*(lum/dot(hue,yweights));
   // Increase saturation at fixed luma, stopping before a channel goes negative.
   float lowest=min(rgb.r,min(rgb.g,rgb.b));
-  float saturation=min(1.62,lum/max(1.e-8,lum-lowest));
+  float saturation=min(1.66,lum/max(1.e-8,lum-lowest));
   rgb=mix(vec3(lum),rgb,saturation);
-  // Ease back toward neutral as the brightest channel approaches the sRGB limit.
-  float delta=max(rgb.r,max(rgb.g,rgb.b))-lum;
-  float room=max(1.-lum,0.);
-  if(delta>.75*room){
-    float width=max(.25*room,1e-6);
-    float span=room-width*exp(-((delta-.75*room)/width));
-    rgb=vec3(lum)+(rgb-lum)*(max(span,0.)/max(delta,1e-6));
-  }
   float weight=0.;
   if(extended){
-    float flux=smoothstep(0.,1.,stretchLight(y*exposureGain,knee,gammaOut));
-    weight=smoothstep(0.,1.,lum)*mix(flux,1.,.7);
+    float flux=smoothstep(0.,1.,stretchLight(y*exposureGain,knee));
+    weight=smoothstep(0.,1.,lum)*flux;
   }
   if(star){
     // The star marker is illustrative. Its diffraction spikes stay fixed in
@@ -370,21 +343,17 @@ __COEFFICIENTS__
     float pp=min(res.y*.0085,max(.64,res.y*.0932938/span));
     vec2 xy=(uv-starXY)*res.y/pp;
     float r=length(xy);
-    if(r<65.){
+    if(r<96.){
       vec2 ax=abs(mat2(.9063078,-.4226183,.4226183,.9063078)*xy);
       float q=min(ax.x,ax.y);
-      float s=.106+.07*exp(-r/10.);
+      float s=1.39*(.106+.07*exp(-r/10.));
       float sig=sqrt(s*s+1./(12.*pp*pp));
-      float line=exp(-.5*q*q/(sig*sig))*s/sig+.10*exp(-q/.35);
-      line*=.275*exp(-pow(r/17.,3.));
-      float halo=exp(-.5*pow(r/7.88,1.45));
-      float cool=exp(-.5*pow(r/2.8,2.));
-      float disc=exp(-.5*pow(r/2.13,3.));
-      float hot=exp(-.5*pow(r/1.7,2.));
+      float line=exp(-.5*q*q/(sig*sig))*s/sig+.10*exp(-q/(.35*1.39));
+      line*=.15*exp(-pow(r/28.05,3.));
+      float halo=.965*exp(-.5*pow(r/6.23,1.69));
+      float disc=exp(-.5*pow(r/(.76*2.13),3.875));
       if(extended)weight=mix(weight,1.,min(1.,disc*1.05));
-      rgb*=1.-(.92*halo+.08*cool);
-      rgb+=halo*vec3(.855,.015,.065)+cool*vec3(.5,.31,.3);
-      rgb+=disc*vec3(.74,1.04,.9)+hot*vec3(.36,.28,.36);
+      rgb=mix(rgb*(1.-.92*halo)+halo*vec3(1.005,.015,.065),vec3(1.),disc);
       rgb+=line*vec3(1.,.093,.048)+(.48*line*exp(-r/6.3))*vec3(.8,1.72,1.12);
     }
   }
@@ -494,7 +463,7 @@ async function start(){
     return t;
   }
   gl.useProgram(stretch.id);
-  gl.uniform1f(stretch.knee,cfg.knee);gl.uniform1f(stretch.gammaOut,cfg.gamma);
+  gl.uniform1f(stretch.knee,cfg.knee);
   // Cache the projected bands so display adjustments can reuse the ray integral.
   // WebGL 2 supports RGBA8 buffers with two 16-bit luminance moments per pixel.
   const fbo=gl.createFramebuffer(),buffer=[];
@@ -536,7 +505,7 @@ async function start(){
   const bounds=cfg.max.map((x,i)=>x-cfg.min[i]),target=cfg.center||cfg.max.map((x,i)=>(x+cfg.min[i])*.5);
   const presets={earth:[0,0],oblique:[35,-12],side:[90,0]};
   let yaw=0,pitch=0,zoom=1,center=target.slice(),star=cfg.star??true,coverage=false,colorOn=true,ev=0;
-  const defaultDetail=cfg.detail??1;
+  const defaultDetail=cfg.detail;
   let detail=defaultDetail;
   $('detail').value=detail;
   let motion=0,pending=0,settle=0,fastFrame=false,first=true,fence=null;
@@ -700,20 +669,20 @@ async function start(){
       gl.uniform1i(ray.coverage,coverage);
       render();buffer[0].key=key;buffer[0].coverage=coverage;toneKey='';
     }
-    // Match local contrast scales across display sizes, with a cap at high zoom.
-    const lod=clamp(Math.log2((h/span)*.057/.74),1,4);
+    // Blend adjacent pyramid levels to keep one blur radius as zoom changes.
+    const lod=clamp(Math.log2((h/span)*.912/.74),5,8);
     const firstLevel=Math.floor(lod);
     if(toneKey!==ev){
       targetPass(stretch,1);bind(stretch.source,0,2);
       gl.uniform1f(stretch.gain,Math.pow(2,ev));render();
-      for(let i=2;i<=firstLevel+6;i++){
+      for(let i=2;i<=firstLevel+2;i++){
         targetPass(downsample,i);bind(downsample.source,i-1,2);render();
       }
       toneKey=ev;
     }
     targetPass(display);
     bind(display.source,0,2);bind(display.fullRes,1,3);
-    for(let i=0;i<6;i++)bind(display['level'+i],firstLevel+i+1,4+i);
+    bind(display.blur0,firstLevel+1,4);bind(display.blur1,firstLevel+2,5);
     gl.uniform3fv(display.center,center);gl.uniform3fv(display.rightAxis,r);gl.uniform3fv(display.upAxis,v);
     const containsStar=lo[slice.axis]<=0&&hi[slice.axis]>=0;
     gl.uniform1f(display.span,span);gl.uniform1i(display.star,star&&containsStar);gl.uniform1i(display.colorOn,colorOn);
@@ -722,7 +691,7 @@ async function start(){
       gl.uniform1i(display.extended,extended);
       if(extended){
         gl.uniform1f(display.exposureGain,Math.pow(2,ev));
-        gl.uniform1f(display.knee,cfg.knee);gl.uniform1f(display.gammaOut,cfg.gamma);
+        gl.uniform1f(display.knee,cfg.knee);
       }
       render();
     };
@@ -741,7 +710,7 @@ async function start(){
     texture(gl.TEXTURE_3D);
     const nSupport=cfg.supportSize;
     await upload(gl,'sampling',{nx:nSupport,ny:nSupport,nz:nSupport},Number(compact));
-    gl.activeTexture(gl.TEXTURE10);
+    gl.activeTexture(gl.TEXTURE6);
     texture(gl.TEXTURE_3D);
     await upload(gl,'bandRatios',{nx:360,ny:360,nz:360},Number(compact));
   }catch(e){
@@ -749,7 +718,7 @@ async function start(){
     throw e;
   }
   gl.useProgram(ray.id);
-  gl.uniform1i(ray.chromatic,10);
+  gl.uniform1i(ray.chromatic,6);
   gl.uniform1i(ray.tex,0);gl.uniform1i(ray.support,1);
   gl.uniform3fv(ray.bmin,cfg.min);gl.uniform3fv(ray.bmax,cfg.max);
   gl.uniform1f(ray.g,cfg.g??.56);gl.uniform1f(ray.scale,cfg.emissivityScale*cfg.exposure);
@@ -761,7 +730,7 @@ async function start(){
     center=saved.center;zoom=clamp(saved.zoom,.24,20);
     star=!!saved.star;colorOn=!!saved.colorOn;coverage=!!saved.coverage;
     $('exposure').value=ev=clamp(saved.ev,-5,5);
-    $('detail').value=detail=clamp(saved.detail,0,3);
+    $('detail').value=detail=clamp(saved.detail,0,Number($('detail').max));
     if(saved.slice&&[0,1,2].includes(saved.slice.axis)
        &&[saved.slice.lo,saved.slice.hi].every(q=>Number.isInteger(q)&&q>=0&&q<=steps)
        &&saved.slice.hi-saved.slice.lo>=gap){
