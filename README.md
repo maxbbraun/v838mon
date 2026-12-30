@@ -1,6 +1,6 @@
 # V838 Monocerotis light echo tomography
 
-The star [V838 Monocerotis](https://en.wikipedia.org/wiki/V838_Monocerotis) erupted as a luminous red nova in 2002. [Hubble](https://science.nasa.gov/mission/hubble/) followed its expanding [light echo](https://en.wikipedia.org/wiki/Light_echo) through 2012 as the flash illuminated dust that already surrounded the star. We [reconstruct](https://en.wikipedia.org/wiki/Tomography) the cloud in 3D from 23 sets of images and show it as if it were lit all at once.
+The star [V838 Monocerotis](https://en.wikipedia.org/wiki/V838_Monocerotis) erupted as a luminous red nova in 2002. [Hubble](https://science.nasa.gov/mission/hubble/) followed its expanding [light echo](https://en.wikipedia.org/wiki/Light_echo) through 2012 as the flash illuminated the dust surrounding the star. We [reconstruct](https://en.wikipedia.org/wiki/Tomography) the cloud in 3D from 23 sets of images and show it as if it were lit all at once.
 
 [![The V838 Monocerotis viewer showing the reconstructed dust cloud from Earth, with camera, exposure, contrast and slice controls](docs/viewer.jpg)](https://v838mon.cloud)
 
