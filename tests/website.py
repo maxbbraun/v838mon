@@ -105,9 +105,10 @@ for image in images:
 
 assert b"googletagmanager.com" in site and b"googletagmanager.com" not in local
 assert b'<link rel="canonical" href="https://v838mon.cloud">' in site
-for doc in (site, local):
-    config = json.loads(re.search(rb'const cfg=(.*?);', doc)[1])
-    assert config["source"] == "https://v838mon.cloud"
+configs = [json.loads(re.search(rb'const cfg=(.*?);', doc)[1]) for doc in (site, local)]
+assert configs[0] == configs[1]
+config = configs[0]
+assert config["source"] == "https://v838mon.cloud"
 assert local.count(b"v838mon.cloud") == 1  # Image attribution only
 for name in ("model/404.html", "_redirects", "favicon.svg", "favicon.ico"):
     assert (web / name).read_bytes() == (Path("web") / name).read_bytes()
@@ -141,13 +142,15 @@ assert parts.keys() == sizes.keys()
 assert sorted(p.name for p in (web / "model").glob("*.bin")) == sorted(
     Path(part["name"]).name for files in parts.values() for part in files
 )
-for key, files in parts.items():
+model_id = hashlib.sha256(float(config["emissivityScale"]).hex().encode("ascii"))
+for key, files in sorted(parts.items()):
     stream = io.BytesIO()
     for part in files:
         content = (web / part["name"]).read_bytes()
         assert len(content) == part["bytes"]
         assert hashlib.sha256(content).hexdigest()[:14] in part["name"]
         stream.write(content)
+    model_id.update(hashlib.sha256(stream.getbuffer()).digest())
     stream.seek(0)
     blocks = re.finditer(rb'data-field="' + key.encode() + rb'">([^<]+)</script>', local)
     for block in blocks:
@@ -157,4 +160,5 @@ for key, files in parts.items():
     stream.seek(0)
     with gzip.GzipFile(fileobj=stream) as f:
         assert sum(map(len, iter(lambda: f.read(1024 * 1024), b""))) == sizes[key]
+assert model_id.hexdigest() == config["modelId"]
 print(f"Both viewer builds contain identical data. All {len(parts)} model streams passed.")

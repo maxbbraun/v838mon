@@ -44,9 +44,14 @@ def model():
     return arrays, scale
 
 
-def template(scale):
+def template(arrays, scale):
     cfg = json.loads((WEB / "config.json").read_text())
     cfg["emissivityScale"] = scale
+    # Identify the same model in the web build, offline viewer and JPEG metadata.
+    digest = hashlib.sha256(float(scale).hex().encode("ascii"))
+    for name in sorted(arrays):
+        digest.update(hashlib.sha256(arrays[name]).digest())
+    cfg["modelId"] = digest.hexdigest()
     cfg["source"] = SITE_URL
     palette = json.loads((WEB / "palette.json").read_text())
     v = ["vec2(%.9f,%.9f)" % tuple(row) for row in palette]
@@ -153,7 +158,7 @@ def write_viewer(html, arrays, manifest, offline):
 
 if __name__ == "__main__":
     arrays, scale = model()
-    html = template(scale)
+    html = template(arrays, scale)
     manifest = site_parts(arrays)
     for offline in (False, True):
         write_viewer(html, arrays, manifest, offline)

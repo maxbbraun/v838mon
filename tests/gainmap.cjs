@@ -166,6 +166,10 @@ async function downloads(){
   assert.notEqual(filename,layerName);
   assert.equal((await read(a)).filename,filename);
   assert.notEqual((await read({...a,color:!a.color})).filename,filename);
+  assert.equal(a.modelId,cfg.modelId);
+  assert.match(a.modelId,/^[0-9a-f]{64}$/);
+  assert(full.includes('Model '+a.modelId.slice(0,12)));
+  assert.notEqual((await read({...a,modelId:'0'.repeat(64)})).filename,filename);
   assert.match(full,/Earth view.*\n.*\n.*\nSlice Z, full volume/);
   assert.equal(a.slice.active,false);
   assert.equal(a.interpolate,true);

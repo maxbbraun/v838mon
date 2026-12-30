@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 
+import cache
 from compiler import compile_shared
 from pulse import pulse
 
@@ -218,6 +219,7 @@ def main():
     mode.add_argument("--pack-only", action="store_true", help="Repack emissivity, sampling and color arrays")
     args = parser.parse_args()
     if args.pack_only:
+        cache.verify()
         pack()
         return
     prepare()
@@ -226,6 +228,7 @@ def main():
         smoke(m)
         return
     from filters import reconstruct
+    inputs = cache.sources()
     rays, codes = reconstruct()
     np.save(color/"colors.npy", codes)
     np.save(color/"rays.npy", rays)
@@ -238,6 +241,7 @@ def main():
         grid[i] = cv2.resize(plane, (1200, 1200), interpolation=cv2.INTER_AREA)
     np.save(base/"web.npy", grid)
     del grid, emissivity
+    cache.record(inputs)
     pack()
 
 

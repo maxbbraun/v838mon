@@ -10,7 +10,7 @@ The star [V838 Monocerotis](https://en.wikipedia.org/wiki/V838_Monocerotis) erup
 
 Drag to orbit. Scroll or pinch to zoom. To pan, hold **Shift** while dragging or drag with two fingers. Choose **Earth**, **Oblique** or **Side** for a preset view.
 
-Double-click a slider or its label to reset it. Double-click the view to hide the controls. Click or tap to bring them back.
+Double-click or double-tap a slider or its label to reset it. Do the same on the view to hide the controls. Click or tap to bring them back.
 
 - **Interpolate** shows the full reconstruction. We fill gaps by smoothing the dust density between observed layers of the cloud. Turn it off to dim poorly sampled regions.
 - **Color** switches between grayscale and a palette fitted to Hubble composites. We model dust scattering in three filters and manually adjust the colors for display.
@@ -18,7 +18,7 @@ Double-click a slider or its label to reset it. Double-click the view to hide th
 - **Exposure** adjusts the overall brightness of the cloud.
 - **Contrast** brings out detail by increasing local differences in brightness.
 - **Slice** isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). Drag either end to resize it or the white bar to move it.
-- **Download** saves a JPEG with the site link and your view settings in its metadata.
+- **Download** saves a JPEG with the site link, model ID and view settings in its metadata.
 
 Both the viewer and saved images support [HDR](reconstruction/palette/#display).
 
@@ -98,11 +98,12 @@ node tests/layer.cjs
 node tests/gainmap.cjs
 ```
 
-With the reconstruction dependencies installed, you can also check the optics and palette.
+With the reconstruction dependencies installed, run the same tests as [Check reconstruction](.github/workflows/reconstruction.yml). These check the inventory, optics, palette, solver and saved arrays without downloading Hubble images.
 
 ```sh
 python tests/optics.py
 python reconstruction/palette/run.py --check
+python tests/reconstruction.py
 ```
 
 ## Publish the website
@@ -112,7 +113,7 @@ The [Publish website](.github/workflows/pages.yml) workflow builds and tests the
 <details>
 <summary>Deployment setup</summary>
 
-Pushes to `main`, including merged pull requests, trigger deployment when they change `web/`, `build.py`, this README, the tests or the workflow. The [build script](build.py) verifies the checksum of the [model archive](https://github.com/maxbbraun/v838mon/releases/tag/cloud).
+Pushes to `main`, including merged pull requests, trigger deployment when they change `web/`, `build.py`, this README, the viewer tests or the deployment workflow. The [build script](build.py) verifies the checksum of the [model archive](https://github.com/maxbbraun/v838mon/releases/tag/cloud).
 
 Restrict the `cloudflare-pages` environment to `main`. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The token needs Pages Edit permission. Set the repository variable `CLOUDFLARE_PAGES_ENABLED` to `true` to publish.
 

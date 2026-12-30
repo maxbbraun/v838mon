@@ -13,7 +13,9 @@ python ../reconstruction/density/run.py --check
 python ../reconstruction/density/run.py
 ```
 
-The first command checks the native solver without the observation files. For uniform dust, it compares the integral over depth with an independent integral over emission time in all three filters. The second command fits density and color together. Use `--pack-only` to rebuild the web files from the saved `web.npy`, `support.npy` and `colors.npy` arrays.
+The first command checks the native solver without the observation files. For uniform dust, it compares the integral over depth with an independent integral over emission time in all three filters. The second command fits density and color together.
+
+Use `--pack-only` to rebuild the web files from `web.npy`, `support.npy` and `colors.npy`. Before writing, the solver compares the arrays, reconstruction code, input tables and dependency pins with the checksums saved in `work/density/fit.json` during the fit.
 
 On Linux, use GCC with OpenMP. On macOS, install libomp and use Apple Clang. The build accepts `CXX`, `CXXFLAGS` and `LIBOMP_PREFIX`. Compiler, library and processor differences can affect floating-point rounding and compression.
 

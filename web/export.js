@@ -16,6 +16,7 @@ async function exportJPEG(draw,source,settings){
   const range=slice.active?slice.rangeLy.map(round).join(' to ')+' ly':'full volume';
   const description=[
     'V838 Monocerotis - light echo tomography at '+source,
+    'Model '+settings.modelId.slice(0,12),
     name+' view (yaw '+round(yawDeg)+' deg, pitch '+round(pitchDeg)+' deg)',
     'Zoom '+round(zoom)+'x, center ('+centerLy.map(round).join(', ')+') ly',
     'Exposure '+exposureStops+' stops, contrast '+contrast,

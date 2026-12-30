@@ -7,7 +7,8 @@ on:
       - web/**
       - README.md
       - build.py
-      - tests/*.py
+      - tests/website.py
+      - tests/published.py
       - tests/*.cjs
       - .github/workflows/pages.yml
   workflow_dispatch:

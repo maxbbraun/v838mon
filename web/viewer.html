@@ -571,6 +571,7 @@ async function start(){
   function exportSettings(span,lo,hi,containsStar){
     const {axis}=slice;
     return {
+      modelId:cfg.modelId,
       camera:{view:currentView(),yawDeg:yaw/D,pitchDeg:pitch/D,zoom,centerLy:center.slice(),verticalSpanLy:span},
       exposureStops:ev,contrast:detail,contrastRadiusLy:cfg.contrastRadiusLy,interpolate:!coverage,color:colorOn,star,
       slice:{axis:'XYZ'[axis],active:slice.lo!==0||slice.hi!==steps,containsStar,
@@ -844,7 +845,42 @@ async function start(){
     }
     motion=requestAnimationFrame(tick);
   }
+  // Touch browsers may send a dblclick after two taps or omit it entirely.
+  // Recognize touch pairs directly and leave mouse double-clicks to the browser.
+  const doubleActions=new Map();
+  let touchInput=false,contact=null,previousTap=null;
+  function onDouble(element,action){
+    doubleActions.set(element,action);
+    element.ondblclick=()=>{if(!touchInput)action();};
+  }
   const pointers=new Map(),hud=$('hud');
+  function cancelTaps(){contact=previousTap=null;}
+  const distance=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  window.addEventListener('pointerdown',e=>{
+    touchInput=e.pointerType==='touch';
+    if(!touchInput||!e.isPrimary||e.button!==0||hud.inert)return cancelTaps();
+    const target=e.target.closest('#stage,.slider label,.slider input,#sliceLabel,#track');
+    if(!target)return cancelTaps();
+    contact={start:e,target};
+  },true);
+  window.addEventListener('pointermove',e=>{
+    if(contact&&distance(contact.start,e)>8)cancelTaps();
+  },true);
+  window.addEventListener('pointercancel',cancelTaps,true);
+  window.addEventListener('lostpointercapture',e=>{
+    if(contact?.start.pointerId===e.pointerId)cancelTaps();
+  },true);
+  window.addEventListener('pointerup',e=>{
+    if(!contact)return;
+    const {start,target}=contact;
+    if(e.pointerId!==start.pointerId||e.timeStamp-start.timeStamp>300||distance(start,e)>8)return cancelTaps();
+    if(previousTap?.target===target&&e.timeStamp-previousTap.start.timeStamp<=450&&distance(start,previousTap.start)<=16){
+      cancelTaps();
+      doubleActions.get(target.closest('#stage,.slider,#sliceTools'))();
+    }else{
+      previousTap=contact;contact=null;
+    }
+  },true);
   let tap=null,restoredAt=-Infinity;
   function withinTap(e){
     return tap?.id===e.pointerId && Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=tap.radius;
@@ -893,7 +929,7 @@ async function start(){
   }
   $('hide').onclick=quiet;
   // The first click can restore hidden controls. Ignore the following double-click.
-  stage.ondblclick=()=>{if(!hud.inert && performance.now()-restoredAt>650)quiet();};
+  onDouble(stage,()=>{if(!hud.inert && performance.now()-restoredAt>650)quiet();});
   stage.onclick=e=>{if(e.detail===0 && hud.inert)quiet();}; // Assistive activation
   $('about').onclick=()=>{const info=$('info');info.showModal();info.scrollTop=0;};$('dismiss').onclick=()=>$('info').close();
   $('info').onclick=e=>{if(e.target===$('info')){const b=e.target.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)e.target.close();}};
@@ -929,9 +965,9 @@ async function start(){
   $('star').onclick=()=>{star=!star;refresh(false);};
   $('detail').oninput=e=>{detail=Number(e.target.value);refresh(!!e.target.matches?.(':active'));};
   for(const id of ['detail','exposure'])$(id).onchange=()=>{if(settle)refresh(false);};
-  $('detailGroup').ondblclick=()=>{detail=defaultDetail;$('detail').value=detail;refresh(false);};
+  onDouble($('detailGroup'),()=>{detail=defaultDetail;$('detail').value=detail;refresh(false);});
   $('exposure').oninput=e=>{ev=Number(e.target.value);refresh(!!e.target.matches?.(':active'));};
-  $('exposureGroup').ondblclick=()=>{ev=0;$('exposure').value='0';refresh(false);};
+  onDouble($('exposureGroup'),()=>{ev=0;$('exposure').value='0';refresh(false);});
   const track=$('track'),low=$('sliceLow'),high=$('sliceHigh');
   function clearSlice(){
     drag=null;slice.lo=0;slice.hi=steps;
@@ -991,7 +1027,7 @@ async function start(){
       moveSlice(start>(slice.lo+slice.hi)/2?'hi':'lo',start,false);
     }else refresh(false);
   };
-  $('sliceTools').ondblclick=clearSlice;
+  onDouble($('sliceTools'),clearSlice);
   const shortcuts=new Map();
   for(const button of document.querySelectorAll('button[aria-keyshortcuts]')){
     shortcuts.set(button.getAttribute('aria-keyshortcuts').toLowerCase(),button);

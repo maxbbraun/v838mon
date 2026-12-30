@@ -2,11 +2,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync('dist/index.html','utf8');
 assert(!src.includes('#reveal')&&!src.includes('id="reveal"'));
-const begin=src.indexOf('  const pointers=new Map()'),end=src.indexOf("  $('about').onclick=",begin);
+const begin=src.indexOf('  const doubleActions=new Map()'),end=src.indexOf("  $('about').onclick=",begin);
 assert(begin>0&&end>begin);
 let hidden=false,calls=[],time=1000;
 const noop=()=>{},hud={inert:false},hide={},stage={setPointerCapture:noop,addEventListener(name,handler){this[name]=handler}};
-vm.runInNewContext(src.slice(begin,end),{stage,$:k=>({hide,hud})[k],interrupt:noop,refresh:noop,
+const touchWindow={addEventListener:stage.addEventListener};
+vm.runInNewContext(src.slice(begin,end),{stage,window:touchWindow,$:k=>({hide,hud})[k],interrupt:noop,refresh:noop,
   document:{body:{classList:{toggle:k=>{assert.equal(k,'quiet');return hidden=!hidden}}}},
   performance:{now:()=>time},canvas:{focus:noop},pan:()=>calls.push('pan'),dolly:()=>calls.push('zoom'),orbit:()=>calls.push('rotate'),clamp:x=>x});
 const send=(type,x=100,id=1,options={})=>stage['on'+type]({type,clientX:x,clientY:50,pointerId:id,pointerType:'touch',isPrimary:id===1,button:0,buttons:1,...options});
@@ -24,6 +25,33 @@ down(100,1,{button:2,pointerType:'mouse'});up();isHidden(true);
 down();up();isHidden(false);send('lostpointercapture');isHidden(false);
 hide.onclick();down(100,1,{pointerType:'mouse'});up(100,1,{pointerType:'mouse'});isHidden(false);
 console.log('Touch jitter, tap, double-click, orbit, two pinch release orders, pan, cancellation, capture loss, wheel, right-click and mouse restore passed.');
+
+// Browser capture handlers run before the stage receives each pointer event.
+stage.closest=()=>stage;
+function touch(win,target,type,x=100,id=1){
+  const e={type,target,timeStamp:time+=30,pointerType:'touch',pointerId:id,isPrimary:id===1,
+    button:0,buttons:1,clientX:x,clientY:50};
+  win[type](e);
+  if(target===stage)stage['on'+type](e);
+}
+const finger=(...args)=>touch(touchWindow,stage,...args);
+const tap=(x=100)=>{finger('pointerdown',x);finger('pointerup',x);finger('lostpointercapture',x);};
+time+=1000;
+tap();tap(105);isHidden(true);
+tap();tap();isHidden(false); // Restoring controls never starts another double-tap.
+for(const cancel of ['pointercancel','lostpointercapture','drag','pinch','hold','distance','delay']){
+  time+=1000;tap();
+  if(cancel==='delay')time+=500;
+  const x=cancel==='distance'?130:100;
+  finger('pointerdown',x);
+  if(cancel==='drag'){finger('pointermove',130);finger('pointermove',x);}
+  if(cancel==='pinch'){finger('pointerdown',156,2);finger('pointerup',156,2);}
+  if(cancel==='hold')time+=320;
+  if(cancel==='pointercancel'||cancel==='lostpointercapture')finger(cancel);
+  finger('pointerup',x);
+  isHidden(false);
+}
+console.log('Touch double-taps, restore, interrupted gestures, drag, pinch and tap thresholds passed.');
 
 // Check framing throughout each camera transition.
 const nodes={},win={addEventListener:stage.addEventListener};
@@ -135,6 +163,20 @@ for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 sto
   assert.equal(camera.snapshot()[field],start);
   assert.deepEqual(framing(),locked);
 }
+// The same touch may also produce a native dblclick. Run each reset once.
+function tapTarget(group){
+  const target={closest:selector=>selector.includes('.slider,')?$(group):target};
+  return ()=>{touch(win,target,'pointerdown');touch(win,target,'pointerup');};
+}
+const labelTap=tapTarget('exposureGroup'),railTap=tapTarget('exposureGroup'),contrastTap=tapTarget('detailGroup');
+const setEV=v=>{const slider=$('exposure');slider.value=v;slider.oninput({target:slider});};
+setEV(3);
+labelTap();railTap();contrastTap();labelTap();
+assert.equal(camera.snapshot().ev,3);
+labelTap();assert.equal(camera.snapshot().ev,0);
+setEV(2);$('exposureGroup').ondblclick();assert.equal(camera.snapshot().ev,2);
+win.pointerdown({pointerType:'mouse'});
+$('exposureGroup').ondblclick();assert.equal(camera.snapshot().ev,0);
 // Download once per keypress and leave browser shortcuts alone.
 let downloads=0;
 $('save').onclick=()=>downloads++;
