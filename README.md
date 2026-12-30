@@ -8,7 +8,7 @@ The star [V838 Monocerotis](https://en.wikipedia.org/wiki/V838_Monocerotis) erup
 
 [Explore the hosted site](https://v838mon.cloud). The first visit downloads about 53 MB of model data.
 
-Drag to orbit. Scroll or pinch to zoom. To pan, hold **Shift** while dragging or drag with two fingers. Choose **Earth**, **Oblique** or **Side** for a preset view.
+Drag to orbit. Scroll or pinch to zoom. To pan, hold **Shift** while dragging or drag with two fingers. Choose **Earth**, **Oblique** or **Side** to recenter the cloud at your current zoom.
 
 Double-click or double-tap a slider or its label to reset it. Do the same on the view to hide the controls. Click or tap to bring them back.
 

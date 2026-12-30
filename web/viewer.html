@@ -47,7 +47,7 @@ __SITE_HEAD__
   <div id="controls">
     <div class="choices">
       <div class="group views" role="group" aria-label="Camera view">
-        <button id="earth" title="Look along our line of sight (1)" aria-keyshortcuts="1" aria-pressed="true"><span>Earth</span></button>
+        <button id="earth" title="Look along our line of sight (1)" aria-keyshortcuts="1" aria-pressed="false"><span>Earth</span></button>
         <button id="oblique" title="View at an angle (2)" aria-keyshortcuts="2" aria-pressed="false"><span>Oblique</span></button>
         <button id="side" title="View from the west (3)" aria-keyshortcuts="3" aria-pressed="false"><span>Side</span></button>
       </div>
@@ -516,7 +516,8 @@ async function start(){
   const D=Math.PI/180,clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
   const bounds=cfg.max.map((x,i)=>x-cfg.min[i]);
   const presets={earth:[0,0],oblique:[-35,-12],side:[90,0]};
-  let center=cfg.center?.slice()??cfg.max.map((x,i)=>(x+cfg.min[i])*.5);
+  const home=cfg.center??cfg.max.map((x,i)=>(x+cfg.min[i])*.5);
+  let center=home.slice();
   let yaw=0,pitch=0,zoom=1,star=cfg.star??true,coverage=false,colorOn=true,ev=0;
   const defaultDetail=cfg.detail;
   let detail=defaultDetail;
@@ -567,6 +568,12 @@ async function start(){
       return Math.cos(yaw-a*D)>.9999999&&Math.abs(pitch-b*D)<.0001;
     })??'custom';
   }
+  function selectView(view){
+    for(const id of Object.keys(presets)){
+      const button=$(id),pressed=String(id===view);
+      if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+    }
+  }
   // Snapshot the rendered frame before toBlob yields to new input.
   function exportSettings(span,lo,hi,containsStar){
     const {axis}=slice;
@@ -592,8 +599,8 @@ async function start(){
     $('color').setAttribute('aria-pressed',colorOn);
     $('star').setAttribute('aria-pressed',star);
     $('coverage').setAttribute('aria-pressed',!coverage);
-    const view=currentView();
-    for(const id of Object.keys(presets))$(id).setAttribute('aria-pressed',id===view);
+    // Keep the selected destination while passing through other angles.
+    if(!motion)selectView(currentView());
     $('exposure').style.setProperty('--pos',((ev+5)*10)+'%');
     $('detail').style.setProperty('--pos',(100*detail/Number($('detail').max))+'%');
     const value=v=>Number.isInteger(v)?v.toFixed(1):String(v);
@@ -758,12 +765,16 @@ async function start(){
   let intro=prior||reduced.matches?null:new AbortController();
   function turn(a,b){
     const delta=a-yaw;
-    motion={from:yaw,elev:pitch,toYaw:a,toPitch:b,elapsed:0,last:intro?null:performance.now(),
+    motion={from:yaw,elev:pitch,fromCenter:center,toYaw:a,toPitch:b,elapsed:0,last:intro?null:performance.now(),
       arc:intro?2*Math.PI:Math.atan2(Math.sin(delta),Math.cos(delta))};
   }
   function stopTurn(){
     motion=null;
     intro?.abort();intro=null;
+  }
+  function finishTurn(a,b){
+    yaw=a;pitch=b;center=home.slice();
+    stopTurn();
   }
   // Cancel the opening orbit on the first input without consuming the gesture.
   if(intro){
@@ -792,10 +803,11 @@ async function start(){
     m.last=now;
     const t=Math.min(1,m.elapsed/(intro?1400:520));
     if(t===1){
-      yaw=m.toYaw;pitch=m.toPitch;stopTurn();
+      finishTurn(m.toYaw,m.toPitch);
     }else{
       const f=travel(t,intro ? .22 : .38);
       yaw=m.from+m.arc*f;pitch=m.elev+(m.toPitch-m.elev)*f;
+      center=m.fromCenter.map((x,i)=>x+(home[i]-x)*f);
     }
   }
   function nextFrame(now){
@@ -829,7 +841,7 @@ async function start(){
     if(!pending)pending=requestAnimationFrame(nextFrame);
   }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden&&motion){yaw=motion.toYaw;pitch=motion.toPitch;stopTurn();}
+    if(document.hidden&&motion)finishTurn(motion.toYaw,motion.toPitch);
     if(!document.hidden)refresh(false);
   });
   function interrupt(){
@@ -856,8 +868,9 @@ async function start(){
     const [a,b]=presets[id].map(v=>v*D);
     if(!intro&&motion?.toYaw===a&&motion.toPitch===b)return;
     interrupt();
-    if(yaw===a&&pitch===b)return;
-    if(reduced.matches){yaw=a;pitch=b;refresh(false);return;}
+    selectView(id);
+    if(yaw===a&&pitch===b&&center.every((x,i)=>x===home[i]))return;
+    if(reduced.matches){finishTurn(a,b);refresh(false);return;}
     turn(a,b);refresh();
   }
   // Touch browsers may send a dblclick after two taps or omit it entirely.

@@ -64,7 +64,7 @@ h1{font-size:1em;line-height:1.14;font-weight:550;letter-spacing:-.04em;margin:0
 @media(hover:hover){
  #controls button:hover,.tools button:hover{background:#ffffff1a}
  #controls button:hover,#controls .choices button[aria-pressed=false]:hover,#about:hover{color:white}
- #controls button[aria-pressed=true]:hover{background:none}
+ #controls .settings button[aria-pressed=true]:hover,#axes button[aria-pressed=true]:hover{background:none}
 }
 #controls button span{position:relative;height:100%;display:flex;align-items:center}
 #controls button[aria-pressed=true] span::after{

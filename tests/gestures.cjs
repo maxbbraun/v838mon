@@ -60,7 +60,7 @@ const $=id=>nodes[id]??={classList:{add:noop},style:{setProperty:noop},
 const buttons=Array.from(src.matchAll(/<button [^>]*aria-keyshortcuts="([^"]+)"[^>]*>/g),([tag,key])=>{
   assert(tag.match(/title="([^"]+)"/)[1].includes('('+key+')'));
   const button=$(tag.match(/id="([^"]+)"/)[1]);
-  return Object.assign(button,{offsetWidth:38,getAttribute:()=>key});
+  return Object.assign(button,{offsetWidth:38,getAttribute:name=>name==='aria-keyshortcuts'?key:button[name]});
 });
 const canvas={clientWidth:390,clientHeight:844};
 Object.assign(stage,canvas);
@@ -84,7 +84,7 @@ const camera=vm.runInNewContext([
   'function restore(prior){',
   src.slice(src.indexOf('  const saved=prior?.state;'),src.indexOf('  try{hdr=highRange')),
   '}',
-  'const prior=true,stopped=false,hdr=null; fence=1; function draw(fast){return record(yaw,fast,pitch)}',
+  'const prior=true,stopped=false,hdr=null; fence=1; function draw(fast){readout(frame());return record(yaw,fast,pitch)}',
   loop,
   src.slice(src.indexOf('  function interrupt()'),end),
   src.slice(src.indexOf('  for(const id of Object.keys(presets))$(id).onclick='),src.indexOf("  window.addEventListener('resize'")),
@@ -92,6 +92,7 @@ const camera=vm.runInNewContext([
 ].join('\n'),{cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,...view.api,performance:{now:()=>time},
   document:{body:{classList:{contains:()=>false}},querySelectorAll:()=>buttons,addEventListener:noop},matchMedia:()=>({matches:false})});
 const key=k=>win.keydown({key:k,target:canvas,preventDefault:noop});
+const selected=()=>['earth','oblique','side'].filter(id=>$(id)['aria-pressed']==='true');
 function framing(){
   const {center,zoom}=camera.snapshot();
   return [...center,zoom,camera.frame(),camera.frame(800,1280)];
@@ -146,6 +147,7 @@ function finishTurn(check=noop){
   assert.deepEqual(view.frames.at(-1),[yaw,false,pitch]);
 }
 key('1');finishTurn();
+assert.deepEqual(selected(),['earth']);
 function compare(){
   const before=camera.snapshot();
   for(const off of [true,false]){
@@ -157,22 +159,44 @@ function compare(){
 }
 compare();
 key('+');down();move(135,1,{shiftKey:true});up(135);
-const locked=framing();
-assert.notEqual(locked[0],initial[0]);assert(locked[3]>1);
-down();move(362);up(362);assert.deepEqual(framing(),locked);
+const panned=framing();
+assert.notEqual(panned[0],initial[0]);assert(panned[3]>1);
+down();move(362);up(362);assert.deepEqual(framing(),panned);
 assert(Math.abs(camera.snapshot().yaw)>1.5);
 compare();
-for(let i=0;i<24;i++){key('ArrowUp');assert.deepEqual(framing(),locked);}
+for(let i=0;i<24;i++){key('ArrowUp');assert.deepEqual(framing(),panned);}
 assert(camera.snapshot().pitch>1.5);
-for(const [id,degrees] of [['2',-35],['3',90],['1',0]]){
-  key(id);
-  finishTurn(()=>assert.deepEqual(framing(),locked));
+const centered=[...cfg.center,...panned.slice(3)];
+for(const [shortcut,id,degrees] of [['2','oblique',-35],['3','side',90],['1','earth',0]]){
+  key(shortcut);
+  assert.deepEqual(selected(),[id]);
+  finishTurn(()=>{
+    assert.deepEqual(selected(),[id]);
+    assert.deepEqual(framing().slice(3),centered.slice(3));
+  });
+  assert.deepEqual(framing(),centered);
+  assert.deepEqual(selected(),[id]);
   assert(Math.abs(camera.snapshot().yaw-degrees*Math.PI/180)<1e-9);
+  // Pressing the current view still undoes a pan, with the same easing.
+  down();move(160,1,{shiftKey:true});up(160);
+  const offset=()=>Math.hypot(...camera.snapshot().center.map((x,i)=>x-cfg.center[i]));
+  const distance=offset();
+  assert(distance>0);
+  $(id).click();
+  let previous=distance;
+  finishTurn(()=>{
+    const d=offset();
+    assert(d<previous&&d>=0);
+    assert.deepEqual(selected(),[id]);
+    previous=d;
+  });
+  assert.deepEqual(framing(),centered);
 }
 // A stalled GPU must neither advance the camera nor trigger a full draw.
 view.frames.length=0;
 key('1');view.step(time+=16);assert.equal(view.frames.length,0);
 key('3');
+assert.deepEqual(selected(),['side']);
 for(let i=0;i<10;i++)view.step(time+=16);
 const held=camera.snapshot().yaw;
 view.gl.clientWaitSync=()=>1;
@@ -191,6 +215,7 @@ view.gl.clientWaitSync=()=>0;
 const stoppedAt=view.frames.at(-1)[0];
 view.step(time+=16);view.step(time+=200);
 assert.deepEqual(view.frames.at(-1),[stoppedAt,false,0]);
+assert.deepEqual(selected(),[]);
 key('3');finishTurn();
 // Irregular, slow frames through the longest turn between presets.
 view.frames.length=0;
@@ -229,7 +254,7 @@ for(const k of ['r','R','x','X'])win.keydown({key:k,target:canvas,preventDefault
 $('full').offsetWidth=0;
 win.keydown({key:'f',target:canvas,preventDefault:assert.fail});
 assert.deepEqual(camera.snapshot(),before);
-console.log('Drag, arrow keys and animated presets preserve pan and scale. Button shortcuts match their hints.');
+console.log('Orbit preserves pan. Presets recenter at the current zoom and stay selected through refinement.');
 
 for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 stops'],['detail','detail',0,5.52,.002,'2.762']]){
   const start=(min+max)/2;
@@ -253,7 +278,7 @@ for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 sto
   slider.stepUp(3);slider.oninput({target:slider});
   $(id+'Group').ondblclick({target:{}});assert.equal(+slider.value,start);
   assert.equal(camera.snapshot()[field],start);
-  assert.deepEqual(framing(),locked);
+  assert.deepEqual(framing(),centered);
 }
 // The same touch may also produce a native dblclick. Run each reset once.
 function tapTarget(group){
@@ -316,10 +341,11 @@ function opening({reduce=false,restored=false}={}){
   const pref=Object.assign(new EventTarget(),{matches:reduce});
   const {api,frames,step,gl}=renderer();
   const init=`const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+    const home=cfg.center; let center=home.slice();
     let yaw=0,pitch=0,motion=null,stopped=false,fastFrame=false,pending=0,settle=0,hdr=null,fence=1;
     function draw(fast){record(yaw,fast,pitch)}\n`;
   vm.runInNewContext(init+loop+'\nrefresh(false);',{
-    document,window,...api,prior:restored,matchMedia:()=>pref,AbortController,
+    cfg,document,window,...api,prior:restored,matchMedia:()=>pref,AbortController,
   });
   step(0);return {window,document,frames,step,gl,pref};
 }
