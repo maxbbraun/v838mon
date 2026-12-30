@@ -19,7 +19,7 @@ for(const el of [low,high]){
 const camera=vm.runInNewContext([
   section('  const D=Math.PI/180','  function draw('),
   section('  function interrupt()','  const pointers=new Map()'),
-  section('  for(const id of Object.keys(presets))$(id).onclick=','  let resizeTimer'),
+  section("  $('coverage').onpointerdown=",'  let resizeTimer'),
   'syncSlice(); ({snapshot,position,sliceBounds})'
 ].join('\n'),{cfg,$,window,Event,performance,refresh:noop,matchMedia:()=>({matches:true}),
   document:{body:{classList:{contains:()=>false}},querySelectorAll:()=>[]},requestAnimationFrame:noop,cancelAnimationFrame:noop});

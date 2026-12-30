@@ -765,7 +765,8 @@ async function start(){
   let intro=prior||reduced.matches?null:new AbortController();
   function turn(a,b){
     const delta=a-yaw;
-    motion={from:yaw,elev:pitch,fromCenter:center,toYaw:a,toPitch:b,elapsed:0,last:intro?null:performance.now(),
+    motion={from:yaw,elev:pitch,fromCenter:center,fromZoom:zoom,
+      toYaw:a,toPitch:b,elapsed:0,last:intro?null:performance.now(),
       arc:intro?2*Math.PI:Math.atan2(Math.sin(delta),Math.cos(delta))};
   }
   function stopTurn(){
@@ -773,7 +774,7 @@ async function start(){
     intro?.abort();intro=null;
   }
   function finishTurn(a,b){
-    yaw=a;pitch=b;center=home.slice();
+    yaw=a;pitch=b;center=home.slice();zoom=1;
     stopTurn();
   }
   // Cancel the opening orbit on the first input without consuming the gesture.
@@ -788,27 +789,37 @@ async function start(){
     for(const type of ['pointerdown','wheel','keydown','click','input'])window.addEventListener(type,stop,options);
     reduced.addEventListener?.('change',stop,options);
   }
-  // Integrate a smoothstep velocity ramp at either end of the motion.
-  // Speed and acceleration both reach zero at the endpoints.
-  function travel(t,ramp){
+  // Integrate smoothstep velocity ramps. Presets start at a fraction of
+  // cruising speed so the first preview moves, then ease to a stop.
+  function travel(t,ramp,initial=0){
     const u=Math.min(t,1-t),x=u/ramp;
     const distance=u<ramp?u*x*x*(1-.5*x):u-ramp/2;
-    const f=distance/(1-ramp);
-    return t<.5?f:1-f;
+    const total=1-ramp+initial*ramp/2;
+    return t<.5?(initial*t+(1-initial)*distance)/total:1-distance/total;
   }
   function advance(now){
     // Only advance when we can draw. Limit angular jumps after a stall.
     const m=motion;
-    if(m.last!==null)m.elapsed+=clamp(now-m.last,0,38);
+    // The first frame timestamp can precede the click that requested it.
+    if(m.last!==null)m.elapsed+=clamp(now-m.last,!intro&&m.elapsed===0?16:0,38);
     m.last=now;
     const t=Math.min(1,m.elapsed/(intro?1400:520));
     if(t===1){
       finishTurn(m.toYaw,m.toPitch);
     }else{
-      const f=travel(t,intro ? .22 : .38);
+      const f=intro?travel(t,.22):travel(t,.38,.35);
       yaw=m.from+m.arc*f;pitch=m.elev+(m.toPitch-m.elev)*f;
       center=m.fromCenter.map((x,i)=>x+(home[i]-x)*f);
+      zoom=m.fromZoom**(1-f);
     }
+  }
+  // A pause during a drag should not put a full raycast ahead of the next move.
+  function refineAfter(delay){
+    clearTimeout(settle);
+    settle=setTimeout(()=>{
+      settle=0;
+      if(!pointers.size&&!drag)refresh(false);
+    },delay);
   }
   function nextFrame(now){
     pending=0;
@@ -826,12 +837,14 @@ async function start(){
     // A slow frame during a turn must never start a full render.
     if(motion)pending=requestAnimationFrame(nextFrame);
     else if(fastFrame){
-      const refine=()=>{settle=setTimeout(()=>refresh(false),turning?80:190);};
       if(turning&&displayed){
         // HDR decoding may finish after the user has started another turn.
         endpoint=displayed;
-        displayed.then(()=>{if(endpoint===displayed)refine();});
-      }else refine();
+        displayed.then(()=>{
+          if(endpoint!==displayed)return;
+          endpoint=null;refineAfter(80);
+        });
+      }else refineAfter(turning?80:190);
     }
   }
   function refresh(fast=true){
@@ -869,7 +882,7 @@ async function start(){
     if(!intro&&motion?.toYaw===a&&motion.toPitch===b)return;
     interrupt();
     selectView(id);
-    if(yaw===a&&pitch===b&&center.every((x,i)=>x===home[i]))return;
+    if(yaw===a&&pitch===b&&zoom===1&&center.every((x,i)=>x===home[i]))return;
     if(reduced.matches){finishTurn(a,b);refresh(false);return;}
     turn(a,b);refresh();
   }
@@ -949,6 +962,7 @@ async function start(){
   };
   stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=e=>{
     if(!pointers.delete(e.pointerId))return;
+    if(!pointers.size&&fastFrame&&!pending&&!settle&&!endpoint)refresh(false);
     if(e.type==='pointerup' && withinTap(e) && !tap.afterPinch && hud.inert){
       restoredAt=performance.now();
       quiet();
@@ -994,7 +1008,11 @@ async function start(){
       if(!stopped)alert('Could not save the JPEG. Please try again.');
     }finally{save.disabled=false;}
   };
-  for(const id of Object.keys(presets))$(id).onclick=()=>preset(id);
+  for(const id of Object.keys(presets)){
+    // Leave time for the tap to complete before refining the previous view.
+    $(id).onpointerdown=()=>{if(settle)refineAfter(190);};
+    $(id).onclick=()=>preset(id);
+  }
   $('coverage').onpointerdown=()=>{if(motion)interrupt();};
   $('coverage').onclick=()=>{
     interrupt();

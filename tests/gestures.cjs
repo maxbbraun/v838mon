@@ -7,7 +7,7 @@ assert(begin>0&&end>begin);
 let hidden=false,calls=[],time=1000;
 const noop=()=>{},hud={inert:false},hide={},stage={setPointerCapture:noop,addEventListener(name,handler){this[name]=handler}};
 const touchWindow={addEventListener:stage.addEventListener};
-vm.runInNewContext(src.slice(begin,end),{stage,window:touchWindow,$:k=>({hide,hud})[k],interrupt:noop,refresh:noop,
+vm.runInNewContext(src.slice(begin,end),{stage,window:touchWindow,$:k=>({hide,hud})[k],interrupt:noop,refresh:noop,fastFrame:false,
   document:{body:{classList:{toggle:k=>{assert.equal(k,'quiet');return hidden=!hidden}}}},
   performance:{now:()=>time},canvas:{focus:noop},pan:()=>calls.push('pan'),dolly:()=>calls.push('zoom'),orbit:()=>calls.push('rotate'),clamp:x=>x});
 const send=(type,x=100,id=1,options={})=>stage['on'+type]({type,clientX:x,clientY:50,pointerId:id,pointerType:'touch',isPrimary:id===1,button:0,buttons:1,...options});
@@ -87,7 +87,7 @@ const camera=vm.runInNewContext([
   'const prior=true,stopped=false,hdr=null; fence=1; function draw(fast){readout(frame());return record(yaw,fast,pitch)}',
   loop,
   src.slice(src.indexOf('  function interrupt()'),end),
-  src.slice(src.indexOf('  for(const id of Object.keys(presets))$(id).onclick='),src.indexOf("  window.addEventListener('resize'")),
+  src.slice(src.indexOf('  for(const id of Object.keys(presets))',end),src.indexOf("  window.addEventListener('resize'")),
   '({snapshot,frame,readout,travel,restore})'
 ].join('\n'),{cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,...view.api,performance:{now:()=>time},
   document:{body:{classList:{contains:()=>false}},querySelectorAll:()=>buttons,addEventListener:noop},matchMedia:()=>({matches:false})});
@@ -97,14 +97,15 @@ function framing(){
   const {center,zoom}=camera.snapshot();
   return [...center,zoom,camera.frame(),camera.frame(800,1280)];
 }
-for(const ramp of [.22,.38]){
-  const at=t=>camera.travel(t,ramp);
+for(const [ramp,speed] of [[.22,0],[.38,.35]]){
+  const at=t=>camera.travel(t,ramp,speed);
   assert.equal(at(0),0);assert.equal(at(1),1);
-  assert(at(.001)<1e-7);
+  assert(speed?at(.001)>.0004:at(.001)<1e-7);
+  assert(1-at(.999)<1e-7);
   for(let i=1;i<=100;i++){
     const t=i/100;
     assert(at(t)>at((i-1)/100));
-    assert(Math.abs(at(t)+at(1-t)-1)<1e-12);
+    if(!speed)assert(Math.abs(at(t)+at(1-t)-1)<1e-12);
   }
 }
 const initial=framing();
@@ -166,15 +167,18 @@ assert(Math.abs(camera.snapshot().yaw)>1.5);
 compare();
 for(let i=0;i<24;i++){key('ArrowUp');assert.deepEqual(framing(),panned);}
 assert(camera.snapshot().pitch>1.5);
-const centered=[...cfg.center,...panned.slice(3)];
 for(const [shortcut,id,degrees] of [['2','oblique',-35],['3','side',90],['1','earth',0]]){
+  if(camera.snapshot().zoom===1)key('+');
+  let zoom=camera.snapshot().zoom;
   key(shortcut);
   assert.deepEqual(selected(),[id]);
   finishTurn(()=>{
     assert.deepEqual(selected(),[id]);
-    assert.deepEqual(framing().slice(3),centered.slice(3));
+    const z=camera.snapshot().zoom;
+    assert(z<zoom&&z>=1);
+    zoom=z;
   });
-  assert.deepEqual(framing(),centered);
+  assert.deepEqual(framing(),initial);
   assert.deepEqual(selected(),[id]);
   assert(Math.abs(camera.snapshot().yaw-degrees*Math.PI/180)<1e-9);
   // Pressing the current view still undoes a pan, with the same easing.
@@ -190,13 +194,21 @@ for(const [shortcut,id,degrees] of [['2','oblique',-35],['3','side',90],['1','ea
     assert.deepEqual(selected(),[id]);
     previous=d;
   });
-  assert.deepEqual(framing(),centered);
+  assert.deepEqual(framing(),initial);
+  // Zoom alone also enables a reset on the active button.
+  key('-');assert(camera.snapshot().zoom<1);
+  $(id).click();finishTurn();
+  assert.deepEqual(framing(),initial);
 }
 // A stalled GPU must neither advance the camera nor trigger a full draw.
 view.frames.length=0;
 key('1');view.step(time+=16);assert.equal(view.frames.length,0);
 key('3');
 assert.deepEqual(selected(),['side']);
+// A frame timestamp can precede the input. Even that first frame should
+// move visibly without skipping far into the turn.
+view.step(time-2);
+assert(camera.snapshot().yaw>.02&&camera.snapshot().yaw<.04);
 for(let i=0;i<10;i++)view.step(time+=16);
 const held=camera.snapshot().yaw;
 view.gl.clientWaitSync=()=>1;
@@ -247,6 +259,15 @@ decoded();assert(view.settling());
 delete view.api.display;
 view.step(time+=200);
 assert.deepEqual(view.frames.at(-1),[Math.PI/2,false,0]);
+// Holding a finger over the stage postpones full quality until release.
+down(120);move(155);view.step(time+=16);
+const heldFrames=view.frames.length;
+view.step(time+=300);
+assert.equal(view.frames.length,heldFrames);
+move(166);view.step(time+=16);
+assert.equal(view.frames.at(-1)[1],true);
+view.step(time+=300);up(166);view.step(time+=16);
+assert.equal(view.frames.at(-1)[1],false);
 console.log('Slow preset turns, delayed HDR refinement, GPU stalls and interruption passed.');
 // Unassigned letters and commands without a displayed button leave the view alone.
 const before=camera.snapshot();
@@ -254,7 +275,7 @@ for(const k of ['r','R','x','X'])win.keydown({key:k,target:canvas,preventDefault
 $('full').offsetWidth=0;
 win.keydown({key:'f',target:canvas,preventDefault:assert.fail});
 assert.deepEqual(camera.snapshot(),before);
-console.log('Orbit preserves pan. Presets recenter at the current zoom and stay selected through refinement.');
+console.log('Orbit preserves framing. Presets reset pan and zoom and stay selected through refinement.');
 
 for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 stops'],['detail','detail',0,5.52,.002,'2.762']]){
   const start=(min+max)/2;
@@ -278,7 +299,7 @@ for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 sto
   slider.stepUp(3);slider.oninput({target:slider});
   $(id+'Group').ondblclick({target:{}});assert.equal(+slider.value,start);
   assert.equal(camera.snapshot()[field],start);
-  assert.deepEqual(framing(),centered);
+  assert.deepEqual(framing(),initial);
 }
 // The same touch may also produce a native dblclick. Run each reset once.
 function tapTarget(group){
@@ -341,7 +362,7 @@ function opening({reduce=false,restored=false}={}){
   const pref=Object.assign(new EventTarget(),{matches:reduce});
   const {api,frames,step,gl}=renderer();
   const init=`const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
-    const home=cfg.center; let center=home.slice();
+    const home=cfg.center,pointers=new Map(); let center=home.slice(),zoom=1,drag=null;
     let yaw=0,pitch=0,motion=null,stopped=false,fastFrame=false,pending=0,settle=0,hdr=null,fence=1;
     function draw(fast){record(yaw,fast,pitch)}\n`;
   vm.runInNewContext(init+loop+'\nrefresh(false);',{
