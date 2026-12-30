@@ -521,7 +521,7 @@ async function start(){
   const defaultDetail=cfg.detail;
   let detail=defaultDetail;
   $('detail').value=detail;
-  let motion=0,pending=0,settle=0,fastFrame=false,first=true,fence=null;
+  let motion=null,pending=0,settle=0,endpoint=null,fastFrame=false,first=true,fence=null;
   const steps=2000,gap=8;
   let slice={axis:2,lo:0,hi:steps},drag=null;
   // Keep the star at the midpoint with a uniform light-year scale. The
@@ -754,19 +754,24 @@ async function start(){
   }
   syncSlice();
   try{hdr=highRange(()=>{if(!pending&&!settle)refresh(false);});}catch{}
-  // The opening orbit shares the interactive render loop. Cancel it on
-  // the first input without consuming the gesture.
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let intro=prior||reduced.matches?null:new AbortController();
-  let lastTurn=null,turnMs=0;
-  function endIntro(){
-    intro.abort();intro=null;fastFrame=false;
+  function turn(a,b){
+    const delta=a-yaw;
+    motion={from:yaw,elev:pitch,toYaw:a,toPitch:b,elapsed:0,last:intro?null:performance.now(),
+      arc:intro?2*Math.PI:Math.atan2(Math.sin(delta),Math.cos(delta))};
   }
+  function stopTurn(){
+    motion=null;
+    intro?.abort();intro=null;
+  }
+  // Cancel the opening orbit on the first input without consuming the gesture.
   if(intro){
+    turn(0,0);
     const stop=e=>{
-      endIntro();
+      stopTurn();
       // Avoid a full render between touching the control and releasing it.
-      refresh(e.type==='pointerdown'&&(stage.contains(e.target)||!!e.target.closest?.('#coverage')));
+      refresh(e.type==='pointerdown');
     };
     const options={capture:true,passive:true,signal:intro.signal};
     for(const type of ['pointerdown','wheel','keydown','click','input'])window.addEventListener(type,stop,options);
@@ -780,6 +785,19 @@ async function start(){
     const f=distance/(1-ramp);
     return t<.5?f:1-f;
   }
+  function advance(now){
+    // Only advance when we can draw. Limit angular jumps after a stall.
+    const m=motion;
+    if(m.last!==null)m.elapsed+=clamp(now-m.last,0,38);
+    m.last=now;
+    const t=Math.min(1,m.elapsed/(intro?1400:520));
+    if(t===1){
+      yaw=m.toYaw;pitch=m.toPitch;stopTurn();
+    }else{
+      const f=travel(t,intro ? .22 : .38);
+      yaw=m.from+m.arc*f;pitch=m.elev+(m.toPitch-m.elev)*f;
+    }
+  }
   function nextFrame(now){
     pending=0;
     if(stopped||document.hidden||gl.isContextLost())return;
@@ -788,34 +806,36 @@ async function start(){
     if(hdr?.current?.full || (fence && gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)){
       pending=requestAnimationFrame(nextFrame);return;
     }
-    if(intro&&lastTurn!==null){
-      // Limit angular jumps after a delayed frame.
-      turnMs+=Math.min(now-lastTurn,38);lastTurn=now;
-      const t=Math.min(1,turnMs/1400);
-      if(t===1){yaw=pitch=0;endIntro();}
-      else{
-        yaw=2*Math.PI*travel(t,.22);
-        fastFrame=true;
-      }
-    }
-    draw(fastFrame);
-    if(intro&&!stopped){
-      lastTurn??=now;
-      pending=requestAnimationFrame(nextFrame);
+    const turning=!!motion;
+    if(turning){advance(now);fastFrame=true;}
+    const displayed=draw(fastFrame);
+    if(stopped||pending)return;
+    // Show the destination at interactive quality before refining it.
+    // A slow frame during a turn must never start a full render.
+    if(motion)pending=requestAnimationFrame(nextFrame);
+    else if(fastFrame){
+      const refine=()=>{settle=setTimeout(()=>refresh(false),turning?80:190);};
+      if(turning&&displayed){
+        // HDR decoding may finish after the user has started another turn.
+        endpoint=displayed;
+        displayed.then(()=>{if(endpoint===displayed)refine();});
+      }else refine();
     }
   }
   function refresh(fast=true){
     if(stopped)return;
-    clearTimeout(settle);
+    clearTimeout(settle);settle=0;endpoint=null;
     fastFrame=fast;
-    settle=fast?setTimeout(()=>refresh(false),190):0;
     if(!pending)pending=requestAnimationFrame(nextFrame);
   }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden&&intro&&lastTurn!==null){yaw=pitch=0;endIntro();}
+    if(document.hidden&&motion){yaw=motion.toYaw;pitch=motion.toPitch;stopTurn();}
     if(!document.hidden)refresh(false);
   });
-  function interrupt(){cancelAnimationFrame(motion);motion=0;$('help').classList.add('fade');}
+  function interrupt(){
+    if(motion){stopTurn();refresh();}
+    $('help').classList.add('fade');
+  }
   function orbit(dx,dy){
     yaw-=dx*.006;pitch=clamp(pitch+dy*.006,-Math.PI/2,Math.PI/2);
   }
@@ -833,17 +853,12 @@ async function start(){
     return true;
   }
   function preset(id){
+    const [a,b]=presets[id].map(v=>v*D);
+    if(!intro&&motion?.toYaw===a&&motion.toPitch===b)return;
     interrupt();
-    const [a,b]=presets[id],start=performance.now(),from=yaw,elev=pitch;
-    const da=Math.atan2(Math.sin(a*D-yaw),Math.cos(a*D-yaw));
-    const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:520;
-    function tick(now){
-      const t=duration?clamp((now-start)/duration,0,1):1,f=travel(t,.38);
-      yaw=from+da*f;pitch=elev+(b*D-elev)*f;
-      if(t<1){refresh();motion=requestAnimationFrame(tick);}
-      else{yaw=a*D;pitch=b*D;refresh(false);motion=0;}
-    }
-    motion=requestAnimationFrame(tick);
+    if(yaw===a&&pitch===b)return;
+    if(reduced.matches){yaw=a;pitch=b;refresh(false);return;}
+    turn(a,b);refresh();
   }
   // Touch browsers may send a dblclick after two taps or omit it entirely.
   // Recognize touch pairs directly and leave mouse double-clicks to the browser.
@@ -900,22 +915,37 @@ async function start(){
   };
   stage.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;
+    let [ox,oy,od]=gesture();
+    // Keep both pinch anchors current even while ignoring touch jitter.
+    pointers.set(e.pointerId,[e.clientX,e.clientY]);
     if(withinTap(e))return;
-    tap=null;
-    const [ox,oy,od]=gesture();pointers.set(e.pointerId,[e.clientX,e.clientY]);
     const [x,y,d]=gesture();
-    if(od>0&&d>0){dolly(d/od,ox,oy);pan(x-ox,y-oy);}
+    if(tap){
+      // Start the drag at the edge of the dead zone.
+      const dx=x-tap.x,dy=y-tap.y,k=tap.radius/Math.hypot(dx,dy);
+      ox=tap.x+k*dx;oy=tap.y+k*dy;tap=null;
+    }
+    if(x===ox&&y===oy&&d===od)return;
+    if(pointers.size>1){
+      if(od>0&&d>0)dolly(d/od,ox,oy);
+      pan(x-ox,y-oy);
+    }
     else if(e.shiftKey||e.buttons===2||e.buttons===4)pan(x-ox,y-oy);
     else orbit(x-ox,y-oy);
     refresh();
   };
   stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=e=>{
     if(!pointers.delete(e.pointerId))return;
-    if(e.type==='pointerup' && withinTap(e) && hud.inert){
+    if(e.type==='pointerup' && withinTap(e) && !tap.afterPinch && hud.inert){
       restoredAt=performance.now();
       quiet();
     }
     tap=null;
+    if(e.pointerType==='touch'&&pointers.size===1){
+      // The remaining finger can start a drag, but cannot restore the controls.
+      const [[id,[x,y]]]=pointers;
+      tap={id,x,y,radius:8,afterPinch:true};
+    }
   };
   stage.addEventListener('wheel',e=>{
     tap=null;e.preventDefault();interrupt();
@@ -952,9 +982,7 @@ async function start(){
     }finally{save.disabled=false;}
   };
   for(const id of Object.keys(presets))$(id).onclick=()=>preset(id);
-  $('coverage').onpointerdown=()=>{
-    if(motion){interrupt();refresh(true);}
-  };
+  $('coverage').onpointerdown=()=>{if(motion)interrupt();};
   $('coverage').onclick=()=>{
     interrupt();
     coverage=!coverage;

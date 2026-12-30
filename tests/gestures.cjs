@@ -65,19 +65,32 @@ const buttons=Array.from(src.matchAll(/<button [^>]*aria-keyshortcuts="([^"]+)"[
 const canvas={clientWidth:390,clientHeight:844};
 Object.assign(stage,canvas);
 const cfg=JSON.parse(src.match(/const cfg=(.*?);/)[1]);
-let tick;
+const loop=src.slice(src.indexOf('  const reduced=matchMedia('),src.indexOf('  function interrupt()'));
+function renderer(){
+  let queued,timer;
+  const frames=[],gl={isContextLost:()=>false,TIMEOUT_EXPIRED:1,clientWaitSync:()=>0};
+  const api={gl,record(...frame){frames.push(frame);return api.display?.()},
+    requestAnimationFrame(fn){assert(!queued);queued=fn;return 1},
+    setTimeout(fn){assert(!timer);timer=fn;return 1},clearTimeout(){timer=null}};
+  function step(now){
+    if(!queued&&timer){const fn=timer;timer=null;fn();}
+    if(queued){const fn=queued;queued=null;fn(now);}
+  }
+  return {api,gl,frames,step,settling:()=>!!timer};
+}
+const view=renderer();
 const camera=vm.runInNewContext([
   src.slice(src.indexOf('  const D=Math.PI/180'),src.indexOf('  function draw(')),
   'function restore(prior){',
   src.slice(src.indexOf('  const saved=prior?.state;'),src.indexOf('  try{hdr=highRange')),
   '}',
-  src.slice(src.indexOf('  function travel('),src.indexOf('  function nextFrame(')),
+  'const prior=true,stopped=false,hdr=null; fence=1; function draw(fast){return record(yaw,fast,pitch)}',
+  loop,
   src.slice(src.indexOf('  function interrupt()'),end),
   src.slice(src.indexOf('  for(const id of Object.keys(presets))$(id).onclick='),src.indexOf("  window.addEventListener('resize'")),
   '({snapshot,frame,readout,travel,restore})'
-].join('\n'),{cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,refresh:noop,performance:{now:()=>time},
-  document:{body:{classList:{contains:()=>false}},querySelectorAll:()=>buttons},matchMedia:()=>({matches:false}),
-  requestAnimationFrame:fn=>{tick=fn;return 1},cancelAnimationFrame:noop});
+].join('\n'),{cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,...view.api,performance:{now:()=>time},
+  document:{body:{classList:{contains:()=>false}},querySelectorAll:()=>buttons,addEventListener:noop},matchMedia:()=>({matches:false})});
 const key=k=>win.keydown({key:k,target:canvas,preventDefault:noop});
 function framing(){
   const {center,zoom}=camera.snapshot();
@@ -103,10 +116,36 @@ Object.assign(stage,canvas);
 down();move(103);move(106);up(106);
 assert.equal(camera.snapshot().yaw,0);
 assert.deepEqual(framing(),initial);
+// Enter a pinch after a little drift. Lifting either finger leaves the
+// remaining touch free to move slightly without a zoom or orbit jump.
+for(const [released,remaining] of [[1,2],[2,1]]){
+  const x=remaining===1?148:198;
+  down(140);move(148);down(198,2);move(148);
+  up(released===1?148:198,released);
+  move(x+3,remaining);
+  assert.deepEqual(framing(),initial);
+  assert.equal(camera.snapshot().yaw,0);
+  move(x+9,remaining);
+  assert.equal(camera.snapshot().yaw,-.006);
+  move(x+8,remaining);up(x+8,remaining);
+  assert.equal(camera.snapshot().yaw,0);
+}
+// Only the part of the drag beyond the eight-pixel dead zone moves the camera.
+down(140);move(148);move(149);
+assert.equal(camera.snapshot().yaw,-.006);
+move(148);up(148);
+assert.equal(camera.snapshot().yaw,0);
 // Small mouse drags still allow fine adjustments.
 down(100,1,{pointerType:'mouse'});move(102,1,{pointerType:'mouse'});up(102);
 assert.equal(camera.snapshot().yaw,-.012);
-key('1');tick(time+520);
+function finishTurn(check=noop){
+  for(let i=0;i<33;i++){view.step(time+=16);check();}
+  const [yaw,fast,pitch]=view.frames.at(-1);
+  assert(fast&&view.settling());
+  view.step(time+=200);
+  assert.deepEqual(view.frames.at(-1),[yaw,false,pitch]);
+}
+key('1');finishTurn();
 function compare(){
   const before=camera.snapshot();
   for(const off of [true,false]){
@@ -127,10 +166,63 @@ for(let i=0;i<24;i++){key('ArrowUp');assert.deepEqual(framing(),locked);}
 assert(camera.snapshot().pitch>1.5);
 for(const [id,degrees] of [['2',-35],['3',90],['1',0]]){
   key(id);
-  for(const dt of [130,260,520]){tick(time+dt);assert.deepEqual(framing(),locked);}
+  finishTurn(()=>assert.deepEqual(framing(),locked));
   assert(Math.abs(camera.snapshot().yaw-degrees*Math.PI/180)<1e-9);
-  time+=520;
 }
+// A stalled GPU must neither advance the camera nor trigger a full draw.
+view.frames.length=0;
+key('1');view.step(time+=16);assert.equal(view.frames.length,0);
+key('3');
+for(let i=0;i<10;i++)view.step(time+=16);
+const held=camera.snapshot().yaw;
+view.gl.clientWaitSync=()=>1;
+for(let i=0;i<15;i++)view.step(time+=16);
+assert.equal(camera.snapshot().yaw,held);
+assert(!view.settling());
+view.gl.clientWaitSync=()=>0;
+view.step(time+=16);
+assert(camera.snapshot().yaw>held&&camera.snapshot().yaw-held<11*Math.PI/180);
+assert(view.frames.every(([,fast])=>fast));
+// Touching the stage during a second stall stops at the last rendered angle.
+view.gl.clientWaitSync=()=>1;
+view.step(time+=400);
+down();up();
+view.gl.clientWaitSync=()=>0;
+const stoppedAt=view.frames.at(-1)[0];
+view.step(time+=16);view.step(time+=200);
+assert.deepEqual(view.frames.at(-1),[stoppedAt,false,0]);
+key('3');finishTurn();
+// Irregular, slow frames through the longest turn between presets.
+view.frames.length=0;
+key('2');
+for(const dt of [96,84,113,268,83,580,92,67,91,69,102,74,86,120]){
+  view.step(time+=dt);
+  if(view.frames.length===5)key('2'); // Tapping again must not restart the turn.
+}
+assert.equal(view.frames.length,14);
+assert(view.frames.every(([a,fast],i,frames)=>{
+  const prev=i?frames[i-1][0]:Math.PI/2;
+  return fast&&a<prev&&prev-a<15*Math.PI/180;
+}));
+const rad=Math.PI/180,target=[-35*rad,true,-12*rad];
+assert.deepEqual(view.frames.at(-1),target);
+view.step(time+=200);
+assert.deepEqual(view.frames.at(-1),[target[0],false,target[2]]);
+// A delayed HDR preview must not refine a newer turn.
+let decoded;
+view.api.display=()=>({then(fn){decoded=fn;}});
+key('1');
+for(let i=0;i<14;i++)view.step(time+=80);
+assert(!view.settling());
+key('3');decoded();
+assert(!view.settling());
+for(let i=0;i<14;i++)view.step(time+=80);
+assert(!view.settling());
+decoded();assert(view.settling());
+delete view.api.display;
+view.step(time+=200);
+assert.deepEqual(view.frames.at(-1),[Math.PI/2,false,0]);
+console.log('Slow preset turns, delayed HDR refinement, GPU stalls and interruption passed.');
 // Unassigned letters and commands without a displayed button leave the view alone.
 const before=camera.snapshot();
 for(const k of ['r','R','x','X'])win.keydown({key:k,target:canvas,preventDefault:assert.fail});
@@ -219,28 +311,24 @@ for(const [prior,manual] of [[null,true],[null,false],[{state:camera.snapshot()}
 }
 
 // Run the opening camera loop against a simulated clock and GPU fence.
-const introSource=src.slice(src.indexOf('  const reduced=matchMedia('),src.indexOf('  function interrupt()'));
 function opening({reduce=false,restored=false}={}){
   const document=new EventTarget(),window=new EventTarget();
   const pref=Object.assign(new EventTarget(),{matches:reduce});
-  const frames=[];
-  let queued;
-  const gl={isContextLost:()=>false,TIMEOUT_EXPIRED:1,clientWaitSync:()=>0};
-  const init=`const D=Math.PI/180; let yaw=0,pitch=0,stopped=false,fastFrame=false,pending=0,settle=0,hdr=null,fence=1;
+  const {api,frames,step,gl}=renderer();
+  const init=`const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+    let yaw=0,pitch=0,motion=null,stopped=false,fastFrame=false,pending=0,settle=0,hdr=null,fence=1;
     function draw(fast){record(yaw,fast,pitch)}\n`;
-  vm.runInNewContext(init+introSource+'\nrefresh(false);',{
-    document,window,gl,stage:{contains:()=>false},prior:restored,matchMedia:()=>pref,clearTimeout,AbortController,
-    requestAnimationFrame(fn){assert(!queued);queued=fn;return 1},
-    record(...frame){frames.push(frame)},
+  vm.runInNewContext(init+loop+'\nrefresh(false);',{
+    document,window,...api,prior:restored,matchMedia:()=>pref,AbortController,
   });
-  const step=now=>{if(queued){const cb=queued;queued=null;cb(now)}};
   step(0);return {window,document,frames,step,gl,pref};
 }
 const lap=opening();
 for(let ms=16;ms<1400;ms+=16)lap.step(ms);
 assert(lap.frames.at(-1)[1]);
 lap.step(1400);lap.step(4200);
-const angles=lap.frames.slice(1,-1).map(([angle,fast])=>{assert(fast);return angle;});
+assert.deepEqual(lap.frames.at(-2),[0,true,0]);
+const angles=lap.frames.slice(1,-2).map(([angle,fast])=>{assert(fast);return angle;});
 assert(angles.length===87 && angles[0]>0 && angles[0]<.01 && angles.at(-1)>2*Math.PI-.01);
 assert(angles.every((angle,i)=>!i||angle>=angles[i-1]&&angle<=2*Math.PI));
 assert(lap.frames.every(([,,pitch])=>pitch===0));
@@ -255,7 +343,7 @@ for(const event of ['pointerdown','keydown','wheel','input','click','change']){
   assert(yaw>0&&fast&&pitch===0);
   (event==='change'?o.pref:o.window).dispatchEvent(new Event(event));
   o.step(1700);o.step(4800);
-  assert.equal(o.frames.length,3);
+  assert.equal(o.frames.length,event==='pointerdown'?4:3);
   assert.deepEqual(o.frames.at(-1),[yaw,false,pitch]);
 }
 const delayed=opening();
