@@ -1,4 +1,4 @@
-"""Verify the web and standalone models and their links to the observation tables."""
+"""Verify the web and standalone viewers, model data and source links."""
 
 import base64
 import csv
@@ -19,7 +19,25 @@ local = (offline / "V838 Explorer.html").read_bytes()
 readme = Path("README.md").read_text()
 density = Path("reconstruction/density/README.md").read_text()
 palette = Path("reconstruction/palette/README.md").read_text()
-intro = escape(readme.split("\n\n", 2)[1], quote=False)
+intro = readme.split("\n\n", 2)[1]
+articles = re.findall(r"\[([^\]]+)\]\(([^)]+)\)", intro)
+assert articles == [
+    ("V838 Monocerotis", "https://en.wikipedia.org/wiki/V838_Monocerotis"),
+    ("Hubble", "https://science.nasa.gov/mission/hubble/"),
+    ("light echo", "https://en.wikipedia.org/wiki/Light_echo"),
+    ("reconstruct", "https://en.wikipedia.org/wiki/Tomography"),
+]
+for label, url in articles:
+    intro = intro.replace(f"[{label}]({url})", f'<a href="{url}" target="_blank" rel="noopener noreferrer">{label}</a>')
+actions = {
+    "earth": "Earth", "oblique": "Oblique", "side": "Side", "coverage": "Interpolate",
+    "color": "Color", "star": "Star", "about": "About", "save": "Download",
+    "full": "Full screen (where available)", "hide": "Hide or show controls",
+}
+keys = dict(re.findall(r'^\| (.+?) \| `([A-Z0-9])` \|$', readme, re.M))
+buttons = dict(re.findall(r'<button [^>]*id="([^"]+)"[^>]*aria-keyshortcuts="([^"]+)"', site.decode()))
+assert buttons.keys() == actions.keys()
+assert {actions[k]: v for k, v in buttons.items()} == keys, "Keep the README shortcuts in sync"
 references = readme.split("\n## References\n", 1)[1]
 citations = re.findall(r"^\d+\. \[.*?\]\((https://[^)]+)\)", references, re.M)
 assert citations[0] == "https://archive.stsci.edu/missions-and-data/hst"
@@ -43,22 +61,38 @@ for doc in (site, local):
     preview = re.search(rb'<img id="preview" src="data:image/jpeg;base64,([^"]+)"', doc)
     assert preview and base64.b64decode(preview[1], validate=True) == (Path("web") / "preview.jpg").read_bytes()
     info = doc[doc.index(b'<dialog id="info"'):doc.index(b'</dialog>')].decode()
-    assert f"<p>{intro}</p>" in info
-    for label in ("Color", "Slice"):
+    sections = [
+        '<dialog id="info" aria-labelledby="heading">',
+        '<h1 id="heading"><span>V838 Monocerotis</span> <span>light echo tomography</span></h1>',
+        f"<p>{intro}</p>", '<div class="echoes"', '<h2>From time delay to depth</h2>',
+        '<h2>From brightness to dust density</h2>', '47 brightness maps',
+        '<h2 id="viewer-controls">Viewer controls</h2>',
+        '<ul class="guides" aria-labelledby="viewer-controls">', '</ul>', '<footer>',
+        '<strong id="sources">Source code</strong>', '<strong id="refs">References</strong>',
+    ]
+    positions = [info.index(section) for section in sections]
+    assert positions == sorted(positions), "Check the order of the About sections"
+    guides = info.split('<ul class="guides"', 1)[1].split('</ul>', 1)[0]
+    rows = re.findall(r'<li><strong>([^<]+)</strong> ([^<]+)</li>', guides)
+    assert [name for name, _ in rows] == ["Interpolate", "Color", "Star", "Exposure", "Contrast", "Slice"]
+    for label, text in rows:
         description = re.search(rf"^- \*\*{label}\*\* (.+)$", readme, re.M)[1]
-        assert f"<p><b>{label}</b> {escape(description, quote=False)}</p>" in info
+        assert text == escape(description, quote=False), f"Keep {label} in sync with the README"
     assert re.findall(r'title="(Hubble composite, [^"]+)"', info) == labels
     formulas = re.findall(r'<annotation encoding="application/x-tex">(.*?)</annotation>', info)
     assert len(formulas) == 3 and all(f"$${formula}$$" in density for formula in formulas), (
         "Keep the viewer equations in sync with the density README"
     )
+    sources = info.split('aria-labelledby="sources"')[1].split('</div>')[0]
+    assert re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', sources) == [
+        ("https://github.com/maxbbraun/v838mon", "GitHub")
+    ]
     refs = info.split('aria-labelledby="refs"')[1].split('</div>')[0]
     links = re.findall(r'href="([^"]+)"', refs)
     assert links == citations, "Keep the viewer and README references in the same order"
     assert re.findall(r'title="[^"]+ \((\d{4})\) · ', refs) == paper_years, (
         "Use the journal publication years from the README in the paper tooltips"
     )
-    assert 'reconstruction/palette#reference-samples' in info
     assert program_list in info
 
 assert len(images) == 6
@@ -90,7 +124,7 @@ for name, count in [("Observations.csv", 78), ("Light-curves.csv", 120)]:
         assert len(list(csv.DictReader(f))) == count
     for directory, doc in ((web, site), (offline, local)):
         assert not (directory / name).exists()
-        assert f'href="{target}"'.encode() in doc
+        assert f'href="{target}"'.encode() not in doc
 
 parts = json.loads(re.search(rb'const manifest=(.*?);', site).group(1))
 if not Path("build/model").is_dir():

@@ -1,28 +1,52 @@
 # V838 Monocerotis
 
-The star V838 Monocerotis erupted as a luminous red nova in 2002. Hubble followed its light echo through 2012 as the flash illuminated successive layers of dust. Here we combine 23 sets of images to show the cloud as if it were lit all at once.
+The star [V838 Monocerotis](https://en.wikipedia.org/wiki/V838_Monocerotis) erupted as a luminous red nova in 2002. [Hubble](https://science.nasa.gov/mission/hubble/) followed its expanding [light echo](https://en.wikipedia.org/wiki/Light_echo) through 2012 as the flash illuminated dust that already surrounded the star. We [reconstruct](https://en.wikipedia.org/wiki/Tomography) the cloud in 3D from 23 sets of images and show it as if it were lit all at once.
 
 [![The V838 Monocerotis viewer showing the reconstructed dust cloud from Earth, with camera, exposure, contrast and slice controls](docs/viewer.jpg)](https://v838mon.cloud)
 
 ## Run the viewer
 
-[Explore the hosted site](https://v838mon.cloud). The first visit downloads about 53 MB of model data.
+[Explore the hosted site](https://v838mon.cloud). The first visit downloads about 54 MB of model data.
 
-Drag or use the arrow keys to orbit. Scroll, pinch or press **+** or **−** to zoom. To pan, Shift-drag or drag with two fingers. Choose **Earth**, **Oblique** or **Side** for a preset view. Tap the view or press **Esc** to restore hidden controls.
+Drag to orbit. Scroll or pinch to zoom. To pan, hold **Shift** while dragging or drag with two fingers. Choose **Earth**, **Oblique** or **Side** for a preset view.
 
-- **Interpolate** shows the full reconstruction. Turn it off to dim dust where the observations are sparse. Try this in **Side** view.
-- **Color** switches between grayscale and a palette fitted to Hubble composites. We estimate colors from three filters and a model of how dust scatters light, then adjust color balance and saturation for display.
+Double-click a slider or its label to reset it. Double-click the view to hide the controls. Click or tap to bring them back.
+
+- **Interpolate** shows the full reconstruction. We fill gaps by smoothing the dust density between observed layers of the cloud. Turn it off to dim poorly sampled regions.
+- **Color** switches between grayscale and a palette fitted to Hubble composites. We model dust scattering in three filters and manually adjust the colors for display.
 - **Star** marks V838 Monocerotis. The halo and diffraction spikes are illustrative.
 - **Exposure** adjusts the overall brightness of the cloud.
 - **Contrast** brings out detail by increasing local differences in brightness.
-- **Slice** isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). Drag either end to resize it or the white bar to move it. The center tick marks the star.
-- **Download** (D) saves a JPEG with the site link and your view settings in its metadata.
+- **Slice** isolates a layer along X (east to west), Y (south to north) or Z (toward Earth). Drag either end to resize it or the white bar to move it.
+- **Download** saves a JPEG with the site link and your view settings in its metadata.
 
 Both the viewer and saved images support [HDR](reconstruction/palette/#display).
 
+<details>
+<summary>Keyboard shortcuts</summary>
+
+| Action | Key |
+| --- | --- |
+| Earth | `1` |
+| Oblique | `2` |
+| Side | `3` |
+| Interpolate | `E` |
+| Color | `C` |
+| Star | `S` |
+| About | `I` |
+| Download | `D` |
+| Full screen (where available) | `F` |
+| Hide or show controls | `H` |
+| Orbit | Arrow keys |
+| Zoom | `+` or `−` |
+| Adjust a focused slider | Arrow keys, with `Shift` for finer steps |
+| Close About, restore hidden controls or clear a slice | `Esc` |
+
+</details>
+
 ### Run locally
 
-Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/volume/model.zip) into `build/` and leave it zipped. From the repository root, run these commands with Python 3.
+Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/cloud/model.zip) into `build/` and leave it zipped. From the repository root, run these commands with Python 3.
 
 ```sh
 python3 build.py
@@ -39,9 +63,9 @@ We assume stationary dust, an outburst equally bright in all directions, single 
 
 | Stage | How it works |
 | --- | --- |
-| [Observations](reconstruction/observations/) | We align [78 Hubble image products](data/Observations.csv) from 23 groups and mask stars and detector artifacts. Four groups contribute a separate blue map, giving 27 brightness maps for the density fit. |
-| [Density](reconstruction/density/) | We use the [outburst light curves](data/Light-curves.csv) to predict the echo. We alternate between smoothing the density across surfaces of equal delay and adjusting it to match the images. |
-| [Color](reconstruction/color/) | We compare measured and predicted brightness ratios across three filters, giving more weight to the dust layers that contribute the most light. Where measurements are sparse, the dust model has more influence. |
+| [Observations](reconstruction/observations/) | We align [78 Hubble image products](data/Observations.csv) from 23 groups to make 47 brightness maps. We mask stars and detector artifacts and give less weight to regions affected by stellar halos. |
+| [Density](reconstruction/density/) | We use the [outburst light curves](data/Light-curves.csv) to predict the echo in each filter. We alternate between smoothing the density across surfaces of equal delay and adjusting it to match the images. |
+| [Color](reconstruction/color/) | We compare measured and predicted brightness ratios across three filters and use the differences to refine both density and color. Where measurements are sparse, the dust scattering model has more influence. |
 | [Palette](reconstruction/palette/) | We fit the palette to diffuse regions in [six published Hubble composites](reconstruction/palette/#reference-samples), then adjust color balance and saturation for display. |
 
 ### Build the model
@@ -56,7 +80,6 @@ mkdir -p build
 cd build
 python ../reconstruction/observations/run.py
 python ../reconstruction/density/run.py
-python ../reconstruction/color/run.py
 cd ..
 python build.py
 ```
@@ -89,7 +112,7 @@ The [Publish website](.github/workflows/pages.yml) workflow builds and tests the
 <details>
 <summary>Deployment setup</summary>
 
-Pushes to `main`, including merged pull requests, trigger deployment when they change `web/`, `build.py`, this README, the tests or the workflow. The [build script](build.py) verifies the checksum of the [model archive](https://github.com/maxbbraun/v838mon/releases/tag/volume).
+Pushes to `main`, including merged pull requests, trigger deployment when they change `web/`, `build.py`, this README, the tests or the workflow. The [build script](build.py) verifies the checksum of the [model archive](https://github.com/maxbbraun/v838mon/releases/tag/cloud).
 
 Restrict the `cloudflare-pages` environment to `main`. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The token needs Pages Edit permission. Set the repository variable `CLOUDFLARE_PAGES_ENABLED` to `true` to publish.
 

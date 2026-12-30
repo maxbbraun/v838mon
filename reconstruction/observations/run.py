@@ -23,7 +23,7 @@ def folder(row):
     if row["instrument"] == "WFPC2":
         return Path("work/wf")
     if row["product"].startswith("f435w"):
-        return Path("work/blue-early/fits" if row["density_input"] == "yes" else "work/blue-late/fits")
+        return Path("work/blue-early/fits" if row["initial_density_input"] == "yes" else "work/blue-late/fits")
     return Path("work/fits")
 
 

@@ -54,7 +54,7 @@ def visits():
     return rows
 
 
-def response(n, nz, rows):
+def timing(rows):
     """Use the density solver's time response for each individual filter."""
     # The density solver uses 0 for F814W, 1 for F606W and a negative flag for F435W.
     parts = [
@@ -68,7 +68,11 @@ def response(n, nz, rows):
         count = len(row["mjd"])
         matrix[j, start:start + count] = 1 / count
         start += count
-    return model.Timed(n, nz, SimpleNamespace(rows=rows, parts=parts, matrix=matrix))
+    return SimpleNamespace(parts=parts, matrix=matrix)
+
+
+def response(n, nz, rows):
+    return model.Timed(n, nz, timing(rows))
 
 
 def smooth(array):
@@ -77,7 +81,7 @@ def smooth(array):
     return cv2.GaussianBlur(reduced, (0, 0), 1.0)
 
 
-def measure(rows, rays):
+def measure(rows, rays, masks=None):
     """Return the residual log ratios and detection weights on a common mask."""
     predictions = response(1800, 1080, rows).project(rays)
     radius = model.sky(360)
@@ -85,7 +89,7 @@ def measure(rows, rays):
     for j, row in enumerate(rows):
         visit = row["index"]
         obs = np.load(row["path"]).astype("f")
-        mask = np.load(row["mask"]).astype("f")
+        mask = np.load(row["mask"]).astype("f") if masks is None else masks[j]
         pred = predictions[:, :, j]
         if row["band"] == 0:
             ref, ref_mask, ref_pred, ref_noise = obs, mask, pred, row["noise"]

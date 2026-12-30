@@ -15,7 +15,7 @@ WEB = ROOT / "web"
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 SITE_URL = "https://v838mon.cloud"
-RELEASE_SHA256 = "bf331d91a0e0c5eaba695ed5ff379d90cbe31b27d353a0b4d7a1f7f048d053d1"
+RELEASE_SHA256 = "15a626e931777566cf40b3646573bb6aefa721300a3dc475baa37e4152107148"
 SIZES = {"data": 1200**2 * 360, "sampling": 360**3, "bandRatios": 360**3 * 2}
 
 
@@ -58,12 +58,14 @@ def template(scale):
         css = css.replace(path.name, "data:font/woff2;base64," + base64.b64encode(path.read_bytes()).decode())
     html = (WEB / "viewer.html").read_text()
     readme = (ROOT / "README.md").read_text()
-    intro = readme.split("\n\n", 2)[1]
-    fields = dict(INTRO=escape(intro, quote=False), FONTS=css,
+    intro = escape(readme.split("\n\n", 2)[1], quote=False)
+    intro = re.sub(r"\[([^\]]+)\]\((https://[\w./-]+)\)",
+                   r'<a href="\2" target="_blank" rel="noopener noreferrer">\1</a>', intro)
+    fields = dict(INTRO=intro, FONTS=css,
                   CONFIG=json.dumps(cfg), COEFFICIENTS=coefficients,
                   PREVIEW=base64.b64encode((WEB / "preview.jpg").read_bytes()).decode(),
                   SRGB=base64.b64encode((WEB / "sRGB.icc").read_bytes()).decode())
-    for label in ("Color", "Star", "Exposure", "Contrast", "Slice"):
+    for label in ("Interpolate", "Color", "Star", "Exposure", "Contrast", "Slice"):
         description = readme.split(f"- **{label}** ", 1)[1].splitlines()[0]
         fields[label.upper()] = escape(description, quote=False)
     for key, name in (("CSS", "style.css"), ("LOADER", "load.js"),

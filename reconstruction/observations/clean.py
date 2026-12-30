@@ -10,6 +10,14 @@ c = (N - 1) / 2
 u = (np.arange(N, dtype='f') - c) * 0.1
 r = np.hypot(u[None, :], u[:, None])
 
+# Bright field stars in arcseconds west and north of V838 Mon.
+BRIGHT_STARS = (
+    (-39.5, -15.4), (-18.6, -13.4), (74.5, -11.65), (15.75, -23.6),
+    (-15, 12.1), (15.7, 34.42), (-25.95, 29.15), (-38.95, 36.32),
+    (-25.1, 1.22), (-9.9, 1.4), (-39.4, 74.1), (46.9, -33.4),
+    (72.55, -24.7), (55.6, 17.8),
+)
+
 
 def filter_overlap(red, visible):
     """Sky samples used to match the integrated F606W and F814W signals."""

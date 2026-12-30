@@ -34,7 +34,7 @@ def save_support(row, weights):
 
 
 def acs_visit(bands, stars):
-    """Preserve the per-filter maps for color before mixing the density target."""
+    """Keep each filter map and prepare a blend for the initial density estimate."""
     row, image, support = acs.reduce_band(bands["f814w"], stars)
     valid, outer = acs.assembly_mask(row)
     save_support(row, support * (valid * outer))
@@ -68,7 +68,7 @@ def reduce_observations(inputs):
         if row["instrument"] == "WFPC2":
             wf[visit] = path
         elif band == "f435w":
-            (early_blue if row["density_input"] == "yes" else late_blue).append(path)
+            (early_blue if row["initial_density_input"] == "yes" else late_blue).append(path)
         else:
             # Adjacent pointings within these two visits form one calibrated mosaic.
             group = visit[:4] if visit.startswith(("j8wt", "j955")) else visit
@@ -94,7 +94,7 @@ def reduce_observations(inputs):
         records.append(row)
     records.sort(key=lambda record: record["mjd"])
 
-    # The density solver applies the F435W gain itself. The color fit uses
+    # The initial density estimate uses the gains below. The color fit uses
     # the four paired 2002 blue maps before scaling and six later groups.
     for row in blue.early(early_blue):
         row.update(visible_weight=-1.0, blue=True, gain=15.6 if row["polarized"] else 18.5)
@@ -103,7 +103,7 @@ def reduce_observations(inputs):
     blue.late(late_blue, stars)
 
     used = [f for row in records for f in row["files"] + row.get("secondary", {}).get("files", [])]
-    expected = [path.name for row, path in inputs if row["density_input"] == "yes"]
+    expected = [path.name for row, path in inputs if row["initial_density_input"] == "yes"]
     assert len(records) == 27 and len(used) == 67 and sorted(used) == sorted(expected)
     (TARGETS.parent / "observations.json").write_text(json.dumps(records, indent=2))
-    print("Calibrated 27 density targets, 32 ACS red/visible maps and 11 ACS blue maps.")
+    print("Calibrated 47 maps (32 ACS red/visible, 11 ACS blue, 4 WFPC2) and 27 initial targets.")

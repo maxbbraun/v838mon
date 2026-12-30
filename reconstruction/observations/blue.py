@@ -1,4 +1,4 @@
-"""F435W reductions. The 2002 visits enter the fit and later visits constrain color."""
+"""Reduce F435W imaging and polarizer sets to blue intensity maps and weights."""
 import json
 import hashlib
 from pathlib import Path

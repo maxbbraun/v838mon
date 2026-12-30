@@ -1,4 +1,4 @@
-"""Fit the dust density and encode the web volume. Run from build/ after reducing the Hubble images."""
+"""Fit the density and color of the dust. Run from build/ after reducing the Hubble images."""
 import argparse
 import gzip
 from io import BytesIO
@@ -14,6 +14,7 @@ from compiler import compile_shared
 from pulse import pulse
 
 src = Path(__file__).resolve().parent
+sys.path[:0] = [str(src.parent / name) for name in ("observations", "color")]
 base = Path("work/density")
 color = Path("work/color")
 web = Path("model")
@@ -25,6 +26,7 @@ def prepare():
     np.savez("work/light/light.npz", **pulse())
     compile_shared([src/name for name in ("response.cpp", "steer.cpp", "raster.cpp")],
                    base/"density.so")
+    compile_shared(src.parent/"color/chroma.cpp", color/"chroma.so")
     cv2.setNumThreads(2)
 
 
@@ -68,6 +70,7 @@ def encode_emissivity(raw):
 
 
 def pack():
+    from pack import pack as pack_color
     raw = np.load(base/"web.npy", mmap_mode="r")
     support = np.load(base/"support.npy", mmap_mode="r")
     assert raw.shape == (360, 1200, 1200) and raw.dtype == np.float32
@@ -83,6 +86,7 @@ def pack():
     print(f"data.gz  {len(data):,} bytes")
     (web/"emissivityScale.json").write_text(json.dumps({"encoding": "cbrt-delta", "scale": scale})+"\n")
     print("Emissivity scale", scale)
+    pack_color()
 
 
 def check_pulse_response(m):
@@ -116,8 +120,41 @@ def check_pulse_response(m):
         np.testing.assert_allclose(actual, expected, rtol=.002)
 
 
+def check_filters():
+    """Recover a known gain without using masked pixels or changing shared detail."""
+    from filters import relative_gain, shared_detail
+    from color_pairs import timing
+    from halos import confidence
+
+    rows = [dict(mjd=[1., 2.], band=0), dict(mjd=[3.], band=1), dict(mjd=[4.], band=2)]
+    timed = timing(rows)
+    np.testing.assert_array_equal(timed.matrix, [[.5, .5, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+    assert [part["visible_weight"] for part in timed.parts] == [0, 0, 1, -1]
+
+    red = np.array([2., 3., 4., 0.])
+    band = np.array([.5, 2., 1., 0.])
+    observed = band / 8
+    observed[2] = 100.
+    good = np.array([True, True, False, False])
+    gain = relative_gain(red, observed, red, band, good)
+    np.testing.assert_allclose(observed[good] * gain, band[good])
+    obs = dict(visible_weight=.25, relative_gain=2.)
+    detail = shared_detail(obs, np.array([0., 5., 8., 2.]), good, red, band)
+    np.testing.assert_allclose(detail, [.77, 1.23, 1., 1.])
+
+    # A strong halo suppresses support. Masked pixels stay excluded.
+    mask = np.ones((15, 15), "f")
+    mask[:, 0] = 0
+    image = np.zeros_like(mask)
+    np.testing.assert_array_equal(mask * confidence(0., image, 1., mask), mask)
+    half = mask * confidence(1.5, image, 1., mask)
+    assert half[7, 0] == 0 < half[7, 1] < half[7, 5] == .5
+    np.testing.assert_array_equal(mask * confidence(3., image, 1., mask), 0.)
+
+
 def smoke(m):
     check_pulse_response(m)
+    check_filters()
     # A synthetic two-product measurement. A unit field projects to its
     # normalization and should remain stationary under the row update.
     parts = [dict(mjd=53040., visible_weight=0.), dict(mjd=53041., visible_weight=1.)]
@@ -171,14 +208,14 @@ def smoke(m):
     expected[1, 2, 2] = round(255*np.cbrt(1.4/scale))
     expected[2, 1:-1, 1:-1] = round(255*np.cbrt(.125/scale))
     np.testing.assert_array_equal(np.cumsum(delta, axis=0, dtype=np.uint8), expected)
-    print("Projection, update, interpolation, raster and web encoding checks passed.")
+    print("Projection, filter calibration, masks, interpolation, raster and encoding checks passed.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Compile and test with synthetic data")
-    mode.add_argument("--pack-only", action="store_true", help="Repack existing web.npy and support.npy")
+    mode.add_argument("--pack-only", action="store_true", help="Repack emissivity, sampling and color arrays")
     args = parser.parse_args()
     if args.pack_only:
         pack()
@@ -188,18 +225,9 @@ def main():
     if args.check:
         smoke(m)
         return
-    sys.path.insert(0, str(src.parent/"observations"))
-    from clean import filter_overlap
-    data = m.Data()
-    # Hold the filter gains fixed within each linear solve.
-    for step in range(3):
-        if step:
-            data.match_filters(rays, filter_overlap)
-            del rays
-        y, w = data.make(save_support=step == 2)
-        rays = m.solve(data, y, w)
-        del y, w
-    del data
+    from filters import reconstruct
+    rays, codes = reconstruct()
+    np.save(color/"colors.npy", codes)
     np.save(color/"rays.npy", rays)
     density, emissivity = raster(m, rays)
     del rays

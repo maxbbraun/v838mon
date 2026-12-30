@@ -12,7 +12,7 @@ This checks the fitted coefficients against [web/palette.json](../../web/palette
 
 ## Reference samples
 
-We used field stars to align the composites and compared diffuse regions with the predicted echo for each date on a grid spaced at 0.5 arcseconds. The samples exclude the central star, poorly covered regions and extreme display values. The 61,929 pairs in [samples.npz](samples.npz) are sufficient to reproduce the fit. Repeating the alignment requires the original images linked below.
+We used field stars to align the composites and compared diffuse regions with the predicted echo for each date on a grid spaced at 0.5 arcseconds. The samples exclude the central star, poorly covered regions and extreme display values. We keep this calibration set fixed when fitting the dust volume. The 61,929 pairs in [samples.npz](samples.npz) are sufficient to reproduce the fit. Repeating the alignment requires the original images linked below.
 
 | Hubble observations (UTC) | Composite | Samples |
 | --- | --- | ---: |

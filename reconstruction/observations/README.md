@@ -1,6 +1,6 @@
 # Hubble products to sky maps
 
-The reconstruction uses 78 Hubble image products from 23 observation groups. A group can span several dates or telescope pointings. The [density fit](../density/README.md) uses 67 products and the [color fit](../color/README.md) uses 61, with 50 in common.
+The [density fit](../density/README.md) uses all 78 Hubble image products from 23 observation groups. A group can span several dates or telescope pointings. The inventory marks the 67 products used for the initial density estimate (`initial_density_input`) and the 61 used to estimate [color from paired filters](../color/README.md) (`color_input`). Fifty products contribute to both steps.
 
 ## Download and reduce the observations
 
@@ -29,33 +29,73 @@ Keep the verified FITS files for the later stages. The inventory gives the UTC s
 
 The reduction uses the World Coordinate System in each FITS header to center the maps on V838 Monocerotis at right ascension 106.02009229° and declination −3.84740247°. Each grid has 1,800 × 1,800 samples spaced 0.1 arcsecond apart. Row indices increase northward and column indices westward.
 
-Four groups from 2002 contribute a separate blue map, giving 27 brightness maps for the density fit. The color fit uses the individual filter maps.
+The final density fit uses 47 brightness maps. The Advanced Camera for Surveys (ACS) supplies 18 in F814W, 14 in F606W and 11 in F435W. The Wide Field and Planetary Camera 2 (WFPC2) supplies four more. The color fit uses the 38 ACS maps from the 14 groups with more than one filter.
 
 ### ACS images in F606W and F814W
 
-For the Advanced Camera for Surveys (ACS), [`clean.py`](clean.py) and [`acs.py`](acs.py) subtract sky and stellar halos and mask stars, diffraction spikes and detector outliers. Fourteen of the 18 F814W maps have a matching F606W map. The December 1 and 16, 2005 observations each contribute one direct F606W image.
+[`clean.py`](clean.py) and [`acs.py`](acs.py) subtract the sky background and mask stars, diffraction spikes and detector outliers. After 2002 they also subtract an estimate of the halo around V838 Monocerotis. The December 1 and 16, 2005 observations each contribute one direct F606W image.
 
-For the paired maps, [`assemble.py`](assemble.py) [matches the filter totals](../density/#combining-filters) and combines the maps with an F606W weight of 32%, reduced to 10% or 20% for polarizer images. [`detail.py`](detail.py) compares the two filters at four angular scales and restores detail where the residuals agree.
+For the initial estimate, [`assemble.py`](assemble.py) [matches the filter totals](../density/#combining-filters) in each pair and combines the maps with an F606W weight of 32%, reduced to 10% or 20% for polarizer images. [`detail.py`](detail.py) compares the two filters at four angular scales and restores detail where the residuals agree. The final fit uses separate maps for each filter and applies the shared detail correction to both.
+
+<details>
+<summary>Image cleaning and shared detail</summary>
+
+We average 2 × 2 native pixels, subtract the median sky outside the echo and scale the count rates by the header’s `PHOTFLAM` divided by a reference value for each filter. The reference values are $7.0\times10^{-20}$ for F814W, $7.8\times10^{-20}$ for F606W and $3.0\times10^{-19}$ for F435W, in flux density per unit count rate. These set convenient internal units. We match the filters separately in the [density fit](../density/#combining-filters).
+
+We detect point sources in the September 2006 F814W image by subtracting two Gaussian smooths. The mask radius depends on peak strength and observation date. We also mask bright stars by hand, trace spikes using the telescope orientation and exclude the saturated center and eight fixed regions in the post-2002 images. We reject outliers against a 5 × 5 median in each product, average accepted samples and check again for extended outliers on 11 × 11 and 23 × 23 pixel scales.
+
+After refining the sky estimate, we use the 14th percentile in 1″ rings to estimate the halo of V838 Monocerotis. In the post-2002 images we subtract 73% of the smoothed nonnegative profile, tapering the correction to zero at 16″ or 32″ for the late observations. We smooth faint regions more than bright ones, subtract 0.7 times the estimated noise, clip negative brightness to zero and taper the edges of the field and echo.
+
+To retain small features, we compare the cleaned maps with a second reduction using a shared star mask and radial fits to bright stars. We difference Gaussian smooths at successive widths of 0.052″, 0.13″, 0.28″, 0.58″ and 1.15″. At each scale we keep excess structure only where both filters agree in sign, using local covariance, noise and coverage to set its weight. We remove broad drift and center the correction to preserve total brightness. The [individual filter fit](../density/#combining-filters) limits the shared correction to ±23%.
+
+</details>
 
 ### Blue ACS images in F435W
 
-[`blue.py`](blue.py) uses field stars to estimate the relative gains of the F435W polarizers. Averaging the corrected images at three analyzer angles estimates total intensity. The density fit scales the five 2002 maps by empirical factors of 15.6 for polarizer sets and 18.5 for direct images, with a maximum fit weight of 0.26. The color fit uses the four maps with F814W counterparts before this scaling, plus six later maps.
+[`blue.py`](blue.py) uses field stars to estimate the relative gains of the F435W polarizers. Averaging the corrected images at three analyzer angles estimates total intensity. The initial fit scales the five 2002 maps by empirical factors of 15.6 for polarizer sets and 18.5 for direct images. The final fit keeps this scale for the unpaired April 2002 map and uses F814W counterparts to calibrate the other ten blue maps.
+
+For 2002 we detect stars in the median of the three direct blue images. The masks exclude the central 1.7″ in polarizer sets and 2.7″ in direct images, a dark detector trail in October, and the sky beyond the echo. In 2004–05 we use the red star list and detect additional peaks in blue. The central mask grows to 5.8″ in 2004 and 7.5″ in 2005. We subtract the local sky, reject outliers and smooth according to the signal strength. We subtract 0.6 times the estimated noise and clip negative values to zero.
 
 ### Wide Field and Planetary Camera 2
 
 Four WFPC2 maps contribute to the density fit. The February 2007 map combines four F814W pointings. The color fit uses ACS images only.
 
-[`wfpc2.py`](wfpc2.py) estimates the sky separately for each usable chip. The inventory’s `photometricUnit` reproduces the science header’s `BUNIT` value of `counts`. The drizzle output keyword `D001OUUN` is `cps`, so we treat these mosaics as count rates without dividing by exposure time again. We use `PHOTFLAM` for flux calibration and correct for pixel area relative to a 0.05 arcsecond pixel. The four combined maps track which products contributed at each pixel.
+[`wfpc2.py`](wfpc2.py) estimates the sky separately for each usable chip. The inventory’s `photometricUnit` reproduces the science header’s `BUNIT` value of `counts`. The drizzle output keyword `D001OUUN` is `cps`, so we treat these mosaics as count rates without dividing by exposure time again. We use `PHOTFLAM` for flux calibration and correct for pixel area relative to a 0.05 arcsecond pixel. We mask stars and chip edges, subtract empirical stellar wings and reject outliers before combining the pointings. Each pixel retains a record of the products contributing to its average. The three F606W maps use the F814W-to-F606W gain from the September 2006 ACS pair.
 
 ### Masks and uncertainty
 
 The reduction fills masked areas to give the smoothing filters local context. The fit excludes unsupported pixels and requires all three analyzer angles for polarizer sets. The resulting maps estimate relative brightness. We do not infer polarization or absolute flux from them. Nearby samples can share noise. The masks rely on the calibrated mosaics alone, without the separate detector quality extensions.
 
+### Stellar halos
+
+Light from bright field stars can extend beyond the masks. After the initial density and color estimates, [`halos.py`](halos.py) reduces the weight of pixels near 14 such stars. This leaves image values unchanged and cannot restore excluded pixels.
+
+We apply these weights to the 38 paired ACS maps for density and color, and to the unpaired April 2002 blue map for density. The four F814W maps without companion filters and the WFPC2 maps keep their original masks. For the six 2004–2005 blue maps, the density fit then caps each mask value at the larger of the two corresponding F814W and F606W mask values.
+
+<details>
+<summary>Estimating the halo weights</summary>
+
+We estimate a radial profile for each star and filter from 41 aligned ACS products from 2004–2006. We use the same `PHOTFLAM` scaling as the reduced maps and take the median across images in each group and filter. We measure the median brightness in 16 sectors of each 0.5″ annulus and subtract the background at 7″ and 7.5″ in each sector.
+
+We take the median across sectors, then across three periods — February 2004, October 2004 and the median over 2005–2006. We fit a nonnegative profile that decreases or stays constant with radius. Persistent dust structures can bias these estimates. We reuse the profiles for 2002, when the polarizers could also change the halos.
+
+For each map we sum the estimated halos and smooth both that sum and the measured image with a Gaussian of standard deviation 0.25″. We compare the smoothed halo brightness $H$ with the map noise $\sigma$ and the smoothed local brightness $I$.
+
+$$q=\frac{H}{\sqrt{\sigma^2+(0.2I)^2}}$$
+
+We multiply the existing mask by
+
+$$[1-S((q-0.5)/2)]\,[1-(1-S(d/0.5))S(q/0.5)].$$
+
+Here $d$ is the distance in arcseconds to the nearest excluded pixel. The smooth transition $S(x)=t^2(3-2t)$ uses $t$ equal to $x$ clipped to the interval from zero to one. The first factor falls from one at $q=0.5$ to zero at $q=2.5$. The second softens the first 0.5″ inside valid mask edges where halo light is significant. These thresholds are empirical.
+
+</details>
+
 ## Outputs under `build/work/`
 
 | Location | Contents |
 | --- | --- |
-| `targets/observations.json`, `targets/maps/` | Metadata and 27 density targets. WFPC2 gains are included. The density solver applies the blue gains. |
-| `maps/`, `density/imaging/masks/` | Separate red and visible ACS maps for color and their support masks |
+| `targets/observations.json`, `targets/maps/` | Metadata and 27 initial targets, including the 14 blended pairs, four unpaired F814W maps, five 2002 blue maps and four WFPC2 maps |
+| `maps/`, `density/imaging/masks/` | Separate red and visible ACS maps and their support masks |
 | `blue-early/maps/`, `blue-late/maps/` | Blue maps and weights |
 | `wf/`, `density/masks/` | WFPC2 weights, accepted pixels and contributor masks |

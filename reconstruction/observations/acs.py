@@ -4,7 +4,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
-from clean import N, box, c, g, inpaint, mask, r, science, starcross, u
+from clean import BRIGHT_STARS, N, box, c, g, inpaint, mask, r, science, starcross, u
 
 
 def reduce_band(paths, pts):
@@ -44,13 +44,7 @@ def reduce_band(paths, pts):
             m[(r < 24) & (a > 0.061)] = 1
         if not early:
             m[r < (4.6 if wt else 6.3)] = 1
-            # Bright field stars in arcseconds from V838 Mon.
-            for xx, yy in [
-                (-39.5, -15.4), (-18.6, -13.4), (74.5, -11.65), (15.75, -23.6),
-                (-15, 12.1), (15.7, 34.42), (-25.95, 29.15), (-38.95, 36.32),
-                (-25.1, 1.22), (-9.9, 1.4), (-39.4, 74.1), (46.9, -33.4),
-                (72.55, -24.7), (55.6, 17.8),
-            ]:
+            for xx, yy in BRIGHT_STARS:
                 radstar = 51 if late else 42 if not wt else 24
                 cv2.circle(m, (round(c + xx * 10), round(c + yy * 10)), radstar, 1, -1)
         m[nm] = 1

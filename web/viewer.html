@@ -15,7 +15,7 @@ __SITE_HEAD__
 </head>
 <body>
 <noscript><p class="fallback">Enable JavaScript to explore the cloud in 3D, or <a href="https://github.com/maxbbraun/v838mon">view the image and methods on GitHub</a>.</p></noscript>
-<main id="stage"><canvas id="sky" tabindex="0" aria-label="Interactive three-dimensional reconstruction of dust around V838 Monocerotis. Drag or use arrow keys to orbit. Scroll or press plus or minus to zoom. Press I for methods and sources. Press H to toggle controls. Tap the view or press Escape to restore hidden controls."></canvas></main>
+<main id="stage"><canvas id="sky" tabindex="0" aria-label="Interactive three-dimensional reconstruction of dust around V838 Monocerotis. Drag or use arrow keys to orbit. Scroll or press plus or minus to zoom. Press I for About. Press H to toggle controls. Tap the view or press Escape to restore hidden controls."></canvas></main>
 <div id="status">
   <img id="preview" src="data:image/jpeg;base64,__PREVIEW__" alt="">
   <div class="loaderText"><span id="loadLabel" role="status">Loading 3D model</span><span id="percent" aria-hidden="true">0%</span></div>
@@ -27,7 +27,7 @@ __SITE_HEAD__
   <div class="heading">
     <h1>V838 Monocerotis</h1>
     <p id="meta">Light echo tomography</p>
-    <button id="about" title="Methods and sources (I)" aria-label="About the reconstruction" aria-haspopup="dialog" aria-controls="info" aria-keyshortcuts="I">
+    <button id="about" title="Methods and controls (I)" aria-label="About the reconstruction" aria-haspopup="dialog" aria-controls="info" aria-keyshortcuts="I">
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1 0h2"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg>
       About
     </button>
@@ -85,10 +85,12 @@ __SITE_HEAD__
   </div>
 </div>
 </div>
-<dialog id="info" aria-label="Methods and sources">
+<dialog id="info" aria-labelledby="heading">
   <div class="dialog-tools">
-    <button id="dismiss" class="icon" aria-label="Close methods and sources"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+    <button id="dismiss" class="icon" aria-label="Close About"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
   </div>
+  <h1 id="heading"><span>V838 Monocerotis</span> <span>light echo tomography</span></h1>
+  <p>__INTRO__</p>
   <div class="echoes" role="group" aria-label="Six Hubble images at the same scale show the light echo expanding around V838 Monocerotis from left to right.">
     <span role="img" title="Hubble composite, May 2002&#10;NASA, ESA and H.E. Bond (STScI)"><img loading="lazy" src="echoes/2002-05-20.jpg" alt=""></span>
     <span role="img" title="Hubble composite, September 2002&#10;NASA, ESA and H.E. Bond (STScI)"><img loading="lazy" src="echoes/2002-09-02.jpg" alt=""></span>
@@ -97,34 +99,32 @@ __SITE_HEAD__
     <span role="img" title="Hubble composite, February 2004&#10;NASA and the Hubble Heritage Team (AURA/STScI)"><img loading="lazy" src="echoes/2004-02-08.jpg" class="feb04" alt=""></span>
     <span role="img" title="Hubble composite, October 2004&#10;NASA, ESA and H.E. Bond (STScI)"><img loading="lazy" src="echoes/2004-10-24.jpg" class="oct04" alt=""></span>
   </div>
-  <p>__INTRO__</p>
-  <h2>Depth from the echo</h2>
+  <h2>From time delay to depth</h2>
   <p>Light scattered by dust arrives later than direct starlight. The delay Δ<i>t</i> tells us the extra distance <i>s</i> the light traveled.</p>
   <div class="formula"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" aria-label="s equals c times delta t equals r plus L minus D"><semantics><mrow><mi>s</mi><mo>=</mo><mi>c</mi><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>=</mo><mi>r</mi><mo>+</mo><mi>L</mi><mo>−</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">s=c\Delta t=r+L-D</annotation></semantics></math><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" aria-label="z approximately equals rho squared minus s squared, divided by two s"><semantics><mrow><mi>z</mi><mo>≃</mo><mfrac><mrow><msup><mi>ρ</mi><mn>2</mn></msup><mo>−</mo><msup><mi>s</mi><mn>2</mn></msup></mrow><mrow><mn>2</mn><mi>s</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">z\simeq\frac{\rho^2-s^2}{2s}</annotation></semantics></math></div>
-  <p>The fit uses the full distances from star to dust (<i>r</i>) and dust to Earth (<i>L</i>). The direct distance <i>D</i> is about 19,000 light-years. For a distant observer, <i>s</i> and the projected separation <i>ρ</i> from the star give the approximate depth <i>z</i> toward Earth.</p>
+  <p>Light travels a distance <i>r</i> from the star to the dust and <i>L</i> from the dust to Earth. The direct distance <i>D</i> is about 19,000 light-years.</p>
+  <p>For a distant observer, the delay and the dust’s projected separation <i>ρ</i> from the star give its approximate depth <i>z</i>, measured from the star toward Earth.</p>
   <h2>From brightness to dust density</h2>
+  <p>The outburst lasted months, so each image captures light scattered at several depths. We use the star’s changing brightness in each filter to predict the echo.</p>
   <div class="formula"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" aria-label="Brightness is the integral of dust density, angular scattering and delayed starlight divided by squared distance."><semantics><mrow>
 <msub><mi>I</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>∝</mo><mo>∫</mo>
 <mfrac><mrow><mi>n</mi><msub><mi mathvariant="normal">Φ</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>α</mi><mo stretchy="false">)</mo></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac>
 <mspace width="0.22em"/><msub><mi>F</mi><mi>b</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo>−</mo><mi>s</mi><mo>/</mo><mi>c</mi><mo stretchy="false">)</mo><mspace width="0.2em"/><mi mathvariant="normal">d</mi><mi>L</mi>
 </mrow><annotation encoding="application/x-tex">I_b(t)\propto\int \frac{n \Phi_b(\alpha)}{r^2} F_b(t-s/c) \mathrm{d}L</annotation></semantics></math></div>
-  <p>Surface brightness <i>I</i><sub>b</sub> at time <i>t</i> in filter <i>b</i> sums light from each segment d<i>L</i> along the line of sight. Each contribution depends on relative dust density <i>n</i>, direct stellar flux <i>F</i><sub>b</sub> at time <i>t</i> − <i>s</i>/<i>c</i>, and the scattering law Φ<sub>b</sub> at angle <i>α</i>.</p>
-  <p style="margin-top:7px">We fit 27 brightness maps assuming stationary dust, the same outburst in every direction and single scattering. We neglect attenuation within the cloud. Dust scatters more light forward, so its brightness changes as you orbit.</p>
-  <h2>Viewer controls</h2>
-  <div class="guides">
-    <p><b>Interpolate</b> shows the full reconstruction. Turn it off to dim poorly sampled regions. We estimate dust in the gaps by smoothing across surfaces of equal light delay.</p>
-    <p><b>Color</b> __COLOR__</p>
-    <p><b>Star</b> __STAR__</p>
-    <p><b>Exposure</b> __EXPOSURE__</p>
-    <p><b>Contrast</b> __CONTRAST__</p>
-    <p><b>Slice</b> __SLICE__</p>
-  </div>
+  <p>The surface brightness <i>I</i><sub>b</sub> at time <i>t</i> in filter <i>b</i> sums the contributions from each segment d<i>L</i> along the line of sight. These depend on the relative dust density <i>n</i>, the stellar flux <i>F</i><sub>b</sub> at the earlier time <i>t</i> − <i>s</i>/<i>c</i>, and the scattering law Φ<sub>b</sub> at angle <i>α</i>.</p>
+  <p>We iteratively adjust the 3D dust distribution to reproduce the 47 brightness maps from the Hubble observations, then illuminate the entire cloud at once. Dust scatters more light forward, so its brightness changes as you orbit.</p>
+  <h2 id="viewer-controls">Viewer controls</h2>
+  <ul class="guides" aria-labelledby="viewer-controls">
+    <li><strong>Interpolate</strong> __INTERPOLATE__</li>
+    <li><strong>Color</strong> __COLOR__</li>
+    <li><strong>Star</strong> __STAR__</li>
+    <li><strong>Exposure</strong> __EXPOSURE__</li>
+    <li><strong>Contrast</strong> __CONTRAST__</li>
+    <li><strong>Slice</strong> __SLICE__</li>
+  </ul>
   <footer>
-    <strong id="sources">Data &amp; code</strong><div aria-labelledby="sources" role="group">
+    <strong id="sources">Source code</strong><div aria-labelledby="sources" role="group">
       <a href="https://github.com/maxbbraun/v838mon" target="_blank" rel="noopener noreferrer">GitHub</a>
-      <a href="https://github.com/maxbbraun/v838mon/blob/main/data/Observations.csv" target="_blank" rel="noopener noreferrer" title="Inventory of 78 calibrated Hubble images with links to the MAST archive">Hubble observations</a>
-      <a href="https://github.com/maxbbraun/v838mon/blob/main/data/Light-curves.csv" target="_blank" rel="noopener noreferrer" title="Daily fractions of the modeled outburst light in three filters and links to the source papers">Light curves</a>
-      <a href="https://github.com/maxbbraun/v838mon/tree/main/reconstruction/palette#reference-samples" target="_blank" rel="noopener noreferrer" title="Dates, credits and links to all six Hubble composites">Color composites</a>
     </div>
     <strong id="refs">References</strong><div aria-labelledby="refs" role="group">
       <a href="https://archive.stsci.edu/missions-and-data/hst" target="_blank" rel="noopener noreferrer" title="NASA/ESA Hubble Space Telescope · Mikulski Archive for Space Telescopes (STScI) · HST programs 9587, 9588, 9694, 10089, 10392, 10618, 10913, 11217, 11713, 11968, 12297 and 12599">Hubble (MAST)</a>

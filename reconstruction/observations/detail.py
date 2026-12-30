@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import cv2
 from astropy.io import fits
-from clean import science, mask, starcross, r, g, box, c
+from clean import BRIGHT_STARS, science, mask, starcross, r, g, box, c
 D = 52
 xx = np.arange(-D, D + 1)
 yy, xx = np.meshgrid(xx, xx, indexing='ij')
@@ -137,12 +137,7 @@ def increment(row, pts):
             cv2.line(m, (round(x - dx), round(y - dy)), (round(x + dx), round(y + dy)), 1, 3)
     starcross(m, pa, 6 if first else 8)
     if not first:
-        for xx, yy in [
-            (-39.5, -15.4), (-18.6, -13.4), (74.5, -11.65), (15.75, -23.6),
-            (-15, 12.1), (15.7, 34.42), (-25.95, 29.15), (-38.95, 36.32),
-            (-25.1, 1.22), (-9.9, 1.4), (-39.4, 74.1), (46.9, -33.4),
-            (72.55, -24.7), (55.6, 17.8),
-        ]:
+        for xx, yy in BRIGHT_STARS:
             cv2.circle(m, (round(c + xx * 10), round(c + yy * 10)), 26 if mid else 47, 1, -1)
     if not first:
         for xx, yy, rad in [

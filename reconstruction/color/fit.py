@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 import model
-from color_pairs import measure, response, visits
+from color_pairs import measure, response
 from pack import ROOT
 
 
@@ -55,17 +55,41 @@ def estimate(lib, rays, pairs, deltas, weights):
     return codes
 
 
-def reconstruct():
-    """Fit the two correction fields on the density solution."""
-    cv2.setNumThreads(6)
+def library():
     lib = C.CDLL(str((ROOT / "chroma.so").resolve()))
     lib.coarse.restype = lib.add.restype = None
-    rays = np.load(ROOT / "rays.npy", mmap_mode="r")
-    if rays.shape != (1800, 1800, 1080) or rays.dtype != np.float32 or not rays.flags.c_contiguous:
-        raise ValueError("Expected a contiguous 1,800 × 1,800 × 1,080 float32 ray volume")
+    return lib
 
-    print("Projecting individual filter maps", flush=True)
-    pairs, deltas, weights = measure(visits(), rays)
+
+def reconstruct(lib, rows, rays, masks=None):
+    """Fit the two correction fields on the current density solution."""
+    if rays.shape != (model.N, model.N, model.NZ) or rays.dtype != np.float32 or not rays.flags.c_contiguous:
+        raise ValueError("Expected a contiguous 1,800 × 1,800 × 1,080 float32 ray volume")
+    pairs, deltas, weights = measure(rows, rays, masks)
     print(f"Fitting {len(pairs)} band ratios", flush=True)
-    codes = estimate(lib, rays, pairs, deltas, weights)
-    np.save(ROOT / "colors.npy", codes)
+    return estimate(lib, rays, pairs, deltas, weights)
+
+
+def project_ratios(lib, rows, rays, codes):
+    """How much does local color change each predicted image on the sky?"""
+    density = np.zeros((360, 360, 360), "f")
+    lib.coarse(model.a(rays), model.a(density))
+    field = np.empty_like(density)
+    xy = np.arange(360, dtype="f") - 179.5
+    factors = {}
+    for band in (1, 2):
+        targets = [row for row in rows if row["band"] == band]
+        system = response(360, 360, targets)
+        # Resample the Cartesian log ratios along the telescope rays.
+        for j, plane in enumerate(codes[..., band - 1]):
+            z = model.LO + (j + .5) * model.H / 360
+            coords = xy * (1 - z / model.Dist) + 179.5
+            field[:, :, j] = cv2.remap((plane.astype("f") - 128) / 160,
+                                        *np.meshgrid(coords, coords), cv2.INTER_LINEAR,
+                                        borderMode=cv2.BORDER_REPLICATE)
+        plain = system.project(density)
+        colored = system.project(np.ascontiguousarray(density * np.exp(field)))
+        for i, row in enumerate(targets):
+            ratio = (colored[..., i] + 1.e-6) / (plain[..., i] + 1.e-6)
+            factors[row["name"]] = cv2.resize(ratio, (model.N, model.N))
+    return factors

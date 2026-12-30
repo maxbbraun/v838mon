@@ -1,17 +1,19 @@
 # Reconstructing the dust density
 
-The fit estimates the relative density of scattering dust from 27 sky maps. Each light echo samples a range of depths because the outburst lasted for months. The solver uses the brightness history of the star to predict how much each depth contributed to each map.
+We estimate the relative density of scattering dust using 47 brightness maps from [78 Hubble products](../../data/Observations.csv) in 23 observation groups. The outburst lasted months and changed color. Each filter therefore samples a different mix of depths, even in images taken on the same day.
+
+The solver predicts how each layer of dust contributes to each image. We alternate between fitting one density volume to the images and estimating [local differences in scattering between filters](../color/).
 
 ## Run the fit
 
-Run from `build/` after [reducing the Hubble products](../observations/README.md). Keep the FITS headers, sky maps and masks together. The fit uses NumPy, OpenCV, Astropy and a C++17 compiler with OpenMP. Allow about 31 GB of additional disk space and at least 48 GB of available memory for the full solve.
+Run from `build/` after [reducing the Hubble products](../observations/README.md). Keep the FITS headers, sky maps and masks together. The fit uses NumPy, SciPy, OpenCV, Astropy and a C++17 compiler with OpenMP. Allow about 31 GB of additional disk space and at least 48 GB of available memory for the full solve.
 
 ```sh
 python ../reconstruction/density/run.py --check
 python ../reconstruction/density/run.py
 ```
 
-The first command checks the native solver without the observation files. For uniform dust, it compares the integral over depth with an independent integral over emission time in all three filters. The second command builds the complete volume. Use `--pack-only` to regenerate the web files from existing `web.npy` and `support.npy` arrays.
+The first command checks the native solver without the observation files. For uniform dust, it compares the integral over depth with an independent integral over emission time in all three filters. The second command fits density and color together. Use `--pack-only` to rebuild the web files from the saved `web.npy`, `support.npy` and `colors.npy` arrays.
 
 On Linux, use GCC with OpenMP. On macOS, install libomp and use Apple Clang. The build accepts `CXX`, `CXXFLAGS` and `LIBOMP_PREFIX`. Compiler, library and processor differences can affect floating-point rounding and compression.
 
@@ -52,19 +54,53 @@ $$\frac{\mathrm{d}L}{\mathrm{d}s} = \frac{1}{1-\cos\alpha}$$
 
 [`vol.cpp`](vol.cpp) integrates the light curve between the delays at the boundaries of each depth subinterval. It evaluates the distance factor above, inverse-square illumination and phase function at the midpoint of the illuminated part.
 
-[`model.py`](model.py) uses the midpoints of 67 Hubble products. Overlapping WFPC2 exposures contribute in different combinations across four maps. This gives 45 response rows for 27 maps, with at most one active row per map at each pixel. [`response.cpp`](response.cpp) combines the individual responses before normalizing by the predicted signal for unit density.
+We predict the echo at the midpoint of each Hubble product. [`response.cpp`](response.cpp) averages the responses for each map before normalizing by the predicted signal for unit density. In the four Wide Field and Planetary Camera 2 (WFPC2) maps, different products cover different parts of the sky. Each distinct combination gets its own response, giving 65 response rows for the 47 maps. At most one row per map contributes to a given pixel.
 
 ## Combining filters
 
-For the 14 paired ACS visits, we match the total F606W brightness to F814W separately in the observations and in the predicted echo. We use the same pixels $\Omega$ in both cases, where both observed maps are positive between 6 and 70 arcseconds from the star.
+The [filter calibration](filters.py) starts with a density estimate from 27 maps, combining F814W and F606W where both are available. This lets us predict how much of the color variation comes from the timing of the echo. We use the original observation masks for this calibration and the first color estimate.
+
+We then make two passes through all 47 maps, keeping each filter separate. In each pass we calibrate the maps using the preceding density and color estimates, fit a common density and use it to update the color. The viewer uses the results of the second pass.
+
+Both passes apply [stellar halo weights](../observations/#stellar-halos) to the 38 Advanced Camera for Surveys (ACS) maps from groups with multiple filters and the unpaired April 2002 F435W map. The four unpaired ACS F814W maps and four WFPC2 maps keep their original masks.
+
+<details>
+<summary>Initial calibration</summary>
+
+The initial fit uses 67 products. In each of 14 paired groups we match the total F606W brightness to F814W separately in the observations and in the predicted echo. Both calculations use the same pixels $\Omega$ where both observed maps are positive between 6 and 70 arcseconds from the star.
 
 $$B=(1-w)I_{814}+w \frac{\sum_{\Omega} I_{814}}{\sum_{\Omega} I_{606}} I_{606}$$
 
-Here $B$ is the combined map, $I_{814}$ and $I_{606}$ are the two filter maps, and $w$ is the [F606W weight](../observations/#how-the-maps-are-made). The predicted ratio depends on the dust distribution. We start with a ratio of one, then compute it from the fitted density and refit twice, holding the ratios fixed during each solve.
+Here $B$ is the blend of the two filter maps $I_{814}$ and $I_{606}$, and $w$ is the [F606W weight](../observations/#how-the-maps-are-made). The predicted ratio depends on the dust distribution. We start with a predicted ratio of one, then compute it from the fitted density and refit twice, holding the ratios fixed during each solve.
+
+The 14 blends, five F435W maps from 2002 and eight unpaired F814W or F606W maps make up the 27 inputs. Only the unpaired April map retains its [fixed blue gain](../observations/#blue-acs-images-in-f435w) in the separate filter fits.
+
+</details>
+
+<details>
+<summary>Calibrating the individual filters</summary>
+
+F814W sets the brightness scale. For each paired F606W or F435W map, we estimate how local color changes the predicted brightness along each line of sight. Let $P_b[n]$ be the predicted map in filter $b$ for density $n$. We project the density with and without the [log color correction](../color/#estimate-local-color) $\delta_b$ on the 360³ color grid, then interpolate the ratio onto the sky grid.
+
+$$C_b=\frac{P_b[n\exp(\delta_b)]+\epsilon}{P_b[n]+\epsilon}$$
+
+The small offset $\epsilon=10^{-6}$ brings the factor $C_b$ toward one where the prediction vanishes. To put the measured map $I_b$ on the F814W scale, we compare the observed and predicted filter ratios over the same set of pixels $\Omega_b$. The gain $g_b$ uses the full-resolution predictions.
+
+$$g_b=\frac{\sum_{\Omega_b} I_{814}}{\sum_{\Omega_b} I_b}\,\frac{\sum_{\Omega_b} C_b P_b[n]}{\sum_{\Omega_b} P_{814}[n]}$$
+
+The calibrated map is $g_b I_b/C_b$. The gain is constant across the map, while the color factor varies with position. Both equal one for F814W.
+
+We preserve the [detail shared by F814W and F606W](../observations/#how-the-maps-are-made) by multiplying both maps by the same local factor. We divide the prepared density target by the observed blend $B$, limit the result to 0.77–1.23 and use one wherever $B<10^{-7}$ or the original joint mask is below 0.3.
+
+The gain calculation uses pixels where both masks exceed 0.38 and each signal exceeds its map noise. We exclude the central 6 arcseconds and apply the [outer radius for each group](../color/color_pairs.py). For the six F435W maps from 2004–05, we first cap the blue mask at the larger of the F814W and F606W masks at each pixel. This prevents a blue map alone from setting the density where both companion filters reject a star.
+
+The [fit weights](model.py) depend on the masks, angular distance from the star, signal strength and fraction of the light curve sampled inside the volume. In each pair, we multiply the F814W weight by $1-w$ and the F606W weight by $w$, using the blend fraction from the initial calibration. F435W has a maximum weight of 0.26. For paired F435W maps the weight tapers to zero as the signal falls from 2.25 to 0.25 times the noise. This limits the influence of faint pixels clipped to zero in the reduction.
+
+</details>
 
 ## Interpolation between observations
 
-The solver alternates between smoothing the density and correcting it to fit the brightness maps. It starts on a coarse grid and interpolates the result onto progressively finer grids. Corrections can raise or lower the density, which stays nonnegative. Pixels without observational support carry zero weight in the fit.
+On a grid of diverging rays, the solver alternates between smoothing the density and correcting it to fit the brightness maps. It starts on a coarse grid and interpolates the result onto progressively finer grids. Corrections can raise or lower the density, which stays nonnegative. Pixels without observational support carry zero weight in the fit.
 
 At coarse scales, [`steer.cpp`](steer.cpp) also smooths across surfaces of equal delay. It samples the density on opposite sides of each cell, using the local slope of the echo surface to choose the direction and giving extra weight to depth. For a central density $n_0$ and two trilinearly interpolated samples $n_-$ and $n_+$, this step gives
 
@@ -87,9 +123,9 @@ Earlier studies used the positions of individual features to trace [dust layers]
 
 The star is at the origin. Positive x points west, y north and z toward Earth. The binary web streams store unsigned bytes in z, y, x order with x varying fastest.
 
-For each cell, the sensitivity map takes the largest response across observations after dividing each response by its peak along the ray and multiplying by the fit weight. The map averages blocks of 5 × 5 × 3 cells before resampling to Cartesian coordinates. This indicates how strongly the observations sample each region. It cannot assign a probability to a reconstructed filament.
+For each cell, the sensitivity map takes the largest response across observations after dividing each response by its peak along the ray and multiplying by its weight. For paired maps we use the full F814W weight and retain the F606W share used in the fit. The map averages blocks of 5 × 5 × 3 cells before resampling to Cartesian coordinates. This indicates how strongly the observations sample each region. It cannot assign a probability to a reconstructed filament.
 
-With **Interpolate** off, the viewer dims poorly sampled regions by multiplying the emissivity at each point by $\min(1, 2.3w)$, where $w$ is the interpolated sensitivity from zero to one.
+With **Interpolate** off, the viewer dims poorly sampled regions by multiplying the emissivity at each point by $\min(1, 2.3u)$, where $u$ is the interpolated sensitivity from zero to one.
 
 <details>
 <summary>How the viewer stores emissivity and sensitivity</summary>

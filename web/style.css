@@ -124,7 +124,7 @@ dialog #dismiss{width:44px;height:44px;border-radius:0;color:white;background:no
 dialog #dismiss:focus-visible{outline-offset:-3px;outline-width:1px}
 dialog #dismiss svg{width:21px;height:21px}
 dialog #dismiss:hover svg{stroke-width:2}
-.echoes{display:flex;gap:clamp(3px,.85vw,7px);margin-bottom:15px;user-select:none}
+.echoes{display:flex;gap:clamp(3px,.85vw,7px);margin-top:17px;user-select:none}
 .echoes span{position:relative;flex:1;min-width:0;aspect-ratio:1;overflow:hidden}
 .echoes img{display:block;position:absolute;width:100%;transform-origin:0 0;pointer-events:none}
 /* Align the two wider 2004 fields to the scale and orientation of May 2002. */
@@ -132,20 +132,26 @@ dialog #dismiss:hover svg{stroke-width:2}
 .echoes .oct04{width:205.9155%;left:-56.7518%;top:-55.1027%;transform:rotate(.09144deg)}
 dialog > p:first-of-type{color:#eee}
 dialog p{margin:0;text-wrap:pretty}
-dialog h2{font-size:15px;color:white;letter-spacing:-.018em;margin:19px 0 5px;font-weight:560}
+dialog p+p{margin-top:7px}
+dialog h1{font-size:23px;line-height:1.22;font-weight:550;letter-spacing:-.035em;color:white;margin:0 0 13px;text-wrap:balance}
+dialog h1 span{white-space:nowrap}
+dialog h2{font-size:16px;color:white;letter-spacing:-.022em;margin:23px 0 7px;font-weight:560;text-align:left}
 dialog i{font:italic 1.09em/1 Georgia,serif;color:#f3f3f3}
 dialog sub{line-height:0}
 dialog .formula{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px 38px;margin:9px 0 12px;color:var(--fg)}
 dialog math{font-size:19px}
-dialog .guides{display:grid;gap:7px}
-.guides b{color:white;font-weight:550}
-dialog footer{display:grid;grid-template-columns:max-content 1fr;align-items:baseline;gap:7px 16px;font-size:13px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.guides{margin:0;padding-left:17px}
+.guides li{padding-left:2px;text-wrap:pretty}
+.guides li+li{margin-top:8px}
+.guides li::marker{color:#aaa;font-size:.82em}
+.guides strong{font-weight:520;color:white}
+dialog a{color:white;text-decoration:underline 1px #ffffff66;text-underline-offset:.2em}
+dialog a:is(:hover,:focus-visible){text-decoration-color:currentColor}
+dialog footer{display:grid;grid-template-columns:max-content 1fr;align-items:baseline;gap:7px 18px;font-size:13px;margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
 dialog footer div{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
 dialog footer [aria-labelledby=refs]{max-width:34em}
 dialog footer strong{color:var(--muted);font-size:11px;font-weight:500;letter-spacing:.065em;text-transform:uppercase}
-dialog footer a{position:relative;color:white;text-decoration:none;white-space:nowrap}
-dialog footer a::after{content:"";position:absolute;inset:auto 0 .06em;height:1px;background:currentColor;opacity:.4}
-dialog footer a:is(:hover,:focus-visible)::after{opacity:1}
+dialog footer a{white-space:nowrap}
 dialog ::selection,#status::selection{background:#fff;color:#111}
 @media(min-width:1160px){.choices{display:contents}}
 @media(min-width:1160px) and (max-width:1389px){
@@ -215,15 +221,14 @@ dialog ::selection,#status::selection{background:#fff;color:#111}
  #readout{bottom:calc(var(--bottom) + 179px)}
  #hud::after{height:calc(var(--bottom) + 234px)}
  dialog{padding:0 max(20px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));font-size:14px;line-height:1.52}
+ dialog h1{font-size:21px;margin-bottom:12px}
+ .echoes{margin-top:15px}
  dialog .formula{gap:10px 19px}
  dialog math{font-size:clamp(15px,4.6vw,18px)}
  dialog footer{display:block}
  dialog footer strong{display:block;margin:12px 0 6px}
  dialog footer strong:first-child{margin-top:0}
  dialog footer div{gap:9px 15px}
-}
-@media(max-width:459px){
- dialog footer [aria-labelledby=sources]{display:grid;grid-template-columns:repeat(2,max-content);justify-items:start}
 }
 @media(max-width:389px){
  :root{--pad:13px;--control-size:12.5px}

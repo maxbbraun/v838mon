@@ -153,7 +153,7 @@ def responses(obs, masks):
 
 
 def filter_gain(red, visible, overlap):
-    """Match predicted filter totals over the observed overlap."""
+    """Match filter totals over the observed overlap."""
     a = red[overlap].sum(dtype=np.float64)
     b = visible[overlap].sum(dtype=np.float64)
     if not (np.isfinite(a) and np.isfinite(b) and a > 0 and b > 0):
@@ -230,7 +230,7 @@ class Data:
             gain = filter_gain(predictions[..., 2*k], predictions[..., 2*k+1], overlap(red, vis))
             self.matrix[j, visible] *= gain
 
-    def make(self, *, save_support=True):
+    def make(self):
         m = Timed(N, NZ, self)
         y = np.zeros_like(m.scale)
         w = np.empty_like(y)
@@ -245,19 +245,20 @@ class Data:
         for i in range(len(self.obs)):
             ids = [j for j, row in enumerate(self.rows) if row[0] == i]
             assert np.allclose(w[..., ids].sum(2), self.q[..., i])
-        if not save_support:
-            return y, w
-        # Max relative response across the rows, averaged onto the display grid.
-        support = np.zeros((360, 360, 360), "f")
-        run("sensitivity", m.ptr, w, support, 5, 3)
-        assert np.isfinite(support).all() and 0 <= support.min() <= support.max() < 1.0001
-        index = np.arange(360, dtype="f") - 179.5
-        for k, plane in enumerate(support):
-            z = LO + (k+.5)*H/360
-            xy = index/(1-z/Dist) + 179.5
-            plane[:] = cv2.remap(plane, *np.meshgrid(xy, xy), cv2.INTER_LINEAR)
-        np.save(base/"support.npy", np.uint8(255*np.clip(support, 0, 1)+.5))
         return y, w
+
+
+def save_support(system, weights):
+    """Maximum relative sensitivity across the filters on the display grid."""
+    support = np.zeros((360, 360, 360), "f")
+    run("sensitivity", system.ptr, weights, support, 5, 3)
+    assert np.isfinite(support).all() and 0 <= support.min() <= support.max() < 1.0001
+    index = np.arange(360, dtype="f") - 179.5
+    for k, plane in enumerate(support):
+        z = LO + (k+.5)*H/360
+        xy = index/(1-z/Dist) + 179.5
+        plane[:] = cv2.remap(plane, *np.meshgrid(xy, xy), cv2.INTER_LINEAR)
+    np.save(base/"support.npy", np.uint8(255*np.clip(support, 0, 1)+.5))
 
 
 def coarsen(y, w, n):
