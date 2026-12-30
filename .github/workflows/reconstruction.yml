@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-      - run: python -m pip install --only-binary=:all: -r requirements.txt
+      - run: 'python -m pip install --only-binary=:all: -r requirements.txt'
       - run: python tests/optics.py
       - run: python reconstruction/palette/run.py --check
       - run: python tests/reconstruction.py
