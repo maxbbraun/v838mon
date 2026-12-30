@@ -67,14 +67,15 @@ Object.assign(stage,canvas);
 const cfg=JSON.parse(src.match(/const cfg=(.*?);/)[1]);
 const loop=src.slice(src.indexOf('  const reduced=matchMedia('),src.indexOf('  function interrupt()'));
 function renderer(){
-  let queued,timer;
+  let queued=[],timer;
   const frames=[],gl={isContextLost:()=>false,TIMEOUT_EXPIRED:1,clientWaitSync:()=>0};
   const api={gl,record(...frame){frames.push(frame);return api.display?.()},
-    requestAnimationFrame(fn){assert(!queued);queued=fn;return 1},
+    requestAnimationFrame(fn){assert(!queued.includes(fn));return queued.push(fn)},
     setTimeout(fn){assert(!timer);timer=fn;return 1},clearTimeout(){timer=null}};
   function step(now){
-    if(!queued&&timer){const fn=timer;timer=null;fn();}
-    if(queued){const fn=queued;queued=null;fn(now);}
+    if(!queued.length&&timer){const fn=timer;timer=null;fn();}
+    const callbacks=queued;queued=[];
+    for(const fn of callbacks)fn(now);
   }
   return {api,gl,frames,step,settling:()=>!!timer};
 }
@@ -357,19 +358,31 @@ for(const [prior,manual] of [[null,true],[null,false],[{state:camera.snapshot()}
 }
 
 // Run the opening camera loop against a simulated clock and GPU fence.
-function opening({reduce=false,restored=false}={}){
+function opening({reduce=false,restored=false,slowHDR=false}={}){
   const document=new EventTarget(),window=new EventTarget();
   const pref=Object.assign(new EventTarget(),{matches:reduce});
   const {api,frames,step,gl}=renderer();
+  let clock=0,present;
+  if(slowHDR)api.display=()=>{
+    clock+=60;
+    return {then(fn){present=fn}};
+  };
   const init=`const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
     const home=cfg.center,pointers=new Map(); let center=home.slice(),zoom=1,drag=null;
-    let yaw=0,pitch=0,motion=null,stopped=false,fastFrame=false,pending=0,settle=0,hdr=null,fence=1;
-    function draw(fast){record(yaw,fast,pitch)}\n`;
+    let yaw=0,pitch=0,motion=null,stopped=false,fastFrame=false,pending=0,settle=0,fence=1;
+    function draw(fast){return record(yaw,fast,pitch)}\n`;
   vm.runInNewContext(init+loop+'\nrefresh(false);',{
     cfg,document,window,...api,prior:restored,matchMedia:()=>pref,AbortController,
+    hdr:slowHDR?{current:{}}:null,performance:{now:()=>clock},
   });
-  step(0);return {window,document,frames,step,gl,pref};
+  step(0);return {window,document,frames,step,gl,pref,present};
 }
+// Give the first slow HDR frame a paint opportunity. Subsequent frames
+// can overlap with image decoding again.
+const slow=opening({slowHDR:true});
+slow.step(64);assert.equal(slow.frames.length,1);
+slow.present();slow.step(80);assert.equal(slow.frames.length,1);
+slow.step(96);slow.step(160);assert.equal(slow.frames.length,3);
 const lap=opening();
 for(let ms=16;ms<1400;ms+=16)lap.step(ms);
 assert(lap.frames.at(-1)[1]);

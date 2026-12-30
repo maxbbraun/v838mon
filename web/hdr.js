@@ -94,6 +94,10 @@ function highRange(onChange){
     // Only the visible image needs to stay decoded.
     const recent=new Map();
     let shownKey=null;
+    function reuse(view,color){
+      if(!recent.has(view+':'+color))return null;
+      return present(null,view,color);
+    }
     function close(){
       closed=true;
       recent.clear();
@@ -114,13 +118,13 @@ function highRange(onChange){
         if(!shown&&!document.body.dataset.ready)canvas.style.visibility='hidden';
         const image=new Image();
         image.alt='';image.draggable=false;
-        image.className=canvas.className;
+        image.className=cached?.orientation??canvas.className;
         const decode=async()=>{
           if(!cached){
             const map=view&&recent.get(view+':'+!color)?.map;
             const [sdr,extra]=await captureJPEG(draw,map);
             if(finished||closed||frame<latest)return;
-            cached={blob:gainMapJPEG(sdr,extra),map:extra};
+            cached={blob:gainMapJPEG(sdr,extra),map:extra,orientation:image.className};
           }
           url=URL.createObjectURL(cached.blob);
           image.src=url;
@@ -151,7 +155,7 @@ function highRange(onChange){
         pending--;
       }
     }
-    return {present,close,get full(){return pending>=2;}};
+    return {present,reuse,close,get full(){return pending>=2;}};
   }
   if(range.matches)active=presenter();
   else range.addEventListener('change',enable);
