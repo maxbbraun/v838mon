@@ -49,7 +49,7 @@ for(const bad of [jpg.subarray(1),jpg.subarray(0,-1),Buffer.from('ffd8ffe00001ff
   assert.throws(()=>pack(jpg,bad),/JPEG/);
 }
 
-// Simulate display changes and out-of-order image decoding.
+// Simulate display changes, out-of-order image decoding and stalled frames.
 async function switching(){
   const range=Object.assign(new EventTarget(),{matches:false}),urls=new Set(),passes=[];
   const canvas={width:900,height:600,style:{},toBlob:cb=>cb(new Blob([jpg],{type:'image/jpeg'}))};
@@ -58,7 +58,7 @@ async function switching(){
   const stage={append:image=>{shown=image;}};
   class Image{
     style={};
-    decode(){return new Promise(done=>decoding({image:this,done}));}
+    decode(){return new Promise((done,fail)=>decoding({image:this,done,fail}));}
     replaceWith(image){if(shown===this)shown=image;}
     remove(){if(shown===this)shown=null;}
   }
@@ -67,19 +67,27 @@ async function switching(){
     revokeObjectURL:url=>urls.delete(url)
   };
   function move(high){range.matches=high;range.dispatchEvent(new Event('change'));}
+  let now=0;
+  const timers=new Map();
+  function advance(ms){
+    now+=ms;
+    for(const [fn,time] of timers)if(time<=now){timers.delete(fn);fn();}
+  }
   const highRange=vm.runInNewContext(src+'\nhighRange',{Blob,TextEncoder,Image,URL,canvas,stage,srgb,
-    document,matchMedia:()=>range,stopped:false,setTimeout,clearTimeout});
+    document,matchMedia:()=>range,stopped:false,performance:{now:()=>now},
+    setTimeout(fn,ms){timers.set(fn,now+ms);return fn;},clearTimeout:fn=>timers.delete(fn)});
   const hdr=highRange(()=>changes++);
   assert.equal(hdr.current,null);
   move(true);
   assert.equal(changes,1);
   const presenter=hdr.current;
   async function frame(key,color=true,reuse=false){
+    const current=hdr.current;
     const started=new Promise(resolve=>decoding=resolve);
-    const finished=reuse?presenter.reuse(key,color):presenter.present(map=>passes.push(map),key,color);
+    const finished=reuse?current.reuse(key,color):current.present(map=>passes.push(map),key,color);
     const job=await Promise.race([started,finished]);
     assert.ok(job?.image,'Missing decode');
-    return {image:job.image,finish(){job.done();return finished;}};
+    return {image:job.image,finished,finish(){job.done();return finished;},fail(){job.fail();return finished;}};
   }
   const first=await frame();
   assert.deepEqual(passes,[true,false]);
@@ -121,12 +129,48 @@ async function switching(){
   const color=await frame('b',true);await color.finish();
   assert.equal(passes.length,count+5);
   assert.deepEqual([...urls],[shown.src]);
+
+  // A timed-out image must never replace the view rendered after a drag.
+  const stalled=await frame('old');
+  advance(1800);await stalled.finished;
+  assert.equal(hdr.current,null);
+  assert.equal(shown,null);
+  assert.equal(urls.size,0);
+  assert.notEqual(canvas.style.visibility,'hidden');
+  hdr.renderedSDR(false);advance(500);
+  hdr.renderedSDR(true);advance(2000);
+  assert.equal(hdr.current,null);
+  hdr.renderedSDR(false);advance(1000);
+  assert.ok(hdr.current&&hdr.current!==presenter);
+  const recovered=await frame('new');await recovered.finish();
+  await stalled.finish();
+  assert.equal(shown,recovered.image);
+  assert.deepEqual([...urls],[shown.src]);
+
+  // Successful recovery restores the retry budget. Repeated errors leave
+  // SDR visible until a later draw, without a background retry loop.
+  await (await frame()).fail();
+  hdr.renderedSDR(false);document.hidden=true;advance(1000);
+  assert.equal(hdr.current,null);
+  document.hidden=false;hdr.renderedSDR(false);advance(1000);
+  await (await frame()).fail();
+  hdr.renderedSDR(false);advance(31000);
+  assert.equal(hdr.current,null);
+  assert.equal(timers.size,0);
+  hdr.renderedSDR(false);advance(1000);
+  await (await frame()).finish();
+  await (await frame()).fail();
+  hdr.renderedSDR(false);move(false);advance(1000);
+  assert.equal(hdr.current,null);
+  move(true);
+  assert.ok(hdr.current);
   const last=await frame();
   hdr.stop();await last.finish();
   assert.equal(shown,null);
   assert.equal(urls.size,0);
   move(false);move(true);
   assert.equal(hdr.current,null);
+  assert.equal(timers.size,0);
 }
 
 // Capture both layers before the asynchronous encoder returns either one.
@@ -202,5 +246,5 @@ async function downloads(){
   await check(Buffer.concat([jpg.subarray(0,20),icc,scan]),bare);
   await switching();
   await downloads();
-  console.log('JPEG gain maps, color profiles, display switching and view metadata passed.');
+  console.log('JPEG gain maps, color profiles, display switching, HDR recovery and view metadata passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

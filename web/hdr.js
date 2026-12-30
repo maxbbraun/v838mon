@@ -79,14 +79,26 @@ async function captureJPEG(draw,map){
 function highRange(onChange){
   if(!canvas.toBlob || !Image.prototype.decode)return null;
   const range=matchMedia('(dynamic-range: high)');
-  let active=null;
+  let active=null,retryTimer=0,retryAfter=0;
   // Retain the decoded image across display changes. Its SDR base also
   // works on screens without HDR support.
   function enable(){
-    if(!range.matches||stopped)return;
+    if(!range.matches||stopped||active)return;
+    clearTimeout(retryTimer);
     range.removeEventListener('change',enable);
     active=presenter();
     onChange();
+  }
+  // Retry from the latest settled view. If the retry also fails, wait for
+  // a new draw after the cooldown rather than polling an idle page.
+  function renderedSDR(preview){
+    clearTimeout(retryTimer);
+    if(preview||!range.matches||performance.now()<retryAfter)return;
+    retryTimer=setTimeout(()=>{
+      if(document.hidden||!range.matches)return;
+      retryAfter=performance.now()+30000;
+      enable();
+    },1000);
   }
   function presenter(){
     let shown=null,pending=0,serial=0,latest=0,closed=false;
@@ -139,6 +151,7 @@ function highRange(onChange){
           URL.revokeObjectURL(shown.src);
         }else stage.append(image);
         shown=image;url=null;
+        retryAfter=0;
         shownKey=key;
         if(key){
           recent.delete(key);
@@ -147,7 +160,11 @@ function highRange(onChange){
         }
         canvas.style.visibility='';
       }catch{
-        if(!closed&&frame===serial){close();onChange();}
+        if(!closed&&frame===serial){
+          close();
+          range.addEventListener('change',enable);
+          onChange();
+        }
       }finally{
         finished=true;
         clearTimeout(timer);
@@ -159,5 +176,10 @@ function highRange(onChange){
   }
   if(range.matches)active=presenter();
   else range.addEventListener('change',enable);
-  return {get current(){return active;},stop(){range.removeEventListener('change',enable);active?.close();active=null;}};
+  function stop(){
+    clearTimeout(retryTimer);
+    range.removeEventListener('change',enable);
+    active?.close();
+  }
+  return {get current(){return active;},renderedSDR,stop};
 }

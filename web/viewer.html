@@ -737,6 +737,7 @@ async function start(){
     if(save)return exportJPEG(drawPass,cfg.source,exportSettings(span,lo,hi,containsStar));
     if(hdr?.current)return hdr.current.present(drawPass,view,colorOn);
     drawPass(false);
+    hdr?.renderedSDR(preview);
   }
   try{
     gl.activeTexture(gl.TEXTURE0);
@@ -776,7 +777,9 @@ async function start(){
     if(saved.quiet){document.body.classList.add('quiet');$('hud').inert=true;}
   }
   syncSlice();
-  try{hdr=highRange(()=>{if(!pending&&!settle)refresh(false);});}catch{}
+  try{hdr=highRange(()=>{
+    if(!pending&&!settle)refresh(!!(motion||pointers.size||drag));
+  });}catch{}
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let intro=prior||reduced.matches?null:new AbortController();
   function turn(a,b){
