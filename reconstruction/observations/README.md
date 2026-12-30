@@ -35,14 +35,18 @@ The final density fit uses 47 brightness maps. The Advanced Camera for Surveys (
 
 [`clean.py`](clean.py) and [`acs.py`](acs.py) subtract the sky background and mask stars, diffraction spikes and detector outliers. After 2002 they also subtract an estimate of the halo around V838 Monocerotis. The December 1 and 16, 2005 observations each contribute one direct F606W image.
 
-For the initial estimate, [`assemble.py`](assemble.py) [matches the filter totals](../density/#combining-filters) in each pair and combines the maps with an F606W weight of 32%, reduced to 10% or 20% for polarizer images. [`detail.py`](detail.py) compares the two filters at four angular scales and restores detail where the residuals agree. The final fit uses separate maps for each filter and applies the shared detail correction to both.
+For the initial estimate, [`assemble.py`](assemble.py) [matches the filter totals](../density/#combining-filters) where both maps have measured signal. The blend gives F606W a weight of 32% for direct images and 20% for polarizer sets. [`detail.py`](detail.py) compares the two filters at four angular scales and restores detail where the residuals agree. The final fit uses separate maps for each filter and applies the shared detail correction to both.
 
 <details>
 <summary>Image cleaning and shared detail</summary>
 
 We average 2 × 2 native pixels, subtract the median sky outside the echo and scale the count rates by the header’s `PHOTFLAM` divided by a reference value for each filter. The reference values are $7.0\times10^{-20}$ for F814W, $7.8\times10^{-20}$ for F606W and $3.0\times10^{-19}$ for F435W, in flux density per unit count rate. These set convenient internal units. We match the filters separately in the [density fit](../density/#combining-filters).
 
-We detect point sources in the September 2006 F814W image by subtracting two Gaussian smooths. The mask radius depends on peak strength and observation date. We also mask bright stars by hand, trace spikes using the telescope orientation and exclude the saturated center and eight fixed regions in the post-2002 images. We reject outliers against a 5 × 5 median in each product, average accepted samples and check again for extended outliers on 11 × 11 and 23 × 23 pixel scales.
+For the three 2002 F606W polarizer sets we divide the count rates by the relative throughputs of 1.000, 0.979 and 1.014 for POL0V, POL60V and POL120V ([Sparks et al. 2008, Table 3](https://arxiv.org/pdf/0711.1495#page=43)). We average only pixels with all three angles, including in the detail calculation.
+
+To reduce the effect of vignetting, we estimate the sky outside the echo but within 44″ of the star in these polarizer images. We chose this limit by comparing the direct F606W image with the mean of the three polarizer images from [December 16, 2005](https://arxiv.org/pdf/0711.1495#page=42). Of those four images, only the direct one enters the fit.
+
+We detect point sources in the September 2006 F814W image by subtracting two Gaussian smooths. The mask radius depends on peak strength and observation date. We also mask bright stars by hand, trace spikes using the telescope orientation and exclude the saturated center and eight fixed regions in the post-2002 images. We reject outliers against a 5 × 5 median using the sky noise and photon noise in the same calibrated units. We average accepted samples and check again for extended outliers on 11 × 11 and 23 × 23 pixel scales.
 
 After refining the sky estimate, we use the 14th percentile in 1″ rings to estimate the halo of V838 Monocerotis. In the post-2002 images we subtract 73% of the smoothed nonnegative profile, tapering the correction to zero at 16″ or 32″ for the late observations. We smooth faint regions more than bright ones, subtract 0.7 times the estimated noise, clip negative brightness to zero and taper the edges of the field and echo.
 
@@ -58,9 +62,20 @@ For 2002 we detect stars in the median of the three direct blue images. The mask
 
 ### Wide Field and Planetary Camera 2
 
-Four WFPC2 maps contribute to the density fit. The February 2007 map combines four F814W pointings. The color fit uses ACS images only.
+Four WFPC2 maps contribute to the density fit. The February 2007 map combines four F814W pointings. Each of the three F606W maps combines two pointings. We [calibrate F606W](../density/#combining-filters) from the eight ACS pairs observed in 2005–06 and a relative color correction measured on field stars. The color fit uses ACS images only.
 
-[`wfpc2.py`](wfpc2.py) estimates the sky separately for each usable chip. The inventory’s `photometricUnit` reproduces the science header’s `BUNIT` value of `counts`. The drizzle output keyword `D001OUUN` is `cps`, so we treat these mosaics as count rates without dividing by exposure time again. We use `PHOTFLAM` for flux calibration and correct for pixel area relative to a 0.05 arcsecond pixel. We mask stars and chip edges, subtract empirical stellar wings and reject outliers before combining the pointings. Each pixel retains a record of the products contributing to its average. The three F606W maps use the F814W-to-F606W gain from the September 2006 ACS pair.
+[`wfpc2.py`](wfpc2.py) estimates the sky separately for each usable chip. The inventory’s `photometricUnit` reproduces the science header’s `BUNIT` value of `counts`. The drizzle output keyword `D001OUUN` is `cps`, so we treat these mosaics as count rates without dividing by exposure time again. We use `PHOTFLAM` for flux calibration and correct for pixel area relative to a 0.05 arcsecond pixel. We mask stars and chip edges, subtract empirical stellar wings and reject outliers before combining the pointings. Each pixel retains a record of the products contributing to its average.
+
+<details>
+<summary>Measuring the relative color response</summary>
+
+We match 90 field stars in both filters using the September 2006 ACS images and all ten WFPC2 pointings. For each star and filter we measure the flux within a radius of 0.5″, subtract the local sky measured between 1.1″ and 1.6″, and take the median WFPC2/ACS flux ratio across usable pointings.
+
+Let $R_{606}$ and $R_{814}$ be these ratios in F606W and F814W. The median of $R_{814}/R_{606}$ across stars is 0.96. We apply this factor to F606W, keeping the F814W scale fixed. Resampling the stars gives a 95% bootstrap interval of 0.942–0.974 for the median. Transferring the calibration to diffuse light introduces additional uncertainty from differences in spectrum, detector response and sky subtraction.
+
+To repeat the [field-star measurement](../../tests/measure_transfer.py) with the cached images, run `python ../tests/measure_transfer.py` from `build/`.
+
+</details>
 
 ### Masks and uncertainty
 

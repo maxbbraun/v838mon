@@ -6,7 +6,7 @@ The star [V838 Monocerotis](https://en.wikipedia.org/wiki/V838_Monocerotis) erup
 
 ## Run the viewer
 
-[Explore the hosted site](https://v838mon.cloud). The first visit downloads about 54 MB of model data.
+[Explore the hosted site](https://v838mon.cloud). The first visit downloads about 53 MB of model data.
 
 Drag to orbit. Scroll or pinch to zoom. To pan, hold **Shift** while dragging or drag with two fingers. Choose **Earth**, **Oblique** or **Side** for a preset view.
 
@@ -46,7 +46,7 @@ Both the viewer and saved images support [HDR](reconstruction/palette/#display).
 
 ### Run locally
 
-Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/cloud/model.zip) into `build/` and leave it zipped. From the repository root, run these commands with Python 3.
+Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/dust/model.zip) into `build/` and leave it zipped. From the repository root, run these commands with Python 3.
 
 ```sh
 python3 build.py
@@ -113,7 +113,7 @@ The [Publish website](.github/workflows/pages.yml) workflow builds and tests the
 <details>
 <summary>Deployment setup</summary>
 
-Pushes to `main`, including merged pull requests, trigger deployment when they change `web/`, `build.py`, this README, the viewer tests or the deployment workflow. The [build script](build.py) verifies the checksum of the [model archive](https://github.com/maxbbraun/v838mon/releases/tag/cloud).
+Pushes to `main`, including merged pull requests, trigger deployment when they change `web/`, `build.py`, this README, the viewer tests or the deployment workflow. The [build script](build.py) verifies the checksum of the [model archive](https://github.com/maxbbraun/v838mon/releases/tag/dust).
 
 Restrict the `cloudflare-pages` environment to `main`. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The token needs Pages Edit permission. Set the repository variable `CLOUDFLARE_PAGES_ENABLED` to `true` to publish.
 

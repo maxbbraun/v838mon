@@ -69,7 +69,7 @@ Both passes apply [stellar halo weights](../observations/#stellar-halos) to the 
 <details>
 <summary>Initial calibration</summary>
 
-The initial fit uses 67 products. In each of 14 paired groups we match the total F606W brightness to F814W separately in the observations and in the predicted echo. Both calculations use the same pixels $\Omega$ where both observed maps are positive between 6 and 70 arcseconds from the star.
+The initial fit uses 67 products. In each of 14 paired groups we match the total F606W brightness to F814W separately in the observations and in the predicted echo. Both calculations use the same set of pixels $\Omega$ between 6″ and 70″ from the star. We require positive brightness and a mask weight above 0.38 in both filters. This excludes values filled in under the masks.
 
 $$B=(1-w)I_{814}+w \frac{\sum_{\Omega} I_{814}}{\sum_{\Omega} I_{606}} I_{606}$$
 
@@ -94,9 +94,13 @@ The calibrated map is $g_b I_b/C_b$. The gain is constant across the map, while 
 
 We preserve the [detail shared by F814W and F606W](../observations/#how-the-maps-are-made) by multiplying both maps by the same local factor. We divide the prepared density target by the observed blend $B$, limit the result to 0.77–1.23 and use one wherever $B<10^{-7}$ or the original joint mask is below 0.3.
 
-The gain calculation uses pixels where both masks exceed 0.38 and each signal exceeds its map noise. We exclude the central 6 arcseconds and apply the [outer radius for each group](../color/color_pairs.py). For the six F435W maps from 2004–05, we first cap the blue mask at the larger of the F814W and F606W masks at each pixel. This prevents a blue map alone from setting the density where both companion filters reject a star.
+For $\Omega_b$ we require both mask weights to exceed 0.38 and each signal to exceed its map noise. We exclude the central 6″ and apply the [outer radius for each group](../color/color_pairs.py). We require more than 1,000 common pixels per pair in both the initial and separate filter calibrations. For the six F435W maps from 2004–05, we first cap the blue mask at the larger of the F814W and F606W masks at each pixel. This prevents a blue map alone from setting the density where both companion filters reject a star.
 
-The [fit weights](model.py) depend on the masks, angular distance from the star, signal strength and fraction of the light curve sampled inside the volume. In each pair, we multiply the F814W weight by $1-w$ and the F606W weight by $w$, using the blend fraction from the initial calibration. F435W has a maximum weight of 0.26. For paired F435W maps the weight tapers to zero as the signal falls from 2.25 to 0.25 times the noise. This limits the influence of faint pixels clipped to zero in the reduction.
+The three unpaired WFPC2 F606W maps share a gain of 0.96 times the median F606W gain from the eight ACS pairs observed between October 2005 and September 2006. The factor 0.96 accounts for the [relative response of the two cameras](../observations/#wide-field-and-planetary-camera-2). We update the median at each solve. During initialization the ACS gains are the observed F814W/F606W ratios divided by the corresponding predicted ratios. The two separate filter passes also account for local color. WFPC2 F814W keeps a gain of one.
+
+The [fit weights](model.py) depend on the masks, angular distance from the star, signal strength and fraction of the light curve sampled inside the volume. In each ACS pair we multiply the F814W weight by $1-w$ and the F606W weight by $w$, using the blend fraction from the initial calibration. WFPC2 weights include a factor of 0.73 and use signal and noise measured before applying the gain. These weights are empirical.
+
+F435W has a maximum weight of 0.26. For paired F435W maps the weight tapers to zero as the signal falls from 2.25 to 0.25 times the noise. This limits the influence of faint pixels clipped to zero in the reduction.
 
 </details>
 

@@ -42,7 +42,7 @@ jobs:
       - name: Download the model release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download cloud --repo "$GITHUB_REPOSITORY" --pattern model.zip --dir build
+        run: gh release download dust --repo "$GITHUB_REPOSITORY" --pattern model.zip --dir build
 
       - name: Build and verify the viewer
         run: |

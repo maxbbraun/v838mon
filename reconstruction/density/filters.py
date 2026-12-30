@@ -84,6 +84,7 @@ def calibrate(data, rows, masks, other, timing_model, predictions, factors, *, f
         target = measured / np.maximum(system.scale[..., j], 1.e-7)
         y[..., j] = np.where(weight > 0, np.clip(target, 0, 36), 0)
 
+    visible_gains = []
     for i, group in groupby(range(len(rows)), key=lambda j: rows[j]["index"]):
         red_id, visible_id, *blue = group
         obs = data.obs[i]
@@ -117,14 +118,17 @@ def calibrate(data, rows, masks, other, timing_model, predictions, factors, *, f
                 weight *= model.smoothstep((image / row["noise"] - .25) / 2.)
                 add(j, image * gain / factor, weight)
             else:
+                visible_gains.append((obs["mjd"], gain))
                 weight = model.confidence(obs["secondary"], image, support, r, system.cover[..., j])
                 add(j, image * detail * gain / factor, f * weight)
 
+    wf_gain = model.wfpc2_gain(visible_gains)
+    print(f"WFPC2 F606W gain {wf_gain:.5f}", flush=True)
     for j, (i, bits) in enumerate(other, len(rows)):
         weight = data.q[..., i]
         if bits:
             weight = weight * (data.masks[i] == bits)
-        add(j, data.target[i], weight)
+        add(j, data.calibrated(i, wf_gain), weight)
     assert np.isfinite(y).all() and np.isfinite(w).all() and 0 <= w.min() <= w.max() <= 1.0001
     if final:
         # Show the full red sensitivity independently of its share of the fit.

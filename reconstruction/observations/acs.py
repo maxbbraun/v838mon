@@ -7,6 +7,27 @@ from scipy.ndimage import gaussian_filter1d
 from clean import BRIGHT_STARS, N, box, c, g, inpaint, mask, r, science, starcross, u
 
 
+# Relative F606W analyzer throughputs from Sparks et al. (2008), Table 3.
+THROUGHPUT = {"pol0v": 1., "pol60v": .979, "pol120v": 1.014}
+
+
+def flux_scale(name, photflam):
+    """Convert a native count rate to the common units of its filter."""
+    scale = photflam / (7e-20 if 'f814' in name else 7.8e-20)
+    if '-pol' in name:
+        scale /= THROUGHPUT[name.split('-')[1].split('_')[0]]
+    return np.float32(scale)
+
+
+def sky_ring(name, edge, width):
+    """Keep the 2002 polarizer sky samples away from the vignetted field edge."""
+    outer = edge + width
+    if '-pol' in name:
+        # The December 2005 polarizer/direct comparison sets this empirical limit.
+        outer = min(outer, 44.)
+    return (r > edge) & (r < outer)
+
+
 def reduce_band(paths, pts):
     finite = []
     ims = []
@@ -14,6 +35,9 @@ def reduce_band(paths, pts):
     exps = []
     mjds = []
     wcs = []
+    polar = '-pol' in paths[0].name
+    if polar:
+        assert len(paths) == 3 and {p.name.split('-')[1].split('_')[0] for p in paths} == THROUGHPUT.keys()
     for path in paths:
         a, pa, t, mjd, k, ref = science(path)
         early = mjd < 53000
@@ -25,18 +49,21 @@ def reduce_band(paths, pts):
         assert not np.isinf(a).any()
         nm = np.isnan(a)
         finite.append(~nm)
-        bg = a[(r > radmax) & (r < radmax + 22) & ~nm]
-        sky = np.nanmedian(bg)
-        a = (np.nan_to_num(a, nan=sky) - sky) * (k / (7e-20 if 'f814' in path.name else 7.8e-20))
-        sigma = np.nanmedian(abs(a[(r > radmax) & ~nm])) * 1.48
+        bg = sky_ring(path.name, radmax, 22) & ~nm
+        sky = np.median(a[bg])
+        scale = flux_scale(path.name, k)
+        a = (np.nan_to_num(a, nan=sky) - sky) * scale
+        sigma = np.median(abs(a[bg if polar else (r > radmax) & ~nm])) * 1.48
         m = mask(pts, pa, 0.12 if early else 0.55 if wt else 2 if late else 1)
         starcross(m, pa, 5 if early else 7 if not late else 11)
         # Reject cosmic rays, streaks and stellar wings using the local median.
         med = cv2.medianBlur(a, 5)
         excess = a - med
         model = np.maximum(0, med)
-        bad = ((excess > 4.8 * np.sqrt(sigma ** 2 + model / (t * 2.1)) + 0.24 * model) |
-               (excess < -5.5 * np.sqrt(sigma ** 2 + model / (t * 2.1)) - 0.25 * model))
+        # The Poisson variance scales with the square of the rate conversion.
+        error = np.sqrt(sigma ** 2 + model * scale / (t * 2.1))
+        bad = ((excess > 4.8 * error + 0.24 * model) |
+               (excess < -5.5 * error - 0.25 * model))
         bad = cv2.dilate(bad.astype('uint8'), np.ones((3, 3), 'uint8'))
         m |= bad
         if late:
@@ -60,7 +87,8 @@ def reduce_band(paths, pts):
     nvalid = ok.sum(0)
     a = (im * ok).sum(0) / np.maximum(nvalid, 1)
     # Reject extended outliers at two spatial scales.
-    good = (nvalid > 0).astype('f')
+    # Partial analyzer sets would introduce polarization into total intensity.
+    good = (nvalid == 3 if polar else nvalid > 0).astype('f')
     tmp = inpaint(a, good)
     for size in (5, 11):
         med = box(tmp, size * 2 + 1)
@@ -72,7 +100,7 @@ def reduce_band(paths, pts):
     a = tmp + (smoothed - tmp) * np.clip(1.25 - edge * 1.6, 0, 1)
     # Re-estimate the sky in an annulus outside the echo.
     b = g(a, 3)
-    ring = (r > radmax) & (r < radmax + 20) & (box(good, 11) > 0.5)
+    ring = sky_ring(paths[0].name, radmax, 20) & (box(good, 11) > 0.5)
     sky = np.median(b[ring])
     sig = np.median(np.abs(b[ring] - sky)) * 1.4826
     a -= sky
@@ -106,10 +134,6 @@ def reduce_band(paths, pts):
         a *= np.clip((r - 1.0) / 3, 0, 1)
     a = np.float32(a)
     confidence = good.copy()
-    polar = 'pol' in paths[0].name
-    if polar:
-        assert len(paths) == 3 and {p.name.split('-pol')[-1].split('_')[0] for p in paths} == {'0v', '60v', '120v'}
-        confidence[nvalid < 3] = 0.0
     assert (confidence[~np.any(finite, axis=0)] == 0).all()
     if polar:
         assert (confidence[~np.all(finite, axis=0)] == 0).all()

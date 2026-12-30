@@ -19,9 +19,9 @@ BRIGHT_STARS = (
 )
 
 
-def filter_overlap(red, visible):
-    """Sky samples used to match the integrated F606W and F814W signals."""
-    return (r > 6) & (r < 70) & (red > 0) & (visible > 0)
+def filter_overlap(red, visible, support):
+    """Match measured and predicted totals on the same jointly supported sky pixels."""
+    return (r > 6) & (r < 70) & (support > .38) & (red > 0) & (visible > 0)
 
 
 def g(a, s):

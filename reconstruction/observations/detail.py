@@ -3,6 +3,7 @@ from pathlib import Path
 import numpy as np
 import cv2
 from astropy.io import fits
+from acs import flux_scale, sky_ring
 from clean import BRIGHT_STARS, science, mask, starcross, r, g, box, c
 D = 52
 xx = np.arange(-D, D + 1)
@@ -93,10 +94,10 @@ def feed(m, row, stars):
     edge = np.interp(mjd, [52410, 52519, 52576, 52625, 53043, 53301, 53762, 53988], [24, 35, 40, 42, 63, 73, 85, 88])
     for name in row['files']:
         a, pa, t, epoch, phot, ref = science(fit / name)
-        bg = (r > edge) & (r < edge + 22) & np.isfinite(a)
+        bg = sky_ring(name, edge, 22) & np.isfinite(a)
         good = np.isfinite(a)
         z = np.median(a[bg])
-        k = np.float32(phot / (7e-20 if 'f814' in name else 7.8e-20))
+        k = flux_scale(name, phot)
         a = (np.nan_to_num(a, nan=z) - z) * k
         sig = np.float32(1.4826 * np.median(abs(a[bg])))
         extra = subtract(a, good, stars, name, pa)
@@ -112,7 +113,10 @@ def feed(m, row, stars):
         noise.append(float(sig))
         centers.append(pa)
     w = np.sum(count, axis=0)
+    if '-pol' in row['name']:
+        w[w < 3] = 0
     a = np.sum([i * j for i, j in zip(images, count)], axis=0) / np.maximum(w, 1)
+    a[w == 0] = 0
     # Flag compact sources and detector defects against the local background.
     sigma = np.median(noise) / len(images) ** 0.5
     smooth, cover = nsmooth(a, (w > 0).astype('f'), 3)
@@ -168,7 +172,7 @@ def increment(row, pts):
     prev_ai = g(ai * w, 0.52) / np.maximum(cover, 0.005)
     prev_bi = g(bi * w, 0.52) / np.maximum(cover, 0.005)
     out = np.zeros_like(a)
-    ring = (r > edge) & (r < edge + 17) & (w > 0.5)
+    ring = sky_ring(row['secondary']['name'], edge, 17) & (w > 0.5)
     for i, (s, d) in enumerate([(1.3, 11), (2.8, 13), (5.8, 19), (11.5, 29)]):
         low, sky = nsmooth(a, w, s)
         low2 = g(b * w, s) / np.maximum(sky, 0.005)

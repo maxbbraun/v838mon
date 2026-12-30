@@ -170,7 +170,6 @@ def confidence(o, image, accepted, r, coverage):
         return w*.26
     wf = "metadata" in o
     if wf:
-        noise *= o["relative_gain"]
         weight = np.load(Path("work/wf")/(o["name"]+"_weight.npy"))*.73
         lower = 12.
     else:
@@ -189,11 +188,22 @@ def confidence(o, image, accepted, r, coverage):
     return w*(accepted > 0 if wf else accepted)
 
 
+def wfpc2_gain(gains):
+    """Transfer the late ACS scale using the relative WFPC2/ACS color of field stars."""
+    late = [gain for mjd, gain in gains if 53371 <= mjd < 54101]  # 2005–06
+    if len(late) != 8 or not np.all(np.isfinite(late)) or min(late) <= 0:
+        raise ValueError("Expected eight calibrated F606W pairs from 2005–06")
+    return .96 * float(np.median(late))
+
+
 class Data:
     def __init__(self):
         maps = Path("work/targets/maps")
         self.obs = json.loads(Path("work/targets/observations.json").read_text())
         assert len(self.obs) == 27
+        if any(("relative_gain" in o) != ("secondary" in o) for o in self.obs):
+            raise ValueError("Only paired maps should carry a relative gain. "
+                             "Run python ../reconstruction/observations/run.py --offline from build/.")
         self.masks = [mask(o) for o in self.obs]
         self.rows, self.parts, self.shares = responses(self.obs, self.masks)
         self.matrix = self.shares
@@ -209,8 +219,15 @@ class Data:
             assert image.shape == good.shape == (N, N)
             self.q[..., i] = confidence(o, image, good, r, m.cover[..., i])
             assert not self.q[..., i][good == 0].any()
-            # WFPC2 maps have their gain applied upstream. Blue maps do not.
             self.target.append(image*o.get("gain", 1.))
+        self.wf_gain = wfpc2_gain((o["mjd"], o["relative_gain"]) for o in self.obs if "secondary" in o)
+
+    def calibrated(self, i, gain):
+        """Apply the current F606W gain to unpaired WFPC2 maps in their native units."""
+        row = self.obs[i]
+        if "metadata" in row and row["visible_weight"]:
+            return self.target[i] * gain
+        return self.target[i]
 
     def match_filters(self, rays, overlap):
         """Project each paired filter separately at its own product times."""
@@ -224,11 +241,16 @@ class Data:
                 bands[2*k+band, use] = 1 / use.sum()
         predictions = System(N, NZ, self.parts, bands).project(rays)
         self.matrix = self.shares.copy()
+        gains = []
         for k, (j, obs) in enumerate(pairs):
             red, vis = [np.load(Path("work/maps") / (o["name"] + ".npy"))
                         for o in (obs, obs["secondary"])]
-            gain = filter_gain(predictions[..., 2*k], predictions[..., 2*k+1], overlap(red, vis))
+            i, _ = self.rows[j]
+            common = overlap(red, vis, self.masks[i])
+            gain = filter_gain(predictions[..., 2*k], predictions[..., 2*k+1], common)
             self.matrix[j, visible] *= gain
+            gains.append((obs["mjd"], obs["relative_gain"] / gain))
+        self.wf_gain = wfpc2_gain(gains)
 
     def make(self):
         m = Timed(N, NZ, self)
@@ -239,7 +261,7 @@ class Data:
             if bits:
                 weight = weight*(self.masks[i] == bits)
             w[..., j] = weight
-            y[..., j] = np.clip(self.target[i]/np.maximum(m.scale[..., j], 1.e-7), 0., 36.)
+            y[..., j] = np.clip(self.calibrated(i, self.wf_gain)/np.maximum(m.scale[..., j], 1.e-7), 0., 36.)
             y[..., j][weight == 0] = 0.
         assert np.isfinite(y).all() and np.isfinite(w).all() and 0 <= w.min() <= w.max() <= 1.00001
         for i in range(len(self.obs)):

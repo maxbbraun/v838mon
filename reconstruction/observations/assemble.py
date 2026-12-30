@@ -29,24 +29,26 @@ def save_target(row, pixels):
 
 
 def save_support(row, weights):
+    weights = weights.astype("f", copy=False)
     assert np.isfinite(weights).all() and weights.min() == 0 and weights.max() == 1
-    np.save(SUPPORT / (row["name"] + ".npy"), weights.astype("f"))
+    np.save(SUPPORT / (row["name"] + ".npy"), weights)
+    return weights
 
 
 def acs_visit(bands, stars):
     """Keep each filter map and prepare a blend for the initial density estimate."""
     row, image, support = acs.reduce_band(bands["f814w"], stars)
     valid, outer = acs.assembly_mask(row)
-    save_support(row, support * (valid * outer))
+    red_mask = save_support(row, support * (valid * outer))
     fraction = 0
     if "f606w" in bands:
         second, visible, support = acs.reduce_band(bands["f606w"], stars)
-        save_support(second, support * (valid * outer))
-        overlap = filter_overlap(image, visible)
-        gain = float(image[overlap].sum() / visible[overlap].sum())
-        fraction = 0.32
-        if "pol" in second["name"]:
-            fraction = 0.20 if second["noise"] < 0.05 else 0.10
+        visible_mask = save_support(second, support * (valid * outer))
+        overlap = filter_overlap(image, visible, np.minimum(red_mask, visible_mask))
+        if overlap.sum() <= 1000:
+            raise ValueError(f"Insufficient common signal for {row['name']}")
+        gain = float(image[overlap].sum(dtype=float) / visible[overlap].sum(dtype=float))
+        fraction = 0.20 if "pol" in second["name"] else 0.32
         row.update(secondary=second, relative_gain=gain, visible_weight=fraction)
         image = image * (1 - fraction) + (visible * gain) * fraction
         image = np.maximum(0, image + detail.increment(row, stars))
@@ -83,14 +85,12 @@ def reduce_observations(inputs):
     assert sum("secondary" in row for row in records) == 14
 
     # WFPC2 contributes only where a direct exposure passed the mask.
-    gain = next(r["relative_gain"] for r in records if r["name"] == "f814w_j9sf01")
     for name, visits_in_group in WF_GROUPS.items():
         row, pixels = wfpc2.combine([wf[v] for v in visits_in_group], name, stars)
         visual = name.startswith("f606w")
         row["delay"] = (row["mjd"] - (52342.5 if visual else 52352.5)) / 365.25
-        row["relative_gain"] = gain if visual else 1.0
         row["visible_weight"] = float(visual)
-        save_target(row, pixels * row["relative_gain"])
+        save_target(row, pixels)
         records.append(row)
     records.sort(key=lambda record: record["mjd"])
 
