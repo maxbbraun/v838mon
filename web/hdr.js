@@ -79,7 +79,7 @@ async function captureJPEG(draw,map){
 function highRange(onChange){
   if(!canvas.toBlob || !Image.prototype.decode)return null;
   const range=matchMedia('(dynamic-range: high)');
-  let active=null,retryTimer=0,retryAfter=0;
+  let active=null,retryTimer=0,retries=0;
   // Retain the decoded image across display changes. Its SDR base also
   // works on screens without HDR support.
   function enable(){
@@ -89,23 +89,25 @@ function highRange(onChange){
     active=presenter();
     onChange();
   }
-  // Retry from the latest settled view. If the retry also fails, wait for
-  // a new draw after the cooldown rather than polling an idle page.
+  // Retry the latest settled view with backoff. Persistent failures leave
+  // the SDR canvas visible until the next interaction or display change.
   function renderedSDR(preview){
     clearTimeout(retryTimer);
-    if(preview||!range.matches||performance.now()<retryAfter)return;
+    if(preview||!range.matches)return;
+    const delay=[1000,3000,10000][retries];
+    if(!delay){retries=0;return;}
     retryTimer=setTimeout(()=>{
       if(document.hidden||!range.matches)return;
-      retryAfter=performance.now()+30000;
+      retries++;
       enable();
-    },1000);
+    },delay);
   }
   function presenter(){
     let shown=null,pending=0,serial=0,latest=0,closed=false;
-    // Keep the two most recent settled views compressed for comparisons.
-    // Only the visible image needs to stay decoded.
+    // Keep two compressed views. While comparing color and grayscale,
+    // retain both image elements so repeated switches need no new decode.
     const recent=new Map();
-    let shownKey=null;
+    let shownKey=null,alternate=null;
     function reuse(view,color){
       if(!recent.has(view+':'+color))return null;
       return present(null,view,color);
@@ -113,6 +115,7 @@ function highRange(onChange){
     function close(){
       closed=true;
       recent.clear();
+      if(alternate){URL.revokeObjectURL(alternate.src);alternate=null;}
       if(shown){shown.remove();URL.revokeObjectURL(shown.src);shown=null;}
       canvas.style.visibility='';
       if(active?.close===close)active=null;
@@ -121,6 +124,8 @@ function highRange(onChange){
       const frame=++serial;
       const key=view&&view+':'+color;
       if(key&&key===shownKey){latest=frame;return;}
+      const opposite=view&&view+':'+!color;
+      const switchingColor=()=>opposite&&opposite===shownKey;
       pending++;
       let url,timer,finished=false;
       let cached=recent.get(key);
@@ -128,30 +133,45 @@ function highRange(onChange){
         // Hide the canvas only at startup. During a display change, keep the
         // previous image visible until the new gain map finishes decoding.
         if(!shown&&!document.body.dataset.ready)canvas.style.visibility='hidden';
-        const image=new Image();
-        image.alt='';image.draggable=false;
-        image.className=cached?.orientation??canvas.className;
+        let image=switchingColor()?alternate:null;
+        const orientation=cached?.orientation??canvas.className;
         const decode=async()=>{
           if(!cached){
-            const map=view&&recent.get(view+':'+!color)?.map;
+            const map=view&&recent.get(opposite)?.map;
             const [sdr,extra]=await captureJPEG(draw,map);
             if(finished||closed||frame<latest)return;
-            cached={blob:gainMapJPEG(sdr,extra),map:extra,orientation:image.className};
+            cached={blob:gainMapJPEG(sdr,extra),map:extra,orientation};
           }
+          image=new Image();
+          image.alt='';image.draggable=false;
+          image.className=orientation;
           url=URL.createObjectURL(cached.blob);
           image.src=url;
-          await image.decode();
+          try{await image.decode();}
+          catch(e){
+            // Retry a failed color switch once within the same deadline.
+            if(finished||closed||frame!==serial||!switchingColor())throw e;
+            URL.revokeObjectURL(url);
+            url=URL.createObjectURL(cached.blob);
+            image.src=url;
+            await image.decode();
+          }
         };
-        const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('HDR frame timeout')),1800);});
-        await Promise.race([decode(),timeout]);
+        if(!image){
+          const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('HDR frame timeout')),1800);});
+          await Promise.race([decode(),timeout]);
+        }
         if(closed||frame<latest)return;
         latest=frame;
+        if(alternate&&alternate!==image)URL.revokeObjectURL(alternate.src);
+        alternate=null;
         if(shown){
           shown.replaceWith(image);
-          URL.revokeObjectURL(shown.src);
+          if(switchingColor())alternate=shown;
+          else URL.revokeObjectURL(shown.src);
         }else stage.append(image);
         shown=image;url=null;
-        retryAfter=0;
+        retries=0;
         shownKey=key;
         if(key){
           recent.delete(key);

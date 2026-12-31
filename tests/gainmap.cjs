@@ -74,7 +74,7 @@ async function switching(){
     for(const [fn,time] of timers)if(time<=now){timers.delete(fn);fn();}
   }
   const highRange=vm.runInNewContext(src+'\nhighRange',{Blob,TextEncoder,Image,URL,canvas,stage,srgb,
-    document,matchMedia:()=>range,stopped:false,performance:{now:()=>now},
+    document,matchMedia:()=>range,stopped:false,
     setTimeout(fn,ms){timers.set(fn,now+ms);return fn;},clearTimeout:fn=>timers.delete(fn)});
   const hdr=highRange(()=>changes++);
   assert.equal(hdr.current,null);
@@ -124,11 +124,38 @@ async function switching(){
   assert.equal(presenter.reuse('b',true),null);
   const evicted=await frame('b');await evicted.finish();
   assert.equal(passes.length,count+4);
-  const gray=await frame('b',false);await gray.finish();
+
+  // A transient decode failure while switching color keeps the last
+  // image on screen. Retry the same JPEG without another render.
+  const gray=await frame('b',false);
+  const retry=new Promise(resolve=>decoding=resolve);
+  const original=gray.image.src;
+  gray.fail();
+  const second=await Promise.race([retry,gray.finished]);
+  assert.ok(second?.image);
+  assert.equal(shown,evicted.image);
+  assert.ok(!urls.has(original));
+  second.done();await gray.finished;
+  assert.equal(shown,second.image);
   assert.deepEqual(passes.slice(count+4),[false]);
-  const color=await frame('b',true);await color.finish();
+  const created=serial;
+  for(let i=0;i<16;i++){
+    const color=i%2===0;
+    assert.ok(presenter.reuse('b',color));
+    assert.equal(shown,color?evicted.image:second.image);
+  }
+  assert.equal(serial,created);
   assert.equal(passes.length,count+5);
-  assert.deepEqual([...urls],[shown.src]);
+  assert.deepEqual([...urls],[evicted.image.src,second.image.src]);
+
+  // Reusing an image supersedes in-flight work. Moving the camera
+  // releases both variants when the new view arrives.
+  const delayed=await frame('delayed');
+  await presenter.reuse('b',true);
+  await delayed.finish();
+  assert.equal(shown,evicted.image);
+  const moved=await frame('moved');await moved.finish();
+  assert.deepEqual([...urls],[moved.image.src]);
 
   // A timed-out image must never replace the view rendered after a drag.
   const stalled=await frame('old');
@@ -147,14 +174,23 @@ async function switching(){
   assert.equal(shown,recovered.image);
   assert.deepEqual([...urls],[shown.src]);
 
-  // Successful recovery restores the retry budget. Repeated errors leave
-  // SDR visible until a later draw, without a background retry loop.
+  // A second failure still recovers without input. A successful frame
+  // resets the delay and persistent errors exhaust the retry budget.
   await (await frame()).fail();
   hdr.renderedSDR(false);document.hidden=true;advance(1000);
   assert.equal(hdr.current,null);
   document.hidden=false;hdr.renderedSDR(false);advance(1000);
   await (await frame()).fail();
-  hdr.renderedSDR(false);advance(31000);
+  hdr.renderedSDR(false);advance(2999);
+  assert.equal(hdr.current,null);
+  advance(1);
+  await (await frame()).finish();
+  await (await frame()).fail();
+  for(const delay of [1000,3000,10000]){
+    hdr.renderedSDR(false);advance(delay);
+    await (await frame()).fail();
+  }
+  hdr.renderedSDR(false);advance(60000);
   assert.equal(hdr.current,null);
   assert.equal(timers.size,0);
   hdr.renderedSDR(false);advance(1000);
@@ -164,6 +200,9 @@ async function switching(){
   assert.equal(hdr.current,null);
   move(true);
   assert.ok(hdr.current);
+  await (await frame('last')).finish();
+  await (await frame('last',false)).finish();
+  assert.equal(urls.size,2);
   const last=await frame();
   hdr.stop();await last.finish();
   assert.equal(shown,null);
