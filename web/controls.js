@@ -295,7 +295,11 @@ function createControls(renderer,prior,hdr=null){
     onRelease(){if(fastFrame&&!pending&&!settle&&!endpoint)refresh(false);}
   });
   const info=$('info');
-  $('about').onclick=()=>{info.showModal();info.scrollTop=0;};
+  $('about').onclick=()=>{
+    info.showModal();
+    info.focus({preventScroll:true});
+    info.scrollTop=0;
+  };
   $('dismiss').onclick=()=>info.close();
   info.onclick=e=>{
     if(e.target!==info)return;

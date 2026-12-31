@@ -38,10 +38,18 @@ async function check(page){
   assert.equal(await ring(),false,'Hide controls should hide the focus ring');
   await page.locator('#stage').click();
   assert.equal(await ring(),false,'Pointer input should leave the view unobstructed');
-  for(const key of ['-','ArrowRight','2','c','h','h','i','i','Escape']){
+  for(const key of ['-','ArrowRight','2','c','h','h','Escape']){
     await page.keyboard.press(key);
     assert.equal(await ring(),false,`Unexpected focus ring after ${key}`);
   }
+  await page.keyboard.press('i');
+  assert.ok(await page.locator('#info').evaluate(el=>el===document.activeElement),
+    'About should open with focus on the dialog');
+  await page.keyboard.press('Tab');
+  assert.ok(await page.locator('#dismiss').evaluate(el=>el.matches(':focus-visible')),
+    'Tab should highlight the close button');
+  await page.keyboard.press('i');
+  assert.equal(await ring(),false,'Closing About should leave the view unobstructed');
   await page.keyboard.press('h');
   await page.locator('#side').waitFor({state:'hidden'});
   await page.keyboard.press('Escape');

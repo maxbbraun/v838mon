@@ -122,6 +122,7 @@ progress::-moz-progress-bar{background:white}
 dialog{width:min(706px,100vw);max-width:none;max-height:100vh;max-height:100dvh;
   padding:calc(27px + env(safe-area-inset-top)) max(28px,env(safe-area-inset-right)) calc(27px + env(safe-area-inset-bottom)) max(28px,env(safe-area-inset-left));border:0;
   background:black;color:#ccc;user-select:text;font:inherit;font-size:14px;line-height:1.53;scrollbar-color:#555 black;scrollbar-width:thin;overscroll-behavior:contain}
+dialog:focus{outline:none}
 dialog::backdrop{background:black}
 dialog .dialog-tools{position:fixed;top:var(--top);right:var(--right);z-index:1;display:flex;justify-content:flex-end}
 dialog #dismiss{width:44px;height:44px;border-radius:0;color:white;background:none}
