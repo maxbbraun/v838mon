@@ -22,7 +22,7 @@ function fail(message){
   activeRequest?.abort();
   stage.hidden=true;
   $('status').hidden=false;$('status').classList.add('error');
-  $('loadLabel').textContent=message;
+  $('loadLabel').textContent=message?.replace(/^([^.!?]+)\.$/,'$1');
   $('retry').hidden=false;$('hud').hidden=true;
 }
 $('retry').onclick=()=>location.reload();
