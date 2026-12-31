@@ -8,7 +8,7 @@ The star [V838 Monocerotis](https://en.wikipedia.org/wiki/V838_Monocerotis) erup
 
 [Explore the hosted site](https://v838mon.cloud). The first visit downloads about 53 MB of model data.
 
-Drag to orbit. Scroll or pinch to zoom. To pan, hold **Shift** while dragging or drag with two fingers. Choosing **Earth**, **Oblique** or **Side** also resets pan and zoom.
+Drag to orbit the star. Scroll or pinch to zoom. To move the center of rotation, pan with **Shift**-drag or two fingers. Choosing **Earth**, **Oblique** or **Side** recenters the star and resets zoom.
 
 Double-click or double-tap a slider or its label to reset it. Do the same on the view to hide the controls. Click or tap to bring them back.
 

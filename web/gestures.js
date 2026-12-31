@@ -1,4 +1,4 @@
-function bindGestures({interrupt,refresh,pan,dolly,orbit,onRelease}){
+function bindGestures({interrupt,refresh,pan,dolly,orbit,beginPinch,onRelease}){
   // Touch browsers may send a dblclick after two taps or omit it entirely.
   // Recognize touch pairs directly and leave mouse double-clicks to the browser.
   const doubleActions=new Map();
@@ -35,7 +35,7 @@ function bindGestures({interrupt,refresh,pan,dolly,orbit,onRelease}){
       previousTap=contact;contact=null;
     }
   },true);
-  let tap=null,restoredAt=-Infinity;
+  let tap=null,pinch=null,restoredAt=-Infinity;
   function withinTap(e){
     return tap?.id===e.pointerId && Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=tap.radius;
   }
@@ -67,8 +67,9 @@ function bindGestures({interrupt,refresh,pan,dolly,orbit,onRelease}){
     }
     if(x===ox&&y===oy&&d===od)return;
     if(pointers.size>1){
-      if(od>0&&d>0)dolly(d/od,ox,oy);
-      pan(x-ox,y-oy);
+      if(!pinch&&od>0)pinch=beginPinch(ox,oy,od);
+      if(pinch)pinch(x,y,d);
+      else pan(x-ox,y-oy);
     }
     else if(e.shiftKey||e.buttons===2||e.buttons===4)pan(x-ox,y-oy);
     else orbit(x-ox,y-oy);
@@ -76,6 +77,7 @@ function bindGestures({interrupt,refresh,pan,dolly,orbit,onRelease}){
   };
   stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=e=>{
     if(!pointers.delete(e.pointerId))return;
+    pinch=null;
     if(!pointers.size)onRelease();
     if(e.type==='pointerup' && withinTap(e) && !tap.afterPinch && hud.inert){
       restoredAt=performance.now();
@@ -91,7 +93,7 @@ function bindGestures({interrupt,refresh,pan,dolly,orbit,onRelease}){
   stage.addEventListener('wheel',e=>{
     tap=null;e.preventDefault();interrupt();
     const step=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?300:1);
-    if(dolly(Math.exp(-clamp(step*(e.ctrlKey ? .009 : .0016),-.4,.4)),e.clientX,e.clientY))refresh();
+    if(dolly(Math.exp(-clamp(step*(e.ctrlKey ? .009 : .0016),-.4,.4))))refresh();
   },{passive:false});
   function quiet(){
     tap=null;
@@ -103,7 +105,7 @@ function bindGestures({interrupt,refresh,pan,dolly,orbit,onRelease}){
   onDouble(stage,()=>{if(!hud.inert && performance.now()-restoredAt>650)quiet();});
   stage.onclick=e=>{if(e.detail===0 && hud.inert)quiet();}; // Assistive activation
   function cancelGestures(){
-    cancelTaps();pointers.clear();tap=null;
+    cancelTaps();pointers.clear();tap=pinch=null;
   }
   return {onDouble,pointers,hud,quiet,cancelGestures};
 }

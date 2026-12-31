@@ -57,6 +57,7 @@ async function check(page){
   // Export at higher resolution, then release the oversized drawing buffer.
   const settings=await downloadView();
   assert.equal(settings.camera.view,'side');
+  assert.deepEqual(settings.camera.centerLy,[0,0,0]);
   assert.equal(settings.interpolate,false);
   assert.ok(settings.render.widthPx>viewport.width);
   await page.waitForFunction(()=>document.querySelector('#sky').width<=innerWidth&&

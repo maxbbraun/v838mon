@@ -4,7 +4,7 @@ function createControls(renderer,prior,hdr=null){
   const D=Math.PI/180;
   const bounds=cfg.max.map((x,i)=>x-cfg.min[i]);
   const presets={earth:[0,0],oblique:[-35,-12],side:[90,0]};
-  const home=cfg.center??cfg.max.map((x,i)=>(x+cfg.min[i])*.5);
+  const home=[0,0,0]; // V838 Monocerotis is the origin of the dust grid.
   let center=home.slice();
   let yaw=0,pitch=0,zoom=1,star=cfg.star??true,coverage=false,colorOn=true,ev=0;
   const defaultDetail=cfg.detail;
@@ -262,18 +262,23 @@ function createControls(renderer,prior,hdr=null){
   function orbit(dx,dy){
     yaw-=dx*.006;pitch=clamp(pitch+dy*.006,-Math.PI/2,Math.PI/2);
   }
-  function pan(dx,dy){
+  function pan(dx,dy,from=center){
     const [r,v]=basis(),k=frame()/stage.clientHeight;
-    center=center.map((x,i)=>x+k*(dy*v[i]-dx*r[i]));
+    center=from.map((x,i)=>x+k*(dy*v[i]-dx*r[i]));
   }
-  function dolly(f,x,y=stage.clientHeight/2){
-    const prev=zoom;zoom=clamp(zoom*f,.24,20);
-    if(zoom===prev)return false;
-    const mid=stage.clientWidth/2;
-    const dx=x==null?0:x-mid;
-    const dy=y-stage.clientHeight/2;
-    pan(dx*(1-zoom/prev),dy*(1-zoom/prev));
-    return true;
+  function dolly(f,from=zoom){
+    const prev=zoom;
+    zoom=clamp(from*f,.24,20);
+    return zoom!==prev;
+  }
+  function beginPinch(x,y,distance){
+    // Pointer events arrive one finger at a time. Measure translation from
+    // the initial midpoint so a symmetric pinch leaves the pivot in place.
+    const pivot=center,scale=zoom;
+    return (cx,cy,d)=>{
+      dolly(d/distance,scale);
+      pan(cx-x,cy-y,pivot);
+    };
   }
   function preset(id){
     const [a,b]=presets[id].map(v=>v*D);
@@ -286,7 +291,7 @@ function createControls(renderer,prior,hdr=null){
   }
 
   const {onDouble,pointers,hud,quiet,cancelGestures}=bindGestures({
-    interrupt,refresh,pan,dolly,orbit,
+    interrupt,refresh,pan,dolly,orbit,beginPinch,
     onRelease(){if(fastFrame&&!pending&&!settle&&!endpoint)refresh(false);}
   });
   const info=$('info');

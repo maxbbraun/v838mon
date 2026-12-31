@@ -7,7 +7,8 @@ const gestures=fs.readFileSync('web/gestures.js','utf8');
 let hidden=false,calls=[],time=1000;
 const noop=()=>{},hud={inert:false},hide={},stage={setPointerCapture:noop,addEventListener(name,handler){this[name]=handler}};
 const touchWindow={addEventListener:stage.addEventListener};
-vm.runInNewContext(gestures+'\nbindGestures({interrupt,refresh,pan,dolly,orbit,onRelease:refresh})',{stage,window:touchWindow,$:k=>({hide,hud})[k],interrupt:noop,refresh:noop,
+vm.runInNewContext(gestures+'\nbindGestures({interrupt,refresh,pan,dolly,orbit,beginPinch,onRelease:refresh})',{stage,window:touchWindow,$:k=>({hide,hud})[k],interrupt:noop,refresh:noop,
+  beginPinch:()=>()=>calls.push('pinch'),
   document:{body:{classList:{toggle:k=>{assert.equal(k,'quiet');return hidden=!hidden}}}},
   performance:{now:()=>time},canvas:{focus:noop,blur:noop},pan:()=>calls.push('pan'),dolly:()=>calls.push('zoom'),orbit:()=>calls.push('rotate'),clamp:x=>x});
 const send=(type,x=100,id=1,options={})=>stage['on'+type]({type,clientX:x,clientY:50,pointerId:id,pointerType:'touch',isPrimary:id===1,button:0,buttons:1,...options});
@@ -18,9 +19,10 @@ stage.ondblclick();isHidden(false);time+=1000;stage.ondblclick();isHidden(true);
 down();move(114);move(100);up();isHidden(true);assert(calls.includes('rotate'));
 down();up(145);isHidden(true);
 for(const ids of [[1,2],[2,1]]){down();down(140,2);move(165,2);for(const id of ids)up(id===1?100:165,id);isHidden(true);}
-assert(calls.includes('zoom')&&calls.includes('pan'));
+assert(calls.includes('pinch'));
 for(const evt of ['pointercancel','lostpointercapture']){down();send(evt);up();isHidden(true)}
 down();stage.wheel({preventDefault:noop,deltaY:5});up();isHidden(true);
+assert(calls.includes('zoom'));
 down(100,1,{button:2,pointerType:'mouse'});up();isHidden(true);
 down();up();isHidden(false);send('lostpointercapture');isHidden(false);
 hide.onclick();down(100,1,{pointerType:'mouse'});up(100,1,{pointerType:'mouse'});isHidden(false);
@@ -101,7 +103,7 @@ for(const [ramp,speed] of [[.22,0],[.38,.35]]){
   }
 }
 const initial=framing(),defaults=camera.snapshot();
-assert.deepEqual(initial,[...cfg.center,1,cfg.span*844/390,cfg.span]);
+assert.deepEqual(initial,[0,0,0,1,cfg.span*844/390,cfg.span]);
 // The displayed bitmap may still have the old aspect ratio during a resize.
 Object.assign(stage,{clientWidth:844,clientHeight:390});
 assert.equal(camera.frame(),cfg.span);
@@ -141,6 +143,26 @@ function finishTurn(check=noop){
 }
 key('1');finishTurn();
 assert.deepEqual(selected(),['earth']);
+// Zooming away from the viewport midpoint must keep the same orbit pivot.
+const pivot=()=>[...camera.snapshot().center];
+const wheel=()=>stage.wheel({preventDefault:noop,deltaY:-100,clientX:53,clientY:279});
+wheel();key('ArrowRight');key('ArrowUp');
+assert(camera.snapshot().zoom>1);
+assert.deepEqual(pivot(),[0,0,0]);
+key('1');finishTurn();
+down(40);down(100,2);
+move(10);move(130,2);
+assert.equal(camera.snapshot().zoom,2);
+assert.deepEqual(pivot(),[0,0,0]);
+move(30,1,{clientY:80});move(150,2,{clientY:80});
+up(30);up(150,2);
+const translated=pivot();
+assert(translated[0]<0&&translated[1]>0);
+wheel();key('ArrowLeft');key('ArrowDown');
+assert.deepEqual(pivot(),translated);
+key('2');finishTurn();
+assert.deepEqual(pivot(),[0,0,0]);
+key('1');finishTurn(()=>assert.deepEqual(pivot(),[0,0,0]));
 function compare(){
   const before=camera.snapshot();
   for(const off of [true,false]){
@@ -175,7 +197,7 @@ for(const [shortcut,id,degrees] of [['2','oblique',-35],['3','side',90],['1','ea
   assert(Math.abs(camera.snapshot().yaw-degrees*Math.PI/180)<1e-9);
   // Pressing the current view still undoes a pan, with the same easing.
   down();move(160,1,{shiftKey:true});up(160);
-  const offset=()=>Math.hypot(...camera.snapshot().center.map((x,i)=>x-cfg.center[i]));
+  const offset=()=>Math.hypot(...pivot());
   const distance=offset();
   assert(distance>0);
   $(id).click();
@@ -411,6 +433,10 @@ function opening({reduce=false,restored=false,slowHDR=false}={}){
   };
   const controls=createViewer({
     cfg,document,window,...api,prior:restored,matchMedia:()=>pref,AbortController,
+    record(...frame){
+      assert.deepEqual([...controls.snapshot().center],[0,0,0]);
+      return api.record(...frame);
+    },
     hdr:slowHDR?{current:{}}:null,performance:{now:()=>clock},
   });
   controls.refresh(false);step(0);return {window,document,frames,step,gl,pref,present};

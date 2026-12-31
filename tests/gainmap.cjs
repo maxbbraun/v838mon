@@ -322,7 +322,7 @@ async function downloads(){
   assert.equal(a.slice.active,false);
   assert.equal(a.interpolate,true);
   assert.equal(a.contrastRadiusLy,cfg.contrastRadiusLy);
-  assert.deepEqual(a.camera.centerLy,cfg.center);
+  assert.deepEqual(a.camera.centerLy,[0,0,0]);
   assert.equal(a.render.projection,'volume');
   assert.deepEqual(a.render.grid,[600,600,360]);
   assert.match(cut,/Oblique view \(yaw -35 deg, pitch -12 deg\)/);
