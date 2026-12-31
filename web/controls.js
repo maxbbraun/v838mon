@@ -311,7 +311,7 @@ function createControls(renderer,prior,hdr=null){
     try{
       if(document.fullscreenElement)await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
-    }catch{}
+    }catch(error){report('fullscreen_error',error);}
   };
   const save=$('save');
   save.onclick=async()=>{
@@ -325,8 +325,9 @@ function createControls(renderer,prior,hdr=null){
       const url=URL.createObjectURL(blob),link=document.createElement('a');
       link.href=url;link.download=filename;link.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
-    }catch{
+    }catch(error){
       if(!stopped){
+        report('export_error',error);
         refresh(false);
         alert('Could not save the JPEG. Please try again.');
       }

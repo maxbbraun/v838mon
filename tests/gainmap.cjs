@@ -53,7 +53,12 @@ for(const bad of [jpg.subarray(1),jpg.subarray(0,-1),Buffer.from('ffd8ffe00001ff
 async function switching(){
   const range=Object.assign(new EventTarget(),{matches:false}),urls=new Set(),passes=[];
   const canvas={width:900,height:600,style:{},toBlob:cb=>cb(new Blob([jpg],{type:'image/jpeg'}))};
-  const document={body:{dataset:{ready:'true'}}};
+  const document=Object.assign(new EventTarget(),{body:{dataset:{ready:'true'}}});
+  const window=new EventTarget(),events=[];
+  function hidden(value){
+    document.hidden=value;
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
   let shown=null,changes=0,serial=0,decoding;
   const stage={append:image=>{shown=image;}};
   class Image{
@@ -74,7 +79,7 @@ async function switching(){
     for(const [fn,time] of timers)if(time<=now){timers.delete(fn);fn();}
   }
   const highRange=vm.runInNewContext(src+'\nhighRange',{Blob,TextEncoder,Image,URL,canvas,stage,srgb,
-    document,matchMedia:()=>range,stopped:false,
+    window,document,matchMedia:()=>range,stopped:false,report:name=>events.push(name),
     setTimeout(fn,ms){timers.set(fn,now+ms);return fn;},clearTimeout:fn=>timers.delete(fn)});
   const hdr=highRange(()=>changes++);
   assert.equal(hdr.current,null);
@@ -212,44 +217,84 @@ async function switching(){
   assert.equal(shown,side.image);
   assert.equal(hdr.current,presenter);
 
+  // A backgrounded tab cancels the deadline. Returning to the same view
+  // decodes the saved bytes into a fresh image without a new capture.
+  const background=await frame('other');
+  hidden(true);
+  advance(5000);await background.finished;
+  assert.equal(shown,side.image);
+  assert.equal(timers.size,0);
+  assert.ok(!events.includes('hdr_fallback'));
+  const captures=passes.length;
+  hidden(false);
+  const resumed=new Promise(resolve=>decoding=resolve);
+  const refresh=hdr.current.reuse('side',true);
+  const freshSide=await resumed;
+  assert.equal(shown,side.image);
+  freshSide.done();await refresh;await background.finish();
+  assert.equal(shown,freshSide.image);
+  assert.equal(passes.length,captures);
+  assert.ok(!urls.has(side.image.src));
+  // Failure to refresh the same image can keep the existing one.
+  window.dispatchEvent(new Event('focus'));
+  const focused=new Promise(resolve=>decoding=resolve);
+  const restored=hdr.current.reuse('side',true);
+  (await focused).fail();await restored;
+  assert.equal(shown,freshSide.image);
+  assert.equal(passes.length,captures);
+  assert.ok(!events.includes('hdr_fallback'));
+
   // A timed-out image must never replace the view rendered after a drag.
   const stalled=await frame('old');
   advance(1800);await stalled.finished;
   assert.equal(hdr.current,null);
-  assert.equal(shown,null);
-  assert.equal(urls.size,0);
+  assert.equal(shown,freshSide.image);
+  assert.equal(events.at(-1),'hdr_timeout');
   assert.notEqual(canvas.style.visibility,'hidden');
   hdr.renderedSDR(false);advance(500);
+  assert.equal(events.at(-1),'hdr_fallback');
+  assert.equal(shown,null);
+  assert.equal(urls.size,0);
   hdr.renderedSDR(true);advance(2000);
   assert.equal(hdr.current,null);
   hdr.renderedSDR(false);advance(1000);
   assert.ok(hdr.current&&hdr.current!==presenter);
   const recovered=await frame('new');await recovered.finish();
+  assert.equal(events.at(-1),'hdr_recovered');
   await stalled.finish();
   assert.equal(shown,recovered.image);
   assert.deepEqual([...urls],[shown.src]);
 
-  // A second failure still recovers without input. A successful frame
-  // resets the delay and persistent errors exhaust the retry budget.
+  // Hidden tabs do no retry work. Check for a missed display change on return.
   await (await frame()).fail();
-  hdr.renderedSDR(false);document.hidden=true;advance(1000);
-  assert.equal(hdr.current,null);
-  document.hidden=false;hdr.renderedSDR(false);advance(1000);
-  await (await frame()).fail();
-  hdr.renderedSDR(false);advance(2999);
-  assert.equal(hdr.current,null);
-  advance(1);
-  await (await frame()).finish();
-  await (await frame()).fail();
-  for(const delay of [1000,3000,10000]){
-    hdr.renderedSDR(false);advance(delay);
-    await (await frame()).fail();
-  }
-  hdr.renderedSDR(false);advance(60000);
-  assert.equal(hdr.current,null);
+  assert.equal(events.at(-1),'hdr_decode_error');
+  hdr.renderedSDR(false);hidden(true);advance(60000);
   assert.equal(timers.size,0);
-  hdr.renderedSDR(false);advance(1000);
+  range.matches=false;
+  hidden(false);
+  assert.equal(hdr.current,null);
+  assert.equal(events.at(-1),'hdr_display_sdr');
+  range.matches=true;hdr.renderedSDR(false);
+  assert.ok(hdr.current);
   await (await frame()).finish();
+
+  // Keep retrying a settled view with capped backoff, even if other
+  // settled frames are drawn while a retry is pending.
+  for(const delay of [1000,3000,10000,30000,30000]){
+    await (await frame()).fail();
+    hdr.renderedSDR(false);advance(delay-1);
+    hdr.renderedSDR(false);
+    assert.equal(hdr.current,null);
+    assert.equal(timers.size,1);
+    advance(1);
+    assert.ok(hdr.current);
+  }
+  await (await frame()).finish();
+  assert.equal(timers.size,0);
+  assert.equal(events.at(-1),'hdr_recovered');
+  await (await frame()).fail();
+  hdr.renderedSDR(false);advance(1000);
+  assert.ok(hdr.current);
   await (await frame()).fail();
   hdr.renderedSDR(false);move(false);
   assert.equal(timers.size,0);
@@ -265,7 +310,8 @@ async function switching(){
   hdr.stop();await last.finish();
   assert.equal(shown,null);
   assert.equal(urls.size,0);
-  move(false);move(true);
+  move(false);move(true);hidden(true);hidden(false);
+  window.dispatchEvent(new Event('focus'));
   assert.equal(hdr.current,null);
   assert.equal(timers.size,0);
 }

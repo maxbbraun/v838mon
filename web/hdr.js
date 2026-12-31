@@ -79,11 +79,18 @@ async function captureJPEG(draw,map){
 function highRange(onChange){
   if(!canvas.toBlob || !Image.prototype.decode)return null;
   const range=matchMedia('(dynamic-range: high)');
-  let high=range.matches,active=high?presenter():null,retryTimer=0,retries=0;
+  let high=range.matches,active=high?presenter():null,failed=false;
+  let retryTimer=0,retries=0,recovering=false;
+  function cancelRetry(){
+    clearTimeout(retryTimer);
+    retryTimer=0;
+  }
   function updateRange(){
     if(stopped)return;
-    clearTimeout(retryTimer);
+    cancelRetry();
+    if(high&&!range.matches)report('hdr_display_sdr');
     high=range.matches;
+    failed=false;
     if(high)active??=presenter();
     else{
       // Stop capturing immediately but keep the last image visible until
@@ -93,24 +100,53 @@ function highRange(onChange){
     }
     onChange();
   }
-  // Retry the latest settled view with backoff. Persistent failures leave
-  // the SDR canvas visible until the next interaction or display change.
+  function visibilityChanged(){
+    // Background tabs can pause an encode for longer than its deadline.
+    if(document.hidden){
+      cancelRetry();
+      active?.suspend();
+    }else updateRange();
+  }
+  function focus(){
+    if(document.hidden||stopped)return;
+    if(failed||high!==range.matches)updateRange();
+    else if(high)active?.refreshImage();
+  }
+  // Leave the last image in place until its SDR replacement is drawn.
+  // A settled redraw must not postpone an already scheduled retry.
   function renderedSDR(preview){
-    clearTimeout(retryTimer);
-    if(!high){active?.close();return;}
-    if(preview)return;
-    const delay=[1000,3000,10000][retries];
-    if(!delay){retries=0;return;}
+    if(active){
+      active.close();
+      if(failed){
+        recovering=true;
+        report('hdr_fallback');
+      }
+    }
+    if(!high){
+      if(!preview&&range.matches)updateRange();
+      return;
+    }
+    if(document.hidden||preview){cancelRetry();return;}
+    if(retryTimer)return;
+    const delay=[1000,3000,10000][retries]??30000;
     retryTimer=setTimeout(()=>{
-      if(document.hidden||!range.matches)return;
+      retryTimer=0;
+      if(document.hidden)return;
       retries++;
       updateRange();
     },delay);
   }
   function presenter(){
-    let shown=null,serial=0,latest=0,closed=false;
+    let shown=null,serial=0,latest=0,closed=false,renew=false;
     const pending=new Set();
+    function refreshImage(){
+      if(!pending.size&&shown?.key&&!renew){
+        renew=true;
+        onChange();
+      }
+    }
     function suspend(){
+      renew=true;
       latest=++serial;
       for(const cancel of pending)cancel();
       pending.clear();
@@ -125,6 +161,8 @@ function highRange(onChange){
       }else stage.append(entry.image);
       shown=entry;
       if(entry.key){
+        const previous=recent.get(entry.key);
+        if(previous&&previous!==entry)URL.revokeObjectURL(previous.image.src);
         recent.delete(entry.key);
         recent.set(entry.key,entry);
       }
@@ -135,12 +173,23 @@ function highRange(onChange){
           recent.delete(key);
         }
       }
+      if(recovering){
+        recovering=false;
+        report('hdr_recovered');
+      }
+      renew=false;
       retries=0;
       canvas.style.visibility='';
     }
     function reuse(view,color){
       const cached=recent.get(view+':'+color);
       if(!cached)return null;
+      // Decode again after a tab or display transition without rerendering
+      // the volume or re-encoding either JPEG.
+      if(renew){
+        renew=false;
+        return present(null,view,color,cached.comparison,cached);
+      }
       latest=++serial;
       if(shown!==cached)show(cached);
       return Promise.resolve();
@@ -158,11 +207,11 @@ function highRange(onChange){
       canvas.style.visibility='';
       if(active?.close===close)active=null;
     }
-    async function present(draw,view=null,color=true,comparison=null){
+    async function present(draw,view=null,color=true,comparison=null,cached=null){
       const frame=++serial;
       const key=view&&view+':'+color;
       const needed=()=>!closed&&frame===serial&&(!key||key!==shown?.key);
-      let url,timer,cancel,finished=false;
+      let url,timer,cancel,blob=cached?.blob,finished=false;
       try{
         // Hide the canvas only at startup. During a display change, keep the
         // previous image visible until the new gain map finishes decoding.
@@ -171,10 +220,14 @@ function highRange(onChange){
         image.alt='';image.draggable=false;
         image.className=canvas.className;
         const decode=async()=>{
-          const opposite=view&&recent.get(view+':'+!color);
-          const [sdr,map]=await captureJPEG(draw,opposite?.map);
-          if(finished||closed||frame<latest)return;
-          const blob=gainMapJPEG(sdr,map);
+          let map=cached?.map;
+          if(!blob){
+            const opposite=view&&recent.get(view+':'+!color);
+            const [sdr,gain]=await captureJPEG(draw,opposite?.map);
+            if(finished||closed||frame<latest)return;
+            map=gain;
+            blob=gainMapJPEG(sdr,map);
+          }
           url=URL.createObjectURL(blob);
           image.src=url;
           try{await image.decode();}
@@ -196,12 +249,15 @@ function highRange(onChange){
         const map=await Promise.race([decode(),timeout]);
         if(closed||frame<latest)return;
         latest=frame;
-        if(key&&shown?.key===key)return;
-        show({image,key,map,comparison});
+        if(!cached&&key&&shown?.key===key)return;
+        show({image,key,map,comparison,blob});
         url=null;
-      }catch{
-        if(needed()){
-          close();
+      }catch(error){
+        if(needed()&&!document.hidden){
+          const cause=error?.message==='HDR frame timeout'?'hdr_timeout':blob?'hdr_decode_error':'hdr_encode_error';
+          report(cause,error);
+          failed=true;
+          suspend();
           onChange();
         }
       }finally{
@@ -211,13 +267,17 @@ function highRange(onChange){
         pending.delete(cancel);
       }
     }
-    return {present,reuse,suspend,close,get full(){return pending.size>=2;}};
+    return {present,reuse,suspend,refreshImage,close,get full(){return pending.size>=2;}};
   }
   range.addEventListener('change',updateRange);
+  document.addEventListener('visibilitychange',visibilityChanged);
+  window.addEventListener('focus',focus);
   function stop(){
-    clearTimeout(retryTimer);
+    cancelRetry();
     range.removeEventListener('change',updateRange);
+    document.removeEventListener('visibilitychange',visibilityChanged);
+    window.removeEventListener('focus',focus);
     active?.close();
   }
-  return {get current(){return high?active:null;},renderedSDR,stop};
+  return {get current(){return high&&!failed?active:null;},renderedSDR,stop};
 }

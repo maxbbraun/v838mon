@@ -7,6 +7,38 @@ const root=path.resolve(__dirname,'../dist');
 const origin='http://localhost:8080';
 const viewport={width:1200,height:300};
 
+// Serve the production build entirely from memory. No request reaches
+// the site or Google, including the tag that would consume the event queue.
+async function checkDiagnostics(browser){
+  const page=await browser.newPage();
+  const url='https://v838mon.cloud/';
+  await page.route('**/*',route=>route.request().url()===url?
+    route.fulfill({path:path.join(root,'index.html')}):route.fulfill({status:403}));
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'doNotTrack',{value:sessionStorage.getItem('dnt')});
+    Object.defineProperty(navigator,'globalPrivacyControl',{value:sessionStorage.getItem('gpc')==='1'});
+  });
+  await page.goto(url);
+  await page.locator('#status.error').waitFor();
+  await page.evaluate(()=>{
+    for(let i=0;i<10;i++)report('model_error',Error('local details'));
+    window.dispatchEvent(new ErrorEvent('error',{filename:location.href,message:'local details'}));
+    window.dispatchEvent(new ErrorEvent('error',{filename:'https://example.org/other.js'}));
+    window.dispatchEvent(new Event('unhandledrejection'));
+  });
+  await page.waitForFunction(()=>window.dataLayer?.some(e=>e[1]==='viewer_promise_error'));
+  const events=await page.evaluate(()=>dataLayer.filter(e=>e[0]==='event').map(e=>[...e]));
+  assert.deepEqual(events,[['event','viewer_model_error'],['event','viewer_script_error'],
+    ['event','viewer_promise_error']]);
+  for(const optOut of ['dnt','gpc']){
+    await page.evaluate(key=>{sessionStorage.clear();sessionStorage.setItem(key,'1');},optOut);
+    await page.reload();
+    await page.locator('#status.error').waitFor();
+    assert.equal(await page.evaluate(()=>!!window.dataLayer||!!window.trackViewerEvent),false);
+  }
+  await page.close();
+}
+
 async function check(page){
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -139,7 +171,8 @@ async function check(page){
     args:process.platform==='darwin'?['--enable-gpu','--use-angle=metal']:[]
   });
   try{
+    await checkDiagnostics(browser);
     await check(await browser.newPage({viewport,reducedMotion:'reduce'}));
-    console.log('Viewer focus, presets, interpolation, HDR export, slicing and fullscreen passed.');
+    console.log('Diagnostics, focus, presets, interpolation, HDR export, slicing and fullscreen passed.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

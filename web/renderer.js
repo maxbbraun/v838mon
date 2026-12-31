@@ -71,6 +71,10 @@ async function upload(gl,id,{nx,ny,nz},reductions){
 }
 
 async function createRenderer(gl,compact,reductions,recover){
+  function outOfMemory(){
+    if(!compact&&!gl.isContextLost()&&recover())stopped=true;
+    else fail(insufficientGraphicsMemory,'graphics_memory');
+  }
   function program(src){
     const id=gl.createProgram();
     gl.attachShader(id,compile(gl,gl.VERTEX_SHADER,vert));
@@ -206,16 +210,18 @@ async function createRenderer(gl,compact,reductions,recover){
       if(allocated&&gl.getError()===gl.OUT_OF_MEMORY){
         if(save){
           releaseExport();
-          if(oversized)return draw(scene,{...options,large:false});
+          if(oversized){
+            report('export_fallback');
+            return draw(scene,{...options,large:false});
+          }
           throw Error(insufficientGraphicsMemory);
         }
         if(!compact&&full>3600000&&!preview){
+          report('resolution_reduced');
           full=3600000;
           return draw(scene,options);
         }
-        if(!compact&&recover())stopped=true;
-        else fail(insufficientGraphicsMemory);
-        return;
+        return outOfMemory();
       }
       dims=next;
     }
@@ -310,7 +316,7 @@ async function createRenderer(gl,compact,reductions,recover){
     texture(gl.TEXTURE_3D);
     await upload(gl,'bandRatios',{nx:360,ny:360,nz:360},Number(compact));
   }catch(e){
-    if(e instanceof RangeError && !compact && !gl.isContextLost() && recover())return;
+    if(e instanceof RangeError)return outOfMemory();
     throw e;
   }
   gl.useProgram(ray.id);

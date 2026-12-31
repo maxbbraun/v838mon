@@ -6,6 +6,11 @@ const totalBytes=Object.values(manifest).flat().reduce((sum,item)=>sum+item.byte
 const incoming=new Map();
 let loadedBytes=0,lastPercent=-1,stopped=false;
 let activeRequest=null;
+function report(name,error){
+  if(error)console.warn('[V838]',name,error);
+  else console.info('[V838]',name);
+  try{globalThis.trackViewerEvent?.(name);}catch{}
+}
 function progress(n) {
   if(stopped)return;
   loadedBytes+=n;
@@ -17,7 +22,7 @@ function progress(n) {
   if(n!==0&&percent<100)return;
   $('loadLabel').textContent=percent===100?'Preparing the view':'Loading 3D model';
 }
-function fail(message){
+function fail(message,reason='start_error'){
   if(stopped)return;
   stopped=true;
   activeRequest?.abort();
@@ -25,6 +30,7 @@ function fail(message){
   $('status').hidden=false;$('status').classList.add('error');
   $('loadLabel').textContent=message?.replace(/^([^.!?]+)\.$/,'$1');
   $('retry').hidden=false;$('hud').hidden=true;
+  report(message===modelReadError?'model_error':reason,message);
 }
 $('retry').onclick=()=>location.reload();
 if(embedded){
@@ -105,6 +111,7 @@ async function fetchPart({name,bytes},signal){
     }catch(error){
       request.abort();
       if(stopped||signal.aborted||permanent||attempt===2)throw error;
+      report('model_retry',error);
       $('loadLabel').textContent='Retrying download';
     }finally{
       clearTimeout(timer);

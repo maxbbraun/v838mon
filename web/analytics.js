@@ -17,4 +17,19 @@
   script.async=true;script.referrerPolicy='origin';
   script.src='https://www.googletagmanager.com/gtag/js?id='+id;
   document.head.append(script);
+  // Count page loads affected by each issue. Never send exception text,
+  // stack traces or file names. Ordinary animation frames do no logging.
+  const sent=new Set();
+  function track(name){
+    if(sent.has(name))return;
+    sent.add(name);
+    const send=()=>{try{gtag('event','viewer_'+name);}catch{}};
+    if(window.requestIdleCallback)window.requestIdleCallback(send,{timeout:1500});
+    else setTimeout(send,0);
+  }
+  window.trackViewerEvent=track;
+  window.addEventListener('error',event=>{
+    if(event.filename===location.href.split('#')[0])track('script_error');
+  });
+  window.addEventListener('unhandledrejection',()=>track('promise_error'));
 })();
