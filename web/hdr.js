@@ -104,83 +104,88 @@ function highRange(onChange){
   }
   function presenter(){
     let shown=null,pending=0,serial=0,latest=0,closed=false;
-    // Keep two compressed views. While comparing color and grayscale,
-    // retain both image elements so repeated switches need no new decode.
+    // Keep the two latest settled images for the same camera and sliders.
+    // A preview can temporarily replace one of them during a toggle.
     const recent=new Map();
-    let shownKey=null,alternate=null;
+    function show(entry){
+      if(shown){
+        shown.image.replaceWith(entry.image);
+        if(!shown.key)URL.revokeObjectURL(shown.image.src);
+      }else stage.append(entry.image);
+      shown=entry;
+      if(entry.key){
+        recent.delete(entry.key);
+        recent.set(entry.key,entry);
+      }
+      const limit=entry.key?2:1;
+      for(const [key,other] of recent){
+        if(other.comparison!==entry.comparison||recent.size>limit){
+          URL.revokeObjectURL(other.image.src);
+          recent.delete(key);
+        }
+      }
+      retries=0;
+      canvas.style.visibility='';
+    }
     function reuse(view,color){
-      if(!recent.has(view+':'+color))return null;
-      return present(null,view,color);
+      const cached=recent.get(view+':'+color);
+      if(!cached)return null;
+      latest=++serial;
+      if(shown!==cached)show(cached);
+      return Promise.resolve();
     }
     function close(){
       closed=true;
+      if(shown){
+        shown.image.remove();
+        if(!shown.key)URL.revokeObjectURL(shown.image.src);
+        shown=null;
+      }
+      for(const {image} of recent.values())URL.revokeObjectURL(image.src);
       recent.clear();
-      if(alternate){URL.revokeObjectURL(alternate.src);alternate=null;}
-      if(shown){shown.remove();URL.revokeObjectURL(shown.src);shown=null;}
       canvas.style.visibility='';
       if(active?.close===close)active=null;
     }
-    async function present(draw,view=null,color=true){
+    async function present(draw,view=null,color=true,comparison=null){
       const frame=++serial;
       const key=view&&view+':'+color;
-      if(key&&key===shownKey){latest=frame;return;}
-      const opposite=view&&view+':'+!color;
-      const switchingColor=()=>opposite&&opposite===shownKey;
+      const needed=()=>!closed&&frame===serial&&(!key||key!==shown?.key);
       pending++;
       let url,timer,finished=false;
-      let cached=recent.get(key);
       try{
         // Hide the canvas only at startup. During a display change, keep the
         // previous image visible until the new gain map finishes decoding.
         if(!shown&&!document.body.dataset.ready)canvas.style.visibility='hidden';
-        let image=switchingColor()?alternate:null;
-        const orientation=cached?.orientation??canvas.className;
+        const image=new Image();
+        image.alt='';image.draggable=false;
+        image.className=canvas.className;
         const decode=async()=>{
-          if(!cached){
-            const map=view&&recent.get(opposite)?.map;
-            const [sdr,extra]=await captureJPEG(draw,map);
-            if(finished||closed||frame<latest)return;
-            cached={blob:gainMapJPEG(sdr,extra),map:extra,orientation};
-          }
-          image=new Image();
-          image.alt='';image.draggable=false;
-          image.className=orientation;
-          url=URL.createObjectURL(cached.blob);
+          const opposite=view&&recent.get(view+':'+!color);
+          const [sdr,map]=await captureJPEG(draw,opposite?.map);
+          if(finished||closed||frame<latest)return;
+          const blob=gainMapJPEG(sdr,map);
+          url=URL.createObjectURL(blob);
           image.src=url;
           try{await image.decode();}
           catch(e){
-            // Retry a failed color switch once within the same deadline.
-            if(finished||closed||frame!==serial||!switchingColor())throw e;
+            // Retry a transient decode failure once within the original deadline.
+            if(finished||!needed())throw e;
             URL.revokeObjectURL(url);
-            url=URL.createObjectURL(cached.blob);
+            url=URL.createObjectURL(blob);
             image.src=url;
             await image.decode();
           }
+          return map;
         };
-        if(!image){
-          const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('HDR frame timeout')),1800);});
-          await Promise.race([decode(),timeout]);
-        }
+        const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('HDR frame timeout')),1800);});
+        const map=await Promise.race([decode(),timeout]);
         if(closed||frame<latest)return;
         latest=frame;
-        if(alternate&&alternate!==image)URL.revokeObjectURL(alternate.src);
-        alternate=null;
-        if(shown){
-          shown.replaceWith(image);
-          if(switchingColor())alternate=shown;
-          else URL.revokeObjectURL(shown.src);
-        }else stage.append(image);
-        shown=image;url=null;
-        retries=0;
-        shownKey=key;
-        if(key){
-          recent.delete(key);
-          recent.set(key,cached);
-          if(recent.size>2)recent.delete(recent.keys().next().value);
-        }
-        canvas.style.visibility='';
+        if(key&&shown?.key===key)return;
+        show({image,key,map,comparison});
+        url=null;
       }catch{
-        if(!closed&&frame===serial){
+        if(needed()){
           close();
           range.addEventListener('change',enable);
           onChange();

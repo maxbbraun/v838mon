@@ -81,13 +81,20 @@ async function switching(){
   move(true);
   assert.equal(changes,1);
   const presenter=hdr.current;
-  async function frame(key,color=true,reuse=false){
-    const current=hdr.current;
+  async function frame(key,color=true,comparison='earth'){
     const started=new Promise(resolve=>decoding=resolve);
-    const finished=reuse?current.reuse(key,color):current.present(map=>passes.push(map),key,color);
+    const finished=hdr.current.present(map=>passes.push(map),key,color,comparison);
     const job=await Promise.race([started,finished]);
     assert.ok(job?.image,'Missing decode');
-    return {image:job.image,finished,finish(){job.done();return finished;},fail(){job.fail();return finished;}};
+    async function retry(){
+      const next=new Promise(resolve=>decoding=resolve);
+      job.fail();
+      const second=await Promise.race([next,finished]);
+      assert.ok(second?.image,'Missing retry');
+      return second;
+    }
+    return {image:job.image,finished,retry,finish(){job.done();return finished;},
+      async fail(){(await retry()).fail();return finished;}};
   }
   const first=await frame();
   assert.deepEqual(passes,[true,false]);
@@ -107,33 +114,43 @@ async function switching(){
   assert.equal(shown,recent.image);
   assert.equal(shown.className,'portrait');
   assert.deepEqual([...urls],[shown.src]);
-  const a=await frame('a');await a.finish();
+  // Interpolate can show a preview before its full projection is ready.
+  // Both settled variants have their own gain maps and are reusable.
+  const a=await frame('interpolated');await a.finish();
+  const preview=await frame();
+  const attempt=await preview.retry();
+  assert.equal(shown,a.image);
+  attempt.done();await preview.finished;
   canvas.className='';
-  const b=await frame('b');await b.finish();
+  const b=await frame('sampled');await b.finish();
+  assert.deepEqual(passes.slice(-6),[true,false,true,false,true,false]);
+  assert.deepEqual([...urls],[a.image.src,b.image.src]);
   const count=passes.length;
-  assert.equal(presenter.reuse('a',false),null);
+  assert.equal(presenter.reuse('interpolated',false),null);
   assert.equal(presenter.reuse('missing',true),null);
-  const back=await frame('a',true,true);await back.finish();
+  await presenter.reuse('interpolated',true);
+  assert.equal(shown,a.image);
   assert.equal(shown.className,'portrait');
   assert.equal(passes.length,count);
-  const slow=await frame('b');
-  await presenter.present(()=>assert.fail('Re-encoded the visible frame'),'a');
+  const slow=await frame('old');
+  await presenter.reuse('interpolated',true);
   await slow.finish();
-  assert.equal(shown,back.image);
-  const c=await frame('c');await c.finish();
-  assert.equal(presenter.reuse('b',true),null);
-  const evicted=await frame('b');await evicted.finish();
+  assert.equal(shown,a.image);
+  const starOff=await frame('noStar');await starOff.finish();
+  assert.equal(presenter.reuse('sampled',true),null);
+  await presenter.reuse('interpolated',true);
+  assert.equal(shown,a.image);
+  await presenter.reuse('noStar',true);
+  assert.equal(shown,starOff.image);
+  assert.deepEqual(passes.slice(count),[true,false,true,false]);
   assert.equal(passes.length,count+4);
 
   // A transient decode failure while switching color keeps the last
   // image on screen. Retry the same JPEG without another render.
-  const gray=await frame('b',false);
-  const retry=new Promise(resolve=>decoding=resolve);
+  const gray=await frame('noStar',false);
   const original=gray.image.src;
-  gray.fail();
-  const second=await Promise.race([retry,gray.finished]);
-  assert.ok(second?.image);
-  assert.equal(shown,evicted.image);
+  const second=await gray.retry();
+  assert.equal(shown,starOff.image);
   assert.ok(!urls.has(original));
   second.done();await gray.finished;
   assert.equal(shown,second.image);
@@ -141,21 +158,32 @@ async function switching(){
   const created=serial;
   for(let i=0;i<16;i++){
     const color=i%2===0;
-    assert.ok(presenter.reuse('b',color));
-    assert.equal(shown,color?evicted.image:second.image);
+    assert.ok(presenter.reuse('noStar',color));
+    assert.equal(shown,color?starOff.image:second.image);
   }
   assert.equal(serial,created);
   assert.equal(passes.length,count+5);
-  assert.deepEqual([...urls],[evicted.image.src,second.image.src]);
+  assert.deepEqual([...urls],[starOff.image.src,second.image.src]);
 
   // Reusing an image supersedes in-flight work. Moving the camera
   // releases both variants when the new view arrives.
   const delayed=await frame('delayed');
-  await presenter.reuse('b',true);
+  await presenter.reuse('noStar',true);
   await delayed.finish();
-  assert.equal(shown,evicted.image);
-  const moved=await frame('moved');await moved.finish();
+  assert.equal(shown,starOff.image);
+  const moved=await frame('moved',true,'side');
+  const duplicate=await frame('moved',true,'side');
+  await moved.finish();await duplicate.finish();
+  assert.equal(presenter.reuse('noStar',true),null);
   assert.deepEqual([...urls],[moved.image.src]);
+
+  // A redundant request can time out after its image is already visible.
+  const side=await frame('side',true,'side');
+  const redundant=await frame('side',true,'side');
+  await side.finish();
+  advance(1800);await redundant.finished;
+  assert.equal(shown,side.image);
+  assert.equal(hdr.current,presenter);
 
   // A timed-out image must never replace the view rendered after a drag.
   const stalled=await frame('old');

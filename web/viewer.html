@@ -630,11 +630,13 @@ async function start(){
     const dpr=Math.min(maxEdge/Math.max(cw,ch),save&&!compact?Math.max(native,3000/Math.max(cw,ch)):native);
     const w=Math.max(1,Math.round(cw*dpr)),h=Math.max(1,Math.round(ch*dpr));
     const [r,v,d]=basis(),[lo,hi]=sliceBounds();
-    const projectionKey=(width,height,fast)=>
-      [width,height,zoom,yaw,pitch,...center,fast,...lo,...hi].join(',');
+    const pose=[zoom,yaw,pitch,...center,...lo,...hi].join(',');
+    const projectionKey=(width,height,fast)=>[width,height,fast,pose].join(',');
     const key=projectionKey(w,h,preview);
     const span=frame(h,w),containsStar=lo[slice.axis]<=0&&hi[slice.axis]>=0;
-    const view=!preview&&!save&&hdr?.current?[key,coverage,ev,detail,star&&containsStar].join(':'):null;
+    // A toggle comparison can include an intermediate, lower-resolution preview.
+    const comparison=!save&&hdr?.current?[cw,ch,pose,ev,detail].join(':'):null;
+    const view=!preview&&comparison?[comparison,w,h,coverage,star&&containsStar].join(':'):null;
     // Restore a cached HDR image before queuing any GPU work.
     if(view){
       const cached=hdr.current.reuse(view,colorOn);
@@ -681,7 +683,7 @@ async function start(){
       if(!alternate)gl.deleteTexture(current.texture);
       toneKey='';
     }
-    const displayed=project(preview,r,v,d,span,h,save,{lo,hi,key,containsStar,view});
+    const displayed=project(preview,r,v,d,span,h,save,{lo,hi,key,containsStar,comparison,view});
     if(fence)gl.deleteSync(fence);
     fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
     // Submit the fence even if the HDR image covers the canvas.
@@ -699,7 +701,7 @@ async function start(){
     first=false;
     $('status').hidden=true;$('hud').hidden=false;document.body.dataset.ready='true';
   }
-  function project(preview,r,v,d,span,h,save,{lo,hi,key,containsStar,view}){
+  function project(preview,r,v,d,span,h,save,{lo,hi,key,containsStar,comparison,view}){
     if(key!==buffer[0].key||buffer[0].coverage!==coverage){
       targetPass(ray,0);
       gl.uniform3fv(ray.clipMin,lo);gl.uniform3fv(ray.clipMax,hi);
@@ -735,7 +737,7 @@ async function start(){
       render();
     };
     if(save)return exportJPEG(drawPass,cfg.source,exportSettings(span,lo,hi,containsStar));
-    if(hdr?.current)return hdr.current.present(drawPass,view,colorOn);
+    if(hdr?.current)return hdr.current.present(drawPass,view,colorOn,comparison);
     drawPass(false);
     hdr?.renderedSDR(preview);
   }
