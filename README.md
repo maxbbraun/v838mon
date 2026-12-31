@@ -45,7 +45,7 @@ Both the viewer and saved images support [HDR](reconstruction/palette/#display).
 
 ### Run locally
 
-Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/dust/model.zip) into `build/` and leave it zipped. From the repository root, run these commands with Python 3.
+Download [`model.zip`](https://github.com/maxbbraun/v838mon/releases/download/1.0/model.zip) into `build/` and leave it zipped. From the repository root, run these commands with Python 3.
 
 ```sh
 python3 build.py
@@ -114,7 +114,9 @@ The [Publish website](.github/workflows/pages.yml) workflow builds and tests the
 <details>
 <summary>Deployment setup</summary>
 
-Pushes to `main`, including merged pull requests, trigger deployment when they change `web/`, `build.py`, this README, the viewer tests or the deployment workflow. The [build script](build.py) verifies the checksum of the [model archive](https://github.com/maxbbraun/v838mon/releases/tag/dust).
+Pushes to `main`, including merged pull requests, trigger deployment when they change `web/`, `build.py`, this README, the viewer tests or the deployment workflow. The [build script](build.py) verifies the checksum of [model 1.0](https://github.com/maxbbraun/v838mon/releases/tag/1.0).
+
+Each model release contains one `model.zip`. Increment the minor version for compatible updates and the major version for incompatible format changes. Viewer-only changes keep the same model version.
 
 Restrict the `cloudflare-pages` environment to `main`. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The token needs Pages Edit permission. Set the repository variable `CLOUDFLARE_PAGES_ENABLED` to `true` to publish.
 
