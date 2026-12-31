@@ -39,7 +39,7 @@ async function upload(gl,id,{nx,ny,nz},reductions){
   check();
   const stream=decompress(id,slice).getReader();
   function transfer(){
-    if(pos%slice!==0||z+pos/slice>nz)throw Error('Invalid volume size.');
+    if(pos%slice!==0||z+pos/slice>nz)throw Error(modelReadError);
     let bytes=raw;
     for(let i=0;i<reductions;i++)bytes=reduceSlab(bytes,nx>>i,ny>>i,pos/slice,id);
     gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,z,w,h,pos/slice,pair?gl.RG:gl.RED,gl.UNSIGNED_BYTE,bytes);
@@ -50,7 +50,14 @@ async function upload(gl,id,{nx,ny,nz},reductions){
       stream.cancel().catch(()=>{});
       throw Error(graphicsInterrupted);
     }
-    const {done,value}=await stream.read();if(done)break;
+    let chunk;
+    try{chunk=await stream.read();}
+    catch(error){
+      console.error(error);
+      throw Error(modelReadError);
+    }
+    if(chunk.done)break;
+    const {value}=chunk;
     let i=0;
     while(i<value.length){
       const n=Math.min(value.length-i,raw.length-pos);
@@ -59,7 +66,7 @@ async function upload(gl,id,{nx,ny,nz},reductions){
     }
   }
   if(pos)transfer();
-  if(z!==nz)throw Error('The model is incomplete. Please try again.');
+  if(z!==nz)throw Error(modelReadError);
   check();
 }
 

@@ -125,6 +125,11 @@ async function check(page){
     await page.keyboard.press('f');
     await page.waitForFunction(()=>!document.fullscreenElement);
   }
+  await page.route('**/model/*.bin',route=>route.fulfill({status:403}));
+  await page.reload();
+  await page.locator('#status.error').waitFor();
+  assert.equal(await page.locator('#loadLabel').textContent(),'Could not download the model');
+  assert.ok(await page.getByRole('button',{name:'Try again'}).isVisible());
   assert.deepEqual(errors,[]);
 }
 

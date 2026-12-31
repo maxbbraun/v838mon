@@ -1,6 +1,7 @@
 // Both viewers measure progress in compressed bytes across all model streams.
 const manifest=__MANIFEST__;
 const embedded=__EMBEDDED__;
+const modelReadError=embedded?'Could not read the model. Check the file.':'Could not download the model';
 const totalBytes=Object.values(manifest).flat().reduce((sum,item)=>sum+item.bytes,0);
 const incoming=new Map();
 let loadedBytes=0,lastPercent=-1,stopped=false;
@@ -52,7 +53,7 @@ function part(id){
     entry.sink.enqueue(bytes);
     progress(bytes.length);
     if(entry.count===manifest[id][0].bytes)entry.sink.close();
-  }catch(e){fail('Could not read the model. Check the file and try again.')}
+  }catch{fail(modelReadError)}
   finally{tag.remove();script.remove();}
 }
 // Verify one compressed part (at most 8 MiB) before passing it to gzip.
@@ -78,7 +79,7 @@ async function fetchPart({name,bytes},signal){
       if(!response.ok||!response.body){
         // A new viewer can reach an edge before all of its model files.
         permanent=response.status>=400&&response.status<500&&![404,408,429].includes(response.status);
-        throw Error('The model download failed ('+response.status+'). Please try again.');
+        throw Error('Model download failed (HTTP '+response.status+')');
       }
       const reader=response.body.getReader();
       while(true){
@@ -103,8 +104,7 @@ async function fetchPart({name,bytes},signal){
       return data;
     }catch(error){
       request.abort();
-      if(stopped||signal.aborted||permanent)throw error;
-      if(attempt===2)throw Error('Could not download the model. Check your connection and try again.');
+      if(stopped||signal.aborted||permanent||attempt===2)throw error;
       $('loadLabel').textContent='Retrying download';
     }finally{
       clearTimeout(timer);

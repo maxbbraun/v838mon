@@ -134,8 +134,8 @@ test('Resuming a download preserves data and counts each byte once',async()=>{
 });
 test('Missing and persistently damaged parts stop retrying',async()=>{
   await checkRetry([403],/403/);
-  await checkRetry([404,404,404],/Could not download/);
-  await checkRetry(['corrupt','corrupt','corrupt'],/Could not download/);
+  await checkRetry([404,404,404],/404/);
+  await checkRetry(['corrupt','corrupt','corrupt'],/Damaged model part/);
 });
 test('Delta decoding wraps per byte across arbitrary chunk and block boundaries',async()=>{
   const {restoreDeltas}=setup(false);
