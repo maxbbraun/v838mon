@@ -32,6 +32,13 @@ async function check(page){
   assert.equal(await ring(),false,'Hide controls should hide the focus ring');
   await page.locator('#stage').click();
   assert.equal(await ring(),false,'Pointer input should leave the view unobstructed');
+  await page.keyboard.press('Escape');
+  assert.equal(await ring(),false,'Reset after pointer input should leave the view unobstructed');
+  await page.keyboard.press('h');
+  await page.locator('#side').waitFor({state:'hidden'});
+  await page.keyboard.press('Escape');
+  await page.locator('#side').waitFor({state:'visible'});
+  assert.equal(await ring(),false,'Reset should restore hidden controls without a focus ring');
 
   // Toggle Interpolate mid-turn, then finish the animation using reduced motion.
   const initial=await page.locator('#stage img').getAttribute('src');

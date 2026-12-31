@@ -439,6 +439,7 @@ function createControls(renderer,prior,hdr=null){
   function resetViewer(){
     cancelGestures();
     if(hud.inert)quiet();
+    canvas.blur();
     coverage=false;colorOn=true;star=cfg.star??true;
     preset('earth');
     resetExposure();resetContrast();resetSlice(2);
