@@ -280,6 +280,11 @@ win.keydown({key:'f',target:canvas,preventDefault:assert.fail});
 assert.deepEqual(camera.snapshot(),before);
 console.log('Orbit preserves framing. Presets reset pan and zoom and stay selected through refinement.');
 
+function finishReset(){
+  for(let i=0;i<15;i++)view.step(time+=16);
+  view.step(time+=100);
+  assert.equal(view.frames.at(-1)[1],false);
+}
 for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 stops'],['detail','detail',0,5.52,.002,'2.762']]){
   const start=(min+max)/2;
   const tag=src.match(new RegExp('<input [^>]*id="'+id+'"[^>]*>'))[0];
@@ -298,9 +303,15 @@ for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 sto
   assert(Math.abs(camera.snapshot()[field]-start-step)<1e-9);
   win.keydown({key:'ArrowUp',target:slider,shiftKey:true,preventDefault:assert.fail});
   // Double-clicks from the slider or its label bubble to the same group.
-  $(id+'Group').ondblclick({target:slider});assert.equal(camera.snapshot()[field],start);
-  slider.stepUp(3);slider.oninput({target:slider});
-  $(id+'Group').ondblclick({target:{}});assert.equal(+slider.value,start);
+  $(id+'Group').ondblclick({target:slider});finishReset();
+  assert.equal(camera.snapshot()[field],start);
+  slider.stepUp(300);slider.oninput({target:slider});
+  const before=+slider.value;
+  $(id+'Group').ondblclick({target:{}});
+  view.step(time+=16);
+  assert(+slider.value>start&&+slider.value<before);
+  assert.equal(camera.snapshot()[field],+slider.value);
+  finishReset();assert.equal(+slider.value,start);
   assert.equal(camera.snapshot()[field],start);
   assert.deepEqual(framing(),initial);
 }
@@ -314,10 +325,12 @@ const setEV=v=>{const slider=$('exposure');slider.value=v;slider.oninput({target
 setEV(3);
 labelTap();railTap();contrastTap();labelTap();
 assert.equal(camera.snapshot().ev,3);
-labelTap();assert.equal(camera.snapshot().ev,0);
+labelTap();view.step(time+=16);
+assert(camera.snapshot().ev>0&&camera.snapshot().ev<3);
+setEV(-1);finishReset();assert.equal(camera.snapshot().ev,-1);
 setEV(2);$('exposureGroup').ondblclick();assert.equal(camera.snapshot().ev,2);
 win.pointerdown({pointerType:'mouse'});
-$('exposureGroup').ondblclick();assert.equal(camera.snapshot().ev,0);
+$('exposureGroup').ondblclick();finishReset();assert.equal(camera.snapshot().ev,0);
 // Download once per keypress and leave browser shortcuts alone.
 let downloads=0;
 $('save').onclick=()=>downloads++;
@@ -335,7 +348,7 @@ for(const [value,label] of [[0,'Off'],[5.518,'5.518'],[5.52,'5.52']]){
   assert.equal(+$('detail').value,value);
   assert.equal($('detail')['aria-valuetext'],label);
 }
-$('detailGroup').ondblclick();
+$('detailGroup').ondblclick();finishReset();
 assert.equal(camera.snapshot().detail,2.76);
 assert.equal(+$('detail').value,2.76);
 console.log('Slider input, accessible labels, arrow increments, contrast recovery and resets passed.');
@@ -343,7 +356,7 @@ console.log('Slider input, accessible labels, arrow increments, contrast recover
 // Reset a modified view during a camera turn, including hidden controls.
 key('+');down();move(150,1,{shiftKey:true});up(150);
 key('e');key('c');key('s');setEV(2);
-$('detail').oninput({target:{value:'1'}});
+$('detail').value='1';$('detail').oninput({target:$('detail')});
 $('axisX').click();$('sliceLow').value=400;$('sliceLow').oninput();
 key('3');view.step(time+=16);
 const modified=camera.snapshot();
@@ -355,7 +368,16 @@ for(const [node,flag] of [[$('info'),'open'],[viewerDocument,'fullscreenElement'
   assert.deepEqual(camera.snapshot(),modified);
 }
 key('h');assert.equal(camera.snapshot().quiet,true);
-key('Escape');view.step(time+=16);view.step(time+=600);
+key('Escape');
+let step=0;
+finishTurn(()=>{
+  assert.deepEqual(selected(),['earth']);
+  if(++step!==7)return;
+  const midway=camera.snapshot();
+  assert(Math.abs(midway.yaw)<Math.abs(modified.yaw)&&midway.yaw!==0);
+  assert(midway.ev>0&&midway.ev<2&&midway.detail>1&&midway.detail<cfg.detail);
+  assert(midway.slice.axis===0&&midway.slice.lo>0&&midway.slice.lo<400);
+});
 assert.deepEqual(camera.snapshot(),defaults);
 assert.deepEqual(selected(),['earth']);
 assert.deepEqual(view.frames.at(-1),[0,false,0]);

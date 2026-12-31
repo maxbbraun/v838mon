@@ -18,6 +18,7 @@ for(const el of [low,high]){
 }
 const camera=vm.runInNewContext([
   section('  const D=Math.PI/180','  function draw('),
+  section('  const reduced=matchMedia(', '  let intro='),
   section('  function interrupt()','  const pointers=new Map()'),
   section("  $('coverage').onpointerdown=",'  let resizeTimer'),
   'syncSlice(); ({snapshot,position,sliceBounds})'

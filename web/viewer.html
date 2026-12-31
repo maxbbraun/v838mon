@@ -781,6 +781,14 @@ async function start(){
     if(!pending&&!settle)refresh(!!(motion||pointers.size||drag));
   });}catch{}
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const resets=new Map();
+  function animateReset(id,apply){
+    if(reduced.matches){
+      resets.delete(id);
+      apply(1);
+    }else resets.set(id,{apply,elapsed:0,last:performance.now()});
+    refresh(!reduced.matches);
+  }
   let intro=prior||reduced.matches?null:new AbortController();
   function turn(a,b){
     const delta=a-yaw;
@@ -816,13 +824,21 @@ async function start(){
     const total=1-ramp+initial*ramp/2;
     return t<.5?(initial*t+(1-initial)*distance)/total:1-distance/total;
   }
-  function advance(now){
-    // Only advance when we can draw. Limit angular jumps after a stall.
-    const m=motion;
+  // Advance only on rendered frames and limit jumps after a GPU stall.
+  function progress(m,now,duration){
     // The first frame timestamp can precede the click that requested it.
     if(m.last!==null)m.elapsed+=clamp(now-m.last,!intro&&m.elapsed===0?16:0,38);
     m.last=now;
-    const t=Math.min(1,m.elapsed/(intro?1400:520));
+    return Math.min(1,m.elapsed/duration);
+  }
+  function advance(now){
+    for(const [id,reset] of resets){
+      const t=progress(reset,now,240);
+      reset.apply(travel(t,.38,.35));
+      if(t===1)resets.delete(id);
+    }
+    if(!motion)return;
+    const m=motion,t=progress(m,now,intro?1400:520);
     if(t===1){
       finishTurn(m.toYaw,m.toPitch);
     }else{
@@ -849,8 +865,8 @@ async function start(){
     if(now<=paintFrame||hdr?.current?.full || (fence && gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)){
       pending=requestAnimationFrame(nextFrame);return;
     }
-    const turning=!!motion;
-    if(turning){advance(now);fastFrame=true;}
+    const animating=!!motion||resets.size>0;
+    if(animating){advance(now);fastFrame=true;}
     const start=fastFrame&&!wasFast&&hdr?.current?performance.now():null;
     const displayed=draw(fastFrame);
     wasFast=fastFrame;
@@ -862,17 +878,16 @@ async function start(){
     }
     if(stopped||pending)return;
     // Show the destination at interactive quality before refining it.
-    // A slow frame during a turn must never start a full render.
-    if(motion)pending=requestAnimationFrame(nextFrame);
+    if(motion||resets.size)pending=requestAnimationFrame(nextFrame);
     else if(fastFrame){
-      if(turning&&displayed){
-        // HDR decoding may finish after the user has started another turn.
+      if(animating&&displayed){
+        // HDR decoding may finish after the user has started another animation.
         endpoint=displayed;
         displayed.then(()=>{
           if(endpoint!==displayed)return;
           endpoint=null;refineAfter(80);
         });
-      }else refineAfter(turning?80:190);
+      }else refineAfter(animating?80:190);
     }
   }
   function refresh(fast=true){
@@ -881,9 +896,17 @@ async function start(){
     fastFrame=fast;
     if(!pending)pending=requestAnimationFrame(nextFrame);
   }
+  function finishAnimations(){
+    if(motion)finishTurn(motion.toYaw,motion.toPitch);
+    for(const reset of resets.values())reset.apply(1);
+    resets.clear();
+  }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden&&motion)finishTurn(motion.toYaw,motion.toPitch);
-    if(!document.hidden)refresh(false);
+    if(document.hidden)finishAnimations();
+    else refresh(false);
+  });
+  reduced.addEventListener?.('change',()=>{
+    if(reduced.matches){finishAnimations();refresh(false);}
   });
   function interrupt(){
     if(motion){stopTurn();refresh();}
@@ -1050,22 +1073,51 @@ async function start(){
   };
   $('color').onclick=()=>{colorOn=!colorOn;refresh(false);};
   $('star').onclick=()=>{star=!star;refresh(false);};
-  $('detail').oninput=e=>{detail=Number(e.target.value);refresh(!!e.target.matches?.(':active'));};
-  for(const id of ['detail','exposure'])$(id).onchange=()=>{if(settle)refresh(false);};
-  onDouble($('detailGroup'),()=>{detail=defaultDetail;$('detail').value=detail;refresh(false);});
-  $('exposure').oninput=e=>{ev=Number(e.target.value);refresh(!!e.target.matches?.(':active'));};
-  onDouble($('exposureGroup'),()=>{ev=0;$('exposure').value='0';refresh(false);});
+  function toneSlider(id,initial,set){
+    const slider=$(id);
+    slider.onpointerdown=()=>{resets.delete(id);};
+    slider.oninput=e=>{
+      resets.delete(id);
+      set(Number(e.target.value));
+      refresh(!!e.target.matches?.(':active'));
+    };
+    slider.onchange=()=>{if(settle)refresh(false);};
+    function reset(){
+      const from=Number(slider.value);
+      if(from===initial)return;
+      animateReset(id,f=>{
+        slider.value=initial+(from-initial)*(1-f);
+        set(Number(slider.value));
+      });
+    }
+    onDouble($(id+'Group'),reset);
+    return reset;
+  }
+  const resetContrast=toneSlider('detail',defaultDetail,v=>detail=v);
+  const resetExposure=toneSlider('exposure',0,v=>ev=v);
   const track=$('track'),low=$('sliceLow'),high=$('sliceHigh');
-  function clearSlice(){
-    drag=null;slice.lo=0;slice.hi=steps;
-    syncSlice();refresh(false);
+  function resetSlice(axis=slice.axis){
+    drag=null;
+    const {lo,hi}=slice;
+    if(lo===0&&hi===steps){
+      resets.delete('slice');
+      slice.axis=axis;syncSlice();return;
+    }
+    animateReset('slice',f=>{
+      slice.lo=Math.round(lo*(1-f));
+      slice.hi=steps-Math.round((steps-hi)*(1-f));
+      if(f===1)slice.axis=axis;
+      syncSlice();
+    });
   }
   ['axisX','axisY','axisZ'].forEach((id,i)=>{
     $(id).onclick=()=>{
+      resets.delete('slice');
       drag=null;slice.axis=i;syncSlice();refresh(false);
     };
   });
   function moveSlice(which,q,fast){
+    resets.delete('slice');
     if(which==='lo')slice.lo=clamp(q,0,slice.hi-gap);
     else if(which==='hi')slice.hi=clamp(q,slice.lo+gap,steps);
     else{
@@ -1082,6 +1134,7 @@ async function start(){
   }
   track.onpointerdown=e=>{
     if(e.button!==0||drag)return;
+    resets.delete('slice');
     interrupt();e.preventDefault();
     const {q,scale}=trackPoint(e),full=slice.lo===0&&slice.hi===steps;
     const pad=Math.min(scale*(e.pointerType==='touch'?15:9),(slice.hi-slice.lo)*.3);
@@ -1114,16 +1167,14 @@ async function start(){
       moveSlice(start>(slice.lo+slice.hi)/2?'hi':'lo',start,false);
     }else refresh(false);
   };
-  onDouble($('sliceTools'),clearSlice);
+  onDouble($('sliceTools'),()=>resetSlice());
   function resetViewer(){
     cancelTaps();pointers.clear();tap=null;
-    finishTurn(0,0);
     if(hud.inert)quiet();
     coverage=false;colorOn=true;star=cfg.star??true;
-    $('exposure').value=ev=0;
-    $('detail').value=detail=defaultDetail;
-    slice.axis=2;
-    clearSlice();
+    preset('earth');
+    resetExposure();resetContrast();resetSlice(2);
+    refresh(false);
   }
   const shortcuts=new Map();
   for(const button of document.querySelectorAll('button[aria-keyshortcuts]')){
