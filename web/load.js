@@ -136,7 +136,7 @@ async function* download(id,signal){
   }
 }
 function remoteStream(id){
-  if(location.protocol==='file:')throw Error('Open this site through a web server or use the standalone Explorer file.');
+  if(location.protocol==='file:')throw Error('Open this site through a web server or use the standalone viewer.');
   const stream=new AbortController();
   const chunks=download(id,stream.signal);
   return new ReadableStream({

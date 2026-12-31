@@ -52,7 +52,7 @@ python3 build.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-Open [localhost:8000](http://localhost:8000). For offline use, open `build/offline/V838 Explorer.html` directly in your browser.
+Open [localhost:8000](http://localhost:8000). For offline use, open `build/offline/V838 Viewer.html` directly in your browser.
 
 ## Reconstruct from the observations
 

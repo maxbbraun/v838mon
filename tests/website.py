@@ -14,7 +14,7 @@ import re
 web = Path("dist")
 offline = Path("build/offline")
 site = (web / "index.html").read_bytes()
-local = (offline / "V838 Explorer.html").read_bytes()
+local = (offline / "V838 Viewer.html").read_bytes()
 
 readme = Path("README.md").read_text()
 title = readme.splitlines()[0].removeprefix("# ")

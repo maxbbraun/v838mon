@@ -144,7 +144,7 @@ def write_viewer(html, arrays, manifest, offline):
     begin, end = html.replace("__MANIFEST__", json.dumps(manifest)).split("__PAYLOAD__")
     if re.search(r"__[A-Z0-9]+__", begin + end):
         raise ValueError("Unresolved viewer template field")
-    path = dest / ("V838 Explorer.html" if offline else "index.html")
+    path = dest / ("V838 Viewer.html" if offline else "index.html")
     with path.open("wb") as out:
         out.write(begin.encode())
         if offline:
