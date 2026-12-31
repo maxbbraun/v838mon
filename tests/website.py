@@ -17,6 +17,7 @@ site = (web / "index.html").read_bytes()
 local = (offline / "V838 Explorer.html").read_bytes()
 
 readme = Path("README.md").read_text()
+title = readme.splitlines()[0].removeprefix("# ")
 density = Path("reconstruction/density/README.md").read_text()
 palette = Path("reconstruction/palette/README.md").read_text()
 intro = readme.split("\n\n", 2)[1]
@@ -58,12 +59,14 @@ for image in images:
 assert "https://esahubble.org/images/heic0405a/" in palette
 assert "https://creativecommons.org/licenses/by/4.0/" in palette
 for doc in (site, local):
+    assert f"<title>{title}</title>".encode() in doc
+    assert f'<meta name="description" content="{title}">'.encode() in doc
     preview = re.search(rb'<img id="preview" src="data:image/jpeg;base64,([^"]+)"', doc)
     assert preview and base64.b64decode(preview[1], validate=True) == (Path("web") / "preview.jpg").read_bytes()
     info = doc[doc.index(b'<dialog id="info"'):doc.index(b'</dialog>')].decode()
     sections = [
         '<dialog id="info" aria-labelledby="heading">',
-        '<h1 id="heading"><span>V838 Monocerotis</span> <span>light echo tomography</span></h1>',
+        '<h1 id="heading"><span>V838 Monocerotis</span> <span>Light Echo Tomography</span></h1>',
         f"<p>{intro}</p>", '<div class="echoes"', '<h2>From time delay to depth</h2>',
         '<h2>From brightness to dust density</h2>', '47 brightness maps',
         '<h2 id="viewer-controls">Viewer controls</h2>',
