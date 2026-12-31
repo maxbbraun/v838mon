@@ -40,7 +40,6 @@ Both the viewer and saved images support [HDR](reconstruction/palette/#display).
 | Orbit | Arrow keys |
 | Zoom | `+` or `−` |
 | Adjust a focused slider | Arrow keys, with `Shift` for finer steps |
-| Close About, restore hidden controls or clear a slice | `Esc` |
 
 </details>
 

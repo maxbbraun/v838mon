@@ -62,7 +62,9 @@ const buttons=Array.from(src.matchAll(/<button [^>]*aria-keyshortcuts="([^"]+)"[
   const button=$(tag.match(/id="([^"]+)"/)[1]);
   return Object.assign(button,{offsetWidth:38,getAttribute:name=>name==='aria-keyshortcuts'?key:button[name]});
 });
-const canvas={clientWidth:390,clientHeight:844};
+const canvas={clientWidth:390,clientHeight:844,focus:noop};
+const viewerDocument={body:{classList:{contains:()=>hidden,toggle:()=>hidden=!hidden}},
+  querySelectorAll:()=>buttons,addEventListener:noop};
 Object.assign(stage,canvas);
 const cfg=JSON.parse(src.match(/const cfg=(.*?);/)[1]);
 const loop=src.slice(src.indexOf('  const reduced=matchMedia('),src.indexOf('  function interrupt()'));
@@ -91,7 +93,7 @@ const camera=vm.runInNewContext([
   src.slice(src.indexOf('  for(const id of Object.keys(presets))',end),src.indexOf("  window.addEventListener('resize'")),
   '({snapshot,frame,readout,travel,restore})'
 ].join('\n'),{cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,...view.api,performance:{now:()=>time},
-  document:{body:{classList:{contains:()=>false}},querySelectorAll:()=>buttons,addEventListener:noop},matchMedia:()=>({matches:false})});
+  document:viewerDocument,matchMedia:()=>({matches:false})});
 const key=k=>win.keydown({key:k,target:canvas,preventDefault:noop});
 const selected=()=>['earth','oblique','side'].filter(id=>$(id)['aria-pressed']==='true');
 function framing(){
@@ -109,7 +111,7 @@ for(const [ramp,speed] of [[.22,0],[.38,.35]]){
     if(!speed)assert(Math.abs(at(t)+at(1-t)-1)<1e-12);
   }
 }
-const initial=framing();
+const initial=framing(),defaults=camera.snapshot();
 assert.deepEqual(initial,[...cfg.center,1,cfg.span*844/390,cfg.span]);
 // The displayed bitmap may still have the old aspect ratio during a resize.
 Object.assign(stage,{clientWidth:844,clientHeight:390});
@@ -337,6 +339,29 @@ $('detailGroup').ondblclick();
 assert.equal(camera.snapshot().detail,2.76);
 assert.equal(+$('detail').value,2.76);
 console.log('Slider input, accessible labels, arrow increments, contrast recovery and resets passed.');
+
+// Reset a modified view during a camera turn, including hidden controls.
+key('+');down();move(150,1,{shiftKey:true});up(150);
+key('e');key('c');key('s');setEV(2);
+$('detail').oninput({target:{value:'1'}});
+$('axisX').click();$('sliceLow').value=400;$('sliceLow').oninput();
+key('3');view.step(time+=16);
+const modified=camera.snapshot();
+assert.notDeepEqual(modified,defaults);
+for(const [node,flag] of [[$('info'),'open'],[viewerDocument,'fullscreenElement']]){
+  node[flag]=true;
+  win.keydown({key:'Escape',target:canvas,preventDefault:assert.fail});
+  node[flag]=false;
+  assert.deepEqual(camera.snapshot(),modified);
+}
+key('h');assert.equal(camera.snapshot().quiet,true);
+key('Escape');view.step(time+=16);view.step(time+=600);
+assert.deepEqual(camera.snapshot(),defaults);
+assert.deepEqual(selected(),['earth']);
+assert.deepEqual(view.frames.at(-1),[0,false,0]);
+assert.equal($('hud').inert,false);
+assert.equal($('extent').textContent,'');
+assert.deepEqual(['exposure','detail','sliceLow','sliceHigh'].map(id=>+$(id).value),[0,cfg.detail,0,2000]);
 
 // A graphics retry preserves the view even before the browser restores WebGL.
 const recovery=src.slice(src.indexOf('  function recover()'),src.indexOf('  function program('));

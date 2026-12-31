@@ -60,7 +60,7 @@ pointer('down',100);pointer('move',120);check(0,700,1700);
 pointer('move',240);check(0,1000,2000);
 pointer('move',0);check(0,0,1000);
 pointer('up',0);pointer('move',120);check(0,0,1000);
-key('Escape');check(0,0,2000);
+$('sliceTools').ondblclick();check(0,0,2000);
 // Taps on the full track and inside a selected layer move the nearer handle.
 pointer('down',80);pointer('up',80);check(0,600,2000);
 pointer('down',160);pointer('up',160);check(0,600,1400);
@@ -70,5 +70,5 @@ $('sliceTools').ondblclick({target:track});check(2,0,2000);
 set(low,300);
 $('sliceTools').ondblclick({target:$('sliceLabel')});check(2,0,2000);
 $('axisY').click();set(high,900);check(1,0,900);
-key('Escape');check(1,0,2000);
+$('sliceTools').ondblclick();check(1,0,2000);
 console.log('Centered slices, range display, keyboard steps, taps, dragging and resets passed.');
