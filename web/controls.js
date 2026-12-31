@@ -439,7 +439,6 @@ function createControls(renderer,prior,hdr=null){
   function resetViewer(){
     cancelGestures();
     if(hud.inert)quiet();
-    canvas.blur();
     coverage=false;colorOn=true;star=cfg.star??true;
     preset('earth');
     resetExposure();resetContrast();resetSlice(2);
@@ -451,6 +450,8 @@ function createControls(renderer,prior,hdr=null){
   }
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey)return;
+    // A shortcut can trigger :focus-visible without moving focus to the canvas.
+    if(e.key!=='Shift')canvas.toggleAttribute('data-tab-focus',e.key==='Tab');
     const button=shortcuts.get(e.key.toLowerCase());
     if(info.open){if(!e.repeat&&button===$('about'))info.close();return;}
     if(button?.offsetWidth||(button===$('full')&&document.fullscreenElement)){

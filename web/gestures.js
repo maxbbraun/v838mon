@@ -11,6 +11,7 @@ function bindGestures({interrupt,refresh,pan,dolly,orbit,beginPinch,onRelease}){
   function cancelTaps(){contact=previousTap=null;}
   const distance=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
   window.addEventListener('pointerdown',e=>{
+    canvas.toggleAttribute('data-tab-focus',false);
     touchInput=e.pointerType==='touch';
     if(!touchInput||!e.isPrimary||e.button!==0||hud.inert)return cancelTaps();
     const target=e.target.closest('#stage,.slider label,.slider input,#sliceLabel,#track');
@@ -45,7 +46,6 @@ function bindGestures({interrupt,refresh,pan,dolly,orbit,beginPinch,onRelease}){
   }
   stage.oncontextmenu=e=>e.preventDefault();
   stage.onpointerdown=e=>{
-    canvas.blur();
     interrupt();stage.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId,[e.clientX,e.clientY]);
     // Ignore small finger movements even when the controls are visible.
@@ -91,6 +91,7 @@ function bindGestures({interrupt,refresh,pan,dolly,orbit,beginPinch,onRelease}){
     }
   };
   stage.addEventListener('wheel',e=>{
+    canvas.toggleAttribute('data-tab-focus',false);
     tap=null;e.preventDefault();interrupt();
     const step=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?300:1);
     if(dolly(Math.exp(-clamp(step*(e.ctrlKey ? .009 : .0016),-.4,.4))))refresh();

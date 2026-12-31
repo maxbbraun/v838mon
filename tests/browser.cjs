@@ -28,12 +28,20 @@ async function check(page){
   const ring=()=>page.evaluate(()=>getComputedStyle(document.body,'::after').content!=='none');
   await page.keyboard.press('Tab');
   assert.ok(await ring(),'Keyboard focus should be visible above the HDR image');
+  await page.keyboard.press('+');
+  assert.equal(await ring(),false,'Zoom should clear the canvas focus ring');
+  await page.keyboard.press('Tab');
+  assert.ok(await page.locator('#about').evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await ring(),'Reverse navigation should show the canvas focus ring');
   await page.keyboard.press('h');
   assert.equal(await ring(),false,'Hide controls should hide the focus ring');
   await page.locator('#stage').click();
   assert.equal(await ring(),false,'Pointer input should leave the view unobstructed');
-  await page.keyboard.press('Escape');
-  assert.equal(await ring(),false,'Reset after pointer input should leave the view unobstructed');
+  for(const key of ['-','ArrowRight','2','c','h','h','i','i','Escape']){
+    await page.keyboard.press(key);
+    assert.equal(await ring(),false,`Unexpected focus ring after ${key}`);
+  }
   await page.keyboard.press('h');
   await page.locator('#side').waitFor({state:'hidden'});
   await page.keyboard.press('Escape');

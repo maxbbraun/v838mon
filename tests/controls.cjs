@@ -15,7 +15,7 @@ function createViewer({cfg=require('../web/config.json'),prior=null,hdr=null,rec
     busy:()=>!!gl&&gl.clientWaitSync()===gl.TIMEOUT_EXPIRED,
     lost:()=>gl?.isContextLost()??false
   };
-  const context={$,stage:new EventTarget(),canvas:{},window:new EventTarget(),document,
+  const context={$,stage:new EventTarget(),canvas:{toggleAttribute:noop},window:new EventTarget(),document,
     cfg,stopped:false,matchMedia:()=>({matches:true}),
     requestAnimationFrame:noop,clearTimeout:noop,performance,AbortController,Event,...globals};
   const create=vm.runInNewContext(source+'\ncreateControls',context);

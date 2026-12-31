@@ -10,7 +10,7 @@ const touchWindow={addEventListener:stage.addEventListener};
 vm.runInNewContext(gestures+'\nbindGestures({interrupt,refresh,pan,dolly,orbit,beginPinch,onRelease:refresh})',{stage,window:touchWindow,$:k=>({hide,hud})[k],interrupt:noop,refresh:noop,
   beginPinch:()=>()=>calls.push('pinch'),
   document:{body:{classList:{toggle:k=>{assert.equal(k,'quiet');return hidden=!hidden}}}},
-  performance:{now:()=>time},canvas:{focus:noop,blur:noop},pan:()=>calls.push('pan'),dolly:()=>calls.push('zoom'),orbit:()=>calls.push('rotate'),clamp:x=>x});
+  performance:{now:()=>time},canvas:{focus:noop,toggleAttribute:noop},pan:()=>calls.push('pan'),dolly:()=>calls.push('zoom'),orbit:()=>calls.push('rotate'),clamp:x=>x});
 const send=(type,x=100,id=1,options={})=>stage['on'+type]({type,clientX:x,clientY:50,pointerId:id,pointerType:'touch',isPrimary:id===1,button:0,buttons:1,...options});
 const down=(...args)=>send('pointerdown',...args),move=(...args)=>send('pointermove',...args),up=(...args)=>send('pointerup',...args);
 function isHidden(v){assert.equal(hud.inert,v);assert.equal(hidden,v)}
@@ -64,7 +64,7 @@ const buttons=Array.from(src.matchAll(/<button [^>]*aria-keyshortcuts="([^"]+)"[
   const button=$(tag.match(/id="([^"]+)"/)[1]);
   return Object.assign(button,{offsetWidth:38,getAttribute:name=>name==='aria-keyshortcuts'?key:button[name]});
 });
-const canvas={clientWidth:390,clientHeight:844,focus:noop,blur:noop};
+const canvas={clientWidth:390,clientHeight:844,focus:noop,toggleAttribute:noop};
 const viewerDocument={body:{classList:{contains:()=>hidden,toggle:()=>hidden=!hidden}},
   querySelectorAll:()=>buttons,addEventListener:noop};
 Object.assign(stage,canvas);

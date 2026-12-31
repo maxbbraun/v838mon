@@ -18,8 +18,8 @@ body{margin:0;height:100vh;height:100dvh;overflow:hidden;user-select:none;backgr
 #stage>*{grid-area:1/1;width:auto;height:100vmin;height:100dvmin;outline:0}
 #stage>.portrait{width:100vmin;width:100dvmin;height:auto}
 #stage img{pointer-events:none;dynamic-range-limit:no-limit}
-/* Keep keyboard focus visible above both the canvas and the HDR image. */
-body[data-ready]:not(.quiet):has(#sky:focus-visible)::after{
+/* Show the Tab focus ring above both the canvas and the HDR image. */
+body[data-ready]:not(.quiet):has(#sky[data-tab-focus]:focus-visible)::after{
   content:"";position:fixed;inset:3px;z-index:2;border:2px solid white;pointer-events:none
 }
 #stage:active{cursor:grabbing}
