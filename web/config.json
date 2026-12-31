@@ -22,7 +22,8 @@
   "exposure": 0.101,
   "detail": 2.76,
   "contrastRadiusLy": 0.341,
-  "g": 0.56,
+  "bandGain": [1.0, 0.9175063, 0.27016687],
+  "g": [0.56, 0.60, 0.64],
   "supportSize": 360,
   "star": true
 }

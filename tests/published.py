@@ -32,9 +32,9 @@ def verify(path):
     name = path.relative_to(DIST).as_posix()
     expected = path.read_bytes()
     url = SITE if name == "index.html" else f"{SITE}/{name}"
-    missing = name == "model/404.html"
+    missing = path.name == "404.html"
     required, forbidden = set(), set()
-    if missing:
+    if name == "model/404.html":
         required, forbidden = {"no-store"}, {"immutable"}
     elif name.startswith("model/"):
         required, forbidden = {"immutable", "max-age=31536000"}, {"no-store"}
@@ -43,7 +43,9 @@ def verify(path):
     # Always check real files at the same URLs the viewer requests.
     for delay in (0, 3, 8, 15, 30, 45):
         sleep(delay)
-        if missing:
+        if name == "404.html":
+            url = f"{SITE}/missing-{uuid4().hex}/nested/"
+        elif name == "model/404.html":
             url = f"{SITE}/model/missing-{uuid4().hex}.bin"
         try:
             check(url, expected, 404 if missing else 200, required, forbidden)
@@ -56,6 +58,7 @@ def verify(path):
 
 if __name__ == "__main__":
     verify(DIST / "index.html")
+    verify(DIST / "404.html")
     verify(DIST / "model/404.html")
     assets = [DIST / "favicon.svg", DIST / "favicon.ico",
               *(DIST / "model").glob("*.bin"), *(DIST / "echoes").glob("*.jpg")]

@@ -1,8 +1,8 @@
-// Exercise the built layer slider without WebGL.
-const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+// Exercise the slice controls without WebGL.
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {createViewer}=require('./controls.cjs');
+const cfg=require('../web/config.json');
 const src=fs.readFileSync('dist/index.html','utf8');
-const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
-const cfg=JSON.parse(src.match(/const cfg=(.*?);/)[1]);
 const noop=()=>{},nodes={},window={addEventListener(k,f){this[k]=f}};
 const $=id=>nodes[id]??={id,classList:{add:noop},style:{setProperty:noop},setAttribute(k,v){this[k]=v},
   setPointerCapture:noop,focus:noop,click(){this.onclick()}};
@@ -16,14 +16,7 @@ for(const el of [low,high]){
   el.stepDown=(n=1)=>el.stepUp(-n);
   el.dispatchEvent=e=>el['on'+e.type]?.({target:el});
 }
-const camera=vm.runInNewContext([
-  section('  const D=Math.PI/180','  function draw('),
-  section('  const reduced=matchMedia(', '  let intro='),
-  section('  function interrupt()','  const pointers=new Map()'),
-  section("  $('coverage').onpointerdown=",'  let resizeTimer'),
-  'syncSlice(); ({snapshot,position,sliceBounds})'
-].join('\n'),{cfg,$,window,Event,performance,refresh:noop,matchMedia:()=>({matches:true}),
-  document:{body:{classList:{contains:()=>false}},querySelectorAll:()=>[]},requestAnimationFrame:noop,cancelAnimationFrame:noop});
+const camera=createViewer({cfg,$,window});
 const state=()=>({...camera.snapshot().slice});
 const check=(axis,lo,hi)=>{
   assert.deepEqual(state(),{axis,lo,hi});
@@ -61,15 +54,15 @@ pointer('down',100);pointer('move',120);check(0,700,1700);
 pointer('move',240);check(0,1000,2000);
 pointer('move',0);check(0,0,1000);
 pointer('up',0);pointer('move',120);check(0,0,1000);
-$('sliceTools').ondblclick();check(0,0,2000);
+track.ondblclick();check(0,0,2000);
 // Taps on the full track and inside a selected layer move the nearer handle.
 pointer('down',80);pointer('up',80);check(0,600,2000);
 pointer('down',160);pointer('up',160);check(0,600,1400);
 $('axisZ').click();check(2,600,1400);
 assert.match($('extent').textContent,/^Z +−5.04 to 5.04 ly$/);
-$('sliceTools').ondblclick({target:track});check(2,0,2000);
+track.ondblclick();check(2,0,2000);
 set(low,300);
-$('sliceTools').ondblclick({target:$('sliceLabel')});check(2,0,2000);
+$('sliceLabel').ondblclick();check(2,0,2000);
 $('axisY').click();set(high,900);check(1,0,900);
-$('sliceTools').ondblclick();check(1,0,2000);
+$('sliceLabel').ondblclick();check(1,0,2000);
 console.log('Centered slices, range display, keyboard steps, taps, dragging and resets passed.');

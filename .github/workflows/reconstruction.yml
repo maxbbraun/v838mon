@@ -9,7 +9,8 @@ on:
       - requirements.txt
       - tests/optics.py
       - tests/reconstruction.py
-      - web/viewer.html
+      - web/shaders.js
+      - web/config.json
       - web/palette.json
       - .github/workflows/reconstruction.yml
   pull_request:

@@ -79,31 +79,42 @@ async function captureJPEG(draw,map){
 function highRange(onChange){
   if(!canvas.toBlob || !Image.prototype.decode)return null;
   const range=matchMedia('(dynamic-range: high)');
-  let active=null,retryTimer=0,retries=0;
-  // Retain the decoded image across display changes. Its SDR base also
-  // works on screens without HDR support.
-  function enable(){
-    if(!range.matches||stopped||active)return;
+  let high=range.matches,active=high?presenter():null,retryTimer=0,retries=0;
+  function updateRange(){
+    if(stopped)return;
     clearTimeout(retryTimer);
-    range.removeEventListener('change',enable);
-    active=presenter();
+    high=range.matches;
+    if(high)active??=presenter();
+    else{
+      // Stop capturing immediately but keep the last image visible until
+      // the canvas has drawn its first SDR frame.
+      active?.suspend();
+      retries=0;
+    }
     onChange();
   }
   // Retry the latest settled view with backoff. Persistent failures leave
   // the SDR canvas visible until the next interaction or display change.
   function renderedSDR(preview){
     clearTimeout(retryTimer);
-    if(preview||!range.matches)return;
+    if(!high){active?.close();return;}
+    if(preview)return;
     const delay=[1000,3000,10000][retries];
     if(!delay){retries=0;return;}
     retryTimer=setTimeout(()=>{
       if(document.hidden||!range.matches)return;
       retries++;
-      enable();
+      updateRange();
     },delay);
   }
   function presenter(){
-    let shown=null,pending=0,serial=0,latest=0,closed=false;
+    let shown=null,serial=0,latest=0,closed=false;
+    const pending=new Set();
+    function suspend(){
+      latest=++serial;
+      for(const cancel of pending)cancel();
+      pending.clear();
+    }
     // Keep the two latest settled images for the same camera and sliders.
     // A preview can temporarily replace one of them during a toggle.
     const recent=new Map();
@@ -136,6 +147,7 @@ function highRange(onChange){
     }
     function close(){
       closed=true;
+      suspend();
       if(shown){
         shown.image.remove();
         if(!shown.key)URL.revokeObjectURL(shown.image.src);
@@ -150,8 +162,7 @@ function highRange(onChange){
       const frame=++serial;
       const key=view&&view+':'+color;
       const needed=()=>!closed&&frame===serial&&(!key||key!==shown?.key);
-      pending++;
-      let url,timer,finished=false;
+      let url,timer,cancel,finished=false;
       try{
         // Hide the canvas only at startup. During a display change, keep the
         // previous image visible until the new gain map finishes decoding.
@@ -177,7 +188,11 @@ function highRange(onChange){
           }
           return map;
         };
-        const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('HDR frame timeout')),1800);});
+        const timeout=new Promise((resolve,reject)=>{
+          cancel=resolve;
+          timer=setTimeout(()=>reject(Error('HDR frame timeout')),1800);
+        });
+        pending.add(cancel);
         const map=await Promise.race([decode(),timeout]);
         if(closed||frame<latest)return;
         latest=frame;
@@ -187,24 +202,22 @@ function highRange(onChange){
       }catch{
         if(needed()){
           close();
-          range.addEventListener('change',enable);
           onChange();
         }
       }finally{
         finished=true;
         clearTimeout(timer);
         if(url)URL.revokeObjectURL(url);
-        pending--;
+        pending.delete(cancel);
       }
     }
-    return {present,reuse,close,get full(){return pending>=2;}};
+    return {present,reuse,suspend,close,get full(){return pending.size>=2;}};
   }
-  if(range.matches)active=presenter();
-  else range.addEventListener('change',enable);
+  range.addEventListener('change',updateRange);
   function stop(){
     clearTimeout(retryTimer);
-    range.removeEventListener('change',enable);
+    range.removeEventListener('change',updateRange);
     active?.close();
   }
-  return {get current(){return active;},renderedSDR,stop};
+  return {get current(){return high?active:null;},renderedSDR,stop};
 }

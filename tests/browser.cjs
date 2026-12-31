@@ -1,0 +1,113 @@
+// Exercise the built viewer and its real model in Chromium.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const {chromium}=require('playwright');
+
+const root=path.resolve(__dirname,'../dist');
+const origin='http://localhost:8080';
+const viewport={width:1200,height:300};
+
+async function check(page){
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.route(/^https?:/,route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==origin)return route.abort();
+    const file=path.join(root,url.pathname==='/'?'index.html':url.pathname);
+    return route.fulfill(fs.existsSync(file)?{path:file}:{status:404});
+  });
+  // Exercise the gain-map JPEG path even on an SDR test display.
+  await page.addInitScript(()=>{
+    const match=window.matchMedia.bind(window);
+    window.matchMedia=q=>match(q==='(dynamic-range: high)'?'all':q);
+  });
+  await page.goto(origin);
+  await page.waitForSelector('body[data-ready] #stage img, #status.error');
+  assert.ok(await page.locator('#status').isHidden(),await page.locator('#loadLabel').textContent());
+
+  const ring=()=>page.evaluate(()=>getComputedStyle(document.body,'::after').content!=='none');
+  await page.keyboard.press('Tab');
+  assert.ok(await ring(),'Keyboard focus should be visible above the HDR image');
+  await page.keyboard.press('h');
+  assert.equal(await ring(),false,'Hide controls should hide the focus ring');
+  await page.locator('#stage').click();
+  assert.equal(await ring(),false,'Pointer input should leave the view unobstructed');
+
+  // Toggle Interpolate mid-turn, then finish the animation using reduced motion.
+  const initial=await page.locator('#stage img').getAttribute('src');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.locator('#side').click();
+  await page.waitForFunction(()=>document.querySelector('#stage img')?.naturalWidth<innerWidth);
+  await page.locator('#coverage').click();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.waitForFunction(previous=>{
+    const image=document.querySelector('#stage img');
+    return image?.naturalWidth===innerWidth&&image.src!==previous;
+  },initial);
+  assert.equal(await page.locator('#side').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#coverage').getAttribute('aria-pressed'),'false');
+
+  async function downloadView(){
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#save').click()]);
+    const jpeg=fs.readFileSync(await download.path()).toString('latin1');
+    const metadata=jpeg.match(/<v838:Settings[^>]*>(.*?)<\/v838:Settings>/);
+    assert.ok(metadata,'Missing viewer settings in the downloaded JPEG');
+    return JSON.parse(metadata[1]);
+  }
+  // Export at higher resolution, then release the oversized drawing buffer.
+  const settings=await downloadView();
+  assert.equal(settings.camera.view,'side');
+  assert.equal(settings.interpolate,false);
+  assert.ok(settings.render.widthPx>viewport.width);
+  await page.waitForFunction(()=>document.querySelector('#sky').width<=innerWidth&&
+    document.querySelector('#stage img')?.naturalWidth===innerWidth);
+
+  // An allocation failure should still save the current view at screen resolution.
+  await page.evaluate(()=>{
+    const gl=document.querySelector('#sky').getContext('webgl2');
+    const getError=gl.getError;
+    gl.getError=function(){
+      if(this.canvas.width<=innerWidth)return getError.call(this);
+      this.getError=getError;
+      return this.OUT_OF_MEMORY;
+    };
+  });
+  const fallback=await downloadView();
+  assert.equal(fallback.render.widthPx,viewport.width);
+  assert.deepEqual(fallback.camera,settings.camera);
+  assert.equal(fallback.interpolate,settings.interpolate);
+
+  const low=page.locator('#sliceLow');
+  await low.press('ArrowRight');
+  const start=await low.inputValue();
+  assert.notEqual(start,'0');
+  await page.locator('#axisX').dblclick();
+  assert.equal(await low.inputValue(),start,'Changing axes must preserve the slice');
+  await page.locator('#sliceLabel').dblclick();
+  assert.equal(await low.inputValue(),'0');
+  await page.locator('#track').dblclick();
+  assert.equal(await low.inputValue(),'0');
+  assert.equal(await page.locator('#sliceHigh').inputValue(),'2000');
+
+  if(await page.evaluate(()=>document.fullscreenEnabled)){
+    const full=page.locator('#full');
+    await full.click();
+    await page.waitForFunction(()=>!!document.fullscreenElement);
+    await page.setViewportSize({width:412,height:783});
+    assert.ok(await full.isVisible(),'Fullscreen exit should remain available in portrait');
+    await page.keyboard.press('f');
+    await page.waitForFunction(()=>!document.fullscreenElement);
+  }
+  assert.deepEqual(errors,[]);
+}
+
+(async()=>{
+  const browser=await chromium.launch({
+    channel:process.env.PLAYWRIGHT_CHANNEL,
+    args:process.platform==='darwin'?['--enable-gpu','--use-angle=metal']:[]
+  });
+  try{
+    await check(await browser.newPage({viewport,reducedMotion:'reduce'}));
+    console.log('Viewer focus, presets, interpolation, HDR export, slicing and fullscreen passed.');
+  }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

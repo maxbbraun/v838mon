@@ -1,6 +1,6 @@
 """Check light travel times, scattering phase functions and daily source fluence."""
 from pathlib import Path
-import re
+import json
 
 import numpy as np
 from astropy import units as u
@@ -23,6 +23,8 @@ def audit():
     derivative_error=abs(slopes*(1-mu)-1).max()
     assert roundtrip<1.e-9 and derivative_error<1.e-7
     g=np.array([.56,.60,.64])
+    config=json.loads(Path("web/config.json").read_text())
+    np.testing.assert_array_equal(g,config["g"])
     node,weight=np.polynomial.legendre.leggauss(128)
     flux=(1-g*g)/(1+g*g-2*g*node[:,None])**1.5
     phase_norm=weight@flux/2
@@ -55,9 +57,7 @@ def audit():
     gains=colors*np.array([.137,.249,.306])*np.array([.65376,.67676,.66436])
     gains/=gains[0]
     assert np.max(err)<1e-4
-    shader=Path("web/viewer.html").read_text()
-    weights=re.search(r"const vec3 bandGain\s*=\s*vec3\(([^)]*)\)",shader)[1]
-    np.testing.assert_allclose(gains,np.fromstring(weights,sep=","),rtol=0,atol=1.e-5)
+    np.testing.assert_allclose(gains,config["bandGain"],rtol=0,atol=1.e-5)
     print(f"Maximum distance error {roundtrip:.2e} ly, derivative error {derivative_error:.2e}.")
     print(f"Maximum summed pulse error {err.max():.2e}. Phase and channel gains passed.")
 

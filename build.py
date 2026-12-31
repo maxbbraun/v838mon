@@ -67,15 +67,16 @@ def template(arrays, scale):
     intro = re.sub(r"\[([^\]]+)\]\((https://[\w./-]+)\)",
                    r'<a href="\2" target="_blank" rel="noopener noreferrer">\1</a>', intro)
     fields = dict(INTRO=intro, FONTS=css,
-                  CONFIG=json.dumps(cfg), COEFFICIENTS=coefficients,
+                  CONFIG=json.dumps(cfg),
                   PREVIEW=base64.b64encode((WEB / "preview.jpg").read_bytes()).decode(),
                   SRGB=base64.b64encode((WEB / "sRGB.icc").read_bytes()).decode())
     for label in ("Interpolate", "Color", "Star", "Exposure", "Contrast", "Slice"):
         description = readme.split(f"- **{label}** ", 1)[1].splitlines()[0]
         fields[label.upper()] = escape(description, quote=False)
-    for key, name in (("CSS", "style.css"), ("LOADER", "load.js"),
-                      ("HDR", "hdr.js"), ("EXPORT", "export.js"), ("COMPACT", "compact.js")):
-        fields[key] = (WEB / name).read_text()
+    fields["CSS"] = (WEB / "style.css").read_text()
+    for name in ("load", "hdr", "export", "compact", "shaders", "renderer", "gestures", "controls", "viewer"):
+        fields[name.upper()] = (WEB / f"{name}.js").read_text()
+    fields["COEFFICIENTS"] = coefficients
     for key, value in fields.items():
         html = html.replace(f"__{key}__", value)
     return html
@@ -129,7 +130,7 @@ def write_viewer(html, arrays, manifest, offline):
         shutil.copytree(WEB / "echoes", dest / "echoes", dirs_exist_ok=True)
         head += f'<link rel="canonical" href="{SITE_URL}">\n'
         head += "<script>\n" + (WEB / "analytics.js").read_text() + "</script>"
-        for name in ("model/404.html", "_redirects"):
+        for name in ("404.html", "model/404.html", "_redirects"):
             shutil.copyfile(WEB / name, dest / name)
         # Only known, content-addressed files override the no-store rule for /model/*.
         headers = (WEB / "_headers").read_text()

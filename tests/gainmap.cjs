@@ -80,7 +80,6 @@ async function switching(){
   assert.equal(hdr.current,null);
   move(true);
   assert.equal(changes,1);
-  const presenter=hdr.current;
   async function frame(key,color=true,comparison='earth'){
     const started=new Promise(resolve=>decoding=resolve);
     const finished=hdr.current.present(map=>passes.push(map),key,color,comparison);
@@ -100,13 +99,41 @@ async function switching(){
   assert.deepEqual(passes,[true,false]);
   assert.notEqual(canvas.style.visibility,'hidden');
   await first.finish();
-  for(const high of [false,true,false,true]){
-    move(high);
-    assert.equal(hdr.current,presenter);
-    assert.equal(shown,first.image);
-    assert.ok(urls.has(shown.src));
-  }
-  assert.equal(changes,1);
+  // Crossing back before the first SDR draw keeps the image but invalidates
+  // outstanding decodes. They must neither block nor replace the next frame.
+  const left=await frame('left'),right=await frame('right');
+  assert.equal(hdr.current.full,true);
+  move(false);
+  assert.equal(hdr.current,null);
+  assert.equal(shown,first.image);
+  assert.ok(urls.has(shown.src));
+  move(true);
+  assert.equal(hdr.current.full,false);
+  await Promise.all([left.finished,right.finished]);
+  assert.equal(timers.size,0);
+  assert.deepEqual([...urls],[first.image.src]);
+  await left.finish();
+  assert.equal(shown,first.image);
+  const fresh=await frame('fresh');await fresh.finish();
+  await right.finish();
+  assert.deepEqual([...urls],[fresh.image.src]);
+
+  // The first real SDR draw, including a preview, can release the overlay.
+  const crossing=await frame();
+  move(false);
+  assert.equal(shown,fresh.image);
+  hdr.renderedSDR(true);
+  assert.equal(shown,null);
+  assert.notEqual(canvas.style.visibility,'hidden');
+  await crossing.finish();
+  hdr.renderedSDR(false);advance(60000);
+  assert.equal(hdr.current,null);
+  assert.equal(urls.size,0);
+  assert.equal(timers.size,0);
+  move(true);
+  assert.equal(changes,5);
+  const presenter=hdr.current;
+  assert.equal(presenter.reuse('fresh',true),null);
   const old=await frame();
   canvas.className='portrait';
   const recent=await frame();
@@ -224,7 +251,9 @@ async function switching(){
   hdr.renderedSDR(false);advance(1000);
   await (await frame()).finish();
   await (await frame()).fail();
-  hdr.renderedSDR(false);move(false);advance(1000);
+  hdr.renderedSDR(false);move(false);
+  assert.equal(timers.size,0);
+  advance(1000);
   assert.equal(hdr.current,null);
   move(true);
   assert.ok(hdr.current);
@@ -232,6 +261,7 @@ async function switching(){
   await (await frame('last',false)).finish();
   assert.equal(urls.size,2);
   const last=await frame();
+  move(false);
   hdr.stop();await last.finish();
   assert.equal(shown,null);
   assert.equal(urls.size,0);
@@ -242,6 +272,7 @@ async function switching(){
 
 // Capture both layers before the asynchronous encoder returns either one.
 async function downloads(){
+  const {createViewer}=require('./controls.cjs');
   const site=fs.readFileSync('dist/index.html','utf8');
   const cfg=JSON.parse(site.match(/const cfg=(.*?);/)[1]);
   const passes=[];
@@ -252,15 +283,16 @@ async function downloads(){
     const blob=new Blob([current],{type});
     setImmediate(()=>callback(blob));
   }};
-  const {save,initial,layer}=vm.runInNewContext([
-    site.slice(site.indexOf('const srgb='),site.indexOf('function sizeCanvas(')),
-    site.slice(site.indexOf('  const D=Math.PI/180'),site.indexOf('  function readout(')),
-    'const initial=exportSettings(frame(1,1),...sliceBounds(),true);',
-    'yaw=-35*D;pitch=-12*D;zoom=2;center[0]=1;coverage=true;colorOn=false;detail=2.254;ev=-0.75;',
-    'slice.lo=100;slice.hi=750;',
-    'const layer=exportSettings(frame(1,1),...sliceBounds(),false);',
-    'slice.lo=0;center[0]=0;({save:exportJPEG,initial,layer})'
-  ].join('\n'),{cfg,Blob,TextEncoder,atob,canvas,reductions:1,$:()=>({})});
+  const exporter=fs.readFileSync(__dirname+'/../web/export.js','utf8');
+  const save=vm.runInNewContext([src,exporter,'exportJPEG'].join('\n'),{Blob,TextEncoder,srgb,canvas});
+  const camera=createViewer({cfg,canvas});
+  const initial=camera.exportSettings(camera.frame(1,1),...camera.sliceBounds(),true,1);
+  const state={...camera.snapshot(),yaw:-35*Math.PI/180,pitch:-12*Math.PI/180,
+    center:[1,0,1.65],zoom:2,coverage:true,colorOn:false,detail:2.254,ev:-.75,
+    slice:{axis:2,lo:100,hi:750}};
+  camera.restore({state});
+  const layer=camera.exportSettings(camera.frame(1,1),...camera.sliceBounds(),false,1);
+  state.slice.lo=0;state.center[0]=0;
   async function read(view){
     passes.length=0;
     const image=save(map=>{passes.push(map);current=map?bare:jpg;},cfg.source,view);

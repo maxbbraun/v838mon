@@ -2,14 +2,14 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync('dist/index.html','utf8');
 assert(!src.includes('#reveal')&&!src.includes('id="reveal"'));
-const begin=src.indexOf('  const doubleActions=new Map()'),end=src.indexOf("  $('about').onclick=",begin);
-assert(begin>0&&end>begin);
+const {createViewer}=require('./controls.cjs');
+const gestures=fs.readFileSync('web/gestures.js','utf8');
 let hidden=false,calls=[],time=1000;
 const noop=()=>{},hud={inert:false},hide={},stage={setPointerCapture:noop,addEventListener(name,handler){this[name]=handler}};
 const touchWindow={addEventListener:stage.addEventListener};
-vm.runInNewContext(src.slice(begin,end),{stage,window:touchWindow,$:k=>({hide,hud})[k],interrupt:noop,refresh:noop,fastFrame:false,
+vm.runInNewContext(gestures+'\nbindGestures({interrupt,refresh,pan,dolly,orbit,onRelease:refresh})',{stage,window:touchWindow,$:k=>({hide,hud})[k],interrupt:noop,refresh:noop,
   document:{body:{classList:{toggle:k=>{assert.equal(k,'quiet');return hidden=!hidden}}}},
-  performance:{now:()=>time},canvas:{focus:noop},pan:()=>calls.push('pan'),dolly:()=>calls.push('zoom'),orbit:()=>calls.push('rotate'),clamp:x=>x});
+  performance:{now:()=>time},canvas:{focus:noop,blur:noop},pan:()=>calls.push('pan'),dolly:()=>calls.push('zoom'),orbit:()=>calls.push('rotate'),clamp:x=>x});
 const send=(type,x=100,id=1,options={})=>stage['on'+type]({type,clientX:x,clientY:50,pointerId:id,pointerType:'touch',isPrimary:id===1,button:0,buttons:1,...options});
 const down=(...args)=>send('pointerdown',...args),move=(...args)=>send('pointermove',...args),up=(...args)=>send('pointerup',...args);
 function isHidden(v){assert.equal(hud.inert,v);assert.equal(hidden,v)}
@@ -62,12 +62,11 @@ const buttons=Array.from(src.matchAll(/<button [^>]*aria-keyshortcuts="([^"]+)"[
   const button=$(tag.match(/id="([^"]+)"/)[1]);
   return Object.assign(button,{offsetWidth:38,getAttribute:name=>name==='aria-keyshortcuts'?key:button[name]});
 });
-const canvas={clientWidth:390,clientHeight:844,focus:noop};
+const canvas={clientWidth:390,clientHeight:844,focus:noop,blur:noop};
 const viewerDocument={body:{classList:{contains:()=>hidden,toggle:()=>hidden=!hidden}},
   querySelectorAll:()=>buttons,addEventListener:noop};
 Object.assign(stage,canvas);
 const cfg=JSON.parse(src.match(/const cfg=(.*?);/)[1]);
-const loop=src.slice(src.indexOf('  const reduced=matchMedia('),src.indexOf('  function interrupt()'));
 function renderer(){
   let queued=[],timer;
   const frames=[],gl={isContextLost:()=>false,TIMEOUT_EXPIRED:1,clientWaitSync:()=>0};
@@ -82,17 +81,7 @@ function renderer(){
   return {api,gl,frames,step,settling:()=>!!timer};
 }
 const view=renderer();
-const camera=vm.runInNewContext([
-  src.slice(src.indexOf('  const D=Math.PI/180'),src.indexOf('  function draw(')),
-  'function restore(prior){',
-  src.slice(src.indexOf('  const saved=prior?.state;'),src.indexOf('  try{hdr=highRange')),
-  '}',
-  'const prior=true,stopped=false,hdr=null; fence=1; function draw(fast){readout(frame());return record(yaw,fast,pitch)}',
-  loop,
-  src.slice(src.indexOf('  function interrupt()'),end),
-  src.slice(src.indexOf('  for(const id of Object.keys(presets))',end),src.indexOf("  window.addEventListener('resize'")),
-  '({snapshot,frame,readout,travel,restore})'
-].join('\n'),{cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,...view.api,performance:{now:()=>time},
+const camera=createViewer({prior:true,cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,...view.api,performance:{now:()=>time},
   document:viewerDocument,matchMedia:()=>({matches:false})});
 const key=k=>win.keydown({key:k,target:canvas,preventDefault:noop});
 const selected=()=>['earth','oblique','side'].filter(id=>$(id)['aria-pressed']==='true');
@@ -155,7 +144,7 @@ assert.deepEqual(selected(),['earth']);
 function compare(){
   const before=camera.snapshot();
   for(const off of [true,false]){
-    $('coverage').onpointerdown();
+    $('coverage').onpointerdown?.();
     $('coverage').click();
     assert.equal($('coverage')['aria-pressed'],!off);
     assert.deepEqual({...camera.snapshot()},{...before,coverage:off});
@@ -213,6 +202,9 @@ assert.deepEqual(selected(),['side']);
 view.step(time-2);
 assert(camera.snapshot().yaw>.02&&camera.snapshot().yaw<.04);
 for(let i=0;i<10;i++)view.step(time+=16);
+// Changing the interpolation mask must not cancel a camera turn.
+compare();
+assert.deepEqual(selected(),['side']);
 const held=camera.snapshot().yaw;
 view.gl.clientWaitSync=()=>1;
 for(let i=0;i<15;i++)view.step(time+=16);
@@ -277,6 +269,9 @@ const before=camera.snapshot();
 for(const k of ['r','R','x','X'])win.keydown({key:k,target:canvas,preventDefault:assert.fail});
 $('full').offsetWidth=0;
 win.keydown({key:'f',target:canvas,preventDefault:assert.fail});
+viewerDocument.fullscreenElement={};
+viewerDocument.exitFullscreen=()=>{viewerDocument.fullscreenElement=null;};
+key('f');assert.equal(viewerDocument.fullscreenElement,null);
 assert.deepEqual(camera.snapshot(),before);
 console.log('Orbit preserves framing. Presets reset pan and zoom and stay selected through refinement.');
 
@@ -386,11 +381,11 @@ assert.equal($('extent').textContent,'');
 assert.deepEqual(['exposure','detail','sliceLow','sliceHigh'].map(id=>+$(id).value),[0,cfg.detail,0,2000]);
 
 // A graphics retry preserves the view even before the browser restores WebGL.
-const recovery=src.slice(src.indexOf('  function recover()'),src.indexOf('  function program('));
+const recovery=fs.readFileSync('web/viewer.js','utf8');
 for(const [prior,manual] of [[null,true],[null,false],[{state:camera.snapshot()},false]]){
   const target=new EventTarget(),retry={};
   let reloads=0,saved;
-  vm.runInNewContext(recovery,{canvas:target,prior,hdr:null,document:{body:{dataset:{}}},fail:noop,
+  vm.runInNewContext(recovery+'\ngraphicsRecovery(prior,ticket,snapshot,()=>{})',{canvas:target,prior,document:{body:{dataset:{}}},fail:noop,
     graphicsInterrupted:'',ticket:'view',$:()=>retry,snapshot:camera.snapshot,
     sessionStorage:{setItem(_,data){saved=JSON.parse(data).state}},location:{reload(){reloads++}}});
   target.dispatchEvent(new Event('webglcontextlost',{cancelable:true}));
@@ -414,15 +409,11 @@ function opening({reduce=false,restored=false,slowHDR=false}={}){
     clock+=60;
     return {then(fn){present=fn}};
   };
-  const init=`const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
-    const home=cfg.center,pointers=new Map(); let center=home.slice(),zoom=1,drag=null;
-    let yaw=0,pitch=0,motion=null,stopped=false,fastFrame=false,pending=0,settle=0,fence=1;
-    function draw(fast){return record(yaw,fast,pitch)}\n`;
-  vm.runInNewContext(init+loop+'\nrefresh(false);',{
+  const controls=createViewer({
     cfg,document,window,...api,prior:restored,matchMedia:()=>pref,AbortController,
     hdr:slowHDR?{current:{}}:null,performance:{now:()=>clock},
   });
-  step(0);return {window,document,frames,step,gl,pref,present};
+  controls.refresh(false);step(0);return {window,document,frames,step,gl,pref,present};
 }
 // Give the first slow HDR frame a paint opportunity. Subsequent frames
 // can overlap with image decoding again.
@@ -448,7 +439,7 @@ for(const event of ['pointerdown','keydown','wheel','input','click','change']){
   const o=opening();
   o.step(1600);const [yaw,fast,pitch]=o.frames.at(-1);
   assert(yaw>0&&fast&&pitch===0);
-  (event==='change'?o.pref:o.window).dispatchEvent(new Event(event));
+  (event==='change'?o.pref:o.window).dispatchEvent(Object.assign(new Event(event),{key:'Tab'}));
   o.step(1700);o.step(4800);
   assert.equal(o.frames.length,event==='pointerdown'?4:3);
   assert.deepEqual(o.frames.at(-1),[yaw,false,pitch]);

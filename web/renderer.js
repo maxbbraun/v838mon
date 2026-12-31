@@ -1,0 +1,320 @@
+function sizeCanvas(element,width,height){
+  // Shrink the longer side first to limit memory use during screen rotation.
+  if(element.height>height)element.height=height;
+  if(element.width!==width)element.width=width;
+  if(element.height!==height)element.height=height;
+  element.className=height>width?'portrait':'';
+}
+
+function shaderError(log){
+  console.error(log);
+  throw Error('Could not start 3D graphics.');
+}
+
+function compile(gl,type,src){
+  const shader=gl.createShader(type);gl.shaderSource(shader,src);gl.compileShader(shader);
+  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))shaderError(gl.getShaderInfoLog(shader));
+  return shader;
+}
+
+const graphicsInterrupted='Graphics interrupted.';
+const insufficientGraphicsMemory='Insufficient graphics memory.';
+async function upload(gl,id,{nx,ny,nz},reductions){
+  // Decompress into depth slabs to avoid a second full copy of the volume.
+  const pair=id==='bandRatios';
+  const slice=nx*ny*(pair?2:1);
+  const raw=new Uint8Array(slice*Math.max(1,Math.ceil(1048576/slice)));
+  let z=0,pos=0;
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  const w=nx>>reductions,h=ny>>reductions;
+  function check(){
+    const error=gl.getError();
+    if(error===gl.OUT_OF_MEMORY)throw new RangeError(insufficientGraphicsMemory);
+    if(error!==gl.NO_ERROR){
+      console.error('WebGL upload error',error);
+      throw Error('Could not load the 3D model.');
+    }
+  }
+  gl.texStorage3D(gl.TEXTURE_3D,1,pair?gl.RG8:gl.R8,w,h,nz);
+  check();
+  const stream=decompress(id,slice).getReader();
+  function transfer(){
+    if(pos%slice!==0||z+pos/slice>nz)throw Error('Invalid volume size.');
+    let bytes=raw;
+    for(let i=0;i<reductions;i++)bytes=reduceSlab(bytes,nx>>i,ny>>i,pos/slice,id);
+    gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,z,w,h,pos/slice,pair?gl.RG:gl.RED,gl.UNSIGNED_BYTE,bytes);
+    z+=pos/slice;pos=0;
+  }
+  while(true){
+    if(stopped||gl.isContextLost()){
+      stream.cancel().catch(()=>{});
+      throw Error(graphicsInterrupted);
+    }
+    const {done,value}=await stream.read();if(done)break;
+    let i=0;
+    while(i<value.length){
+      const n=Math.min(value.length-i,raw.length-pos);
+      raw.set(value.subarray(i,i+n),pos);i+=n;pos+=n;
+      if(pos===raw.length)transfer();
+    }
+  }
+  if(pos)transfer();
+  if(z!==nz)throw Error('The model is incomplete. Please try again.');
+  check();
+}
+
+async function createRenderer(gl,compact,reductions,recover){
+  function program(src){
+    const id=gl.createProgram();
+    gl.attachShader(id,compile(gl,gl.VERTEX_SHADER,vert));
+    gl.attachShader(id,compile(gl,gl.FRAGMENT_SHADER,src));
+    gl.linkProgram(id);
+    if(!gl.getProgramParameter(id,gl.LINK_STATUS))shaderError(gl.getProgramInfoLog(id));
+    const u={id};
+    for(let i=0;i<gl.getProgramParameter(id,gl.ACTIVE_UNIFORMS);i++){
+      const n=gl.getActiveUniform(id,i).name;u[n]=gl.getUniformLocation(id,n);
+    }
+    return u;
+  }
+  gl.disable(gl.DITHER);
+  const ray=program(frag),stretch=program(tone),downsample=program(reduce),display=program(finish);
+  function texture(target){
+    const t=gl.createTexture();
+    gl.bindTexture(target,t);
+    for(const mode of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(target,mode,gl.CLAMP_TO_EDGE);
+    if(target===gl.TEXTURE_3D)gl.texParameteri(target,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
+    for(const f of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(target,f,gl.LINEAR);
+    return t;
+  }
+  gl.useProgram(stretch.id);
+  gl.uniform1f(stretch.knee,cfg.knee);
+  // Cache the projected bands so display adjustments can reuse the ray integral.
+  // WebGL 2 supports RGBA8 buffers with two 16-bit luminance moments per pixel.
+  const fbo=gl.createFramebuffer();
+  const maxEdge=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
+  let buffer=[],interactive=null;
+  let dims='',full=compact?1500000:9000000,alternate=null;
+  function release(buffers){
+    for(const b of buffers)if(b!==alternate)gl.deleteTexture(b.texture);
+  }
+  function allocate(w,h,preview){
+    // Retain only the small interactive targets between turns.
+    if(buffer!==interactive)release(buffer);
+    if(preview&&interactive){
+      if(interactive[0].w===w&&interactive[0].h===h){
+        buffer=interactive;
+        return false;
+      }
+      release(interactive);interactive=null;
+    }
+    buffer=[];
+    gl.activeTexture(gl.TEXTURE2);
+    function blank(){
+      const t=texture(gl.TEXTURE_2D);
+      gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,w,h);
+      return {texture:t,w,h,key:''};
+    }
+    buffer.push(blank(),blank());
+    for(let i=2;i<=10;i++){
+      w=Math.max(1,Math.ceil(w/2));h=Math.max(1,Math.ceil(h/2));buffer.push(blank());
+    }
+    if(preview&&!compact)interactive=buffer;
+    return true;
+  }
+  function targetPass(u,i){
+    gl.useProgram(u.id);
+    if(i==null){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.viewport(0,0,buffer[1].w,buffer[1].h);gl.uniform2f(u.res,buffer[1].w,buffer[1].h);
+    }else{
+      const b=buffer[i];
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,b.texture,0);
+      gl.viewport(0,0,b.w,b.h);if(u.res)gl.uniform2f(u.res,b.w,b.h);
+    }
+  }
+  function bind(loc,i,unit){
+    gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,buffer[i].texture);
+    gl.uniform1i(loc,unit);
+  }
+  const render=()=>gl.drawArrays(gl.TRIANGLES,0,3);
+  let toneKey='';
+  let fence=null,first=true,blurReady=false;
+  function releaseExport(){
+    // Detach the last pass even when the next view comes from the HDR cache.
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,null,0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    release(buffer);
+    buffer=[];dims='';toneKey='';
+  }
+  function draw(scene,options){
+    const {preview,hdr,refresh,settings,large=true}=options;
+    const {yaw,pitch,zoom,center,coverage,colorOn,ev,detail,star,lo,hi,frame,containsStar}=scene;
+    const save=!!settings;
+    if(stopped||gl.isContextLost())return;
+    const cw=stage.clientWidth,ch=stage.clientHeight;
+    if(Math.min(cw,ch)<32)return;
+    const moving=hdr?.current?280000:360000;
+    const edge=Math.max(cw,ch),limit=maxEdge/edge;
+    const native=Math.min(limit,devicePixelRatio||1,compact?2:3,Math.sqrt((preview?moving:full)/(cw*ch)));
+    const dpr=save&&large&&!compact?Math.min(limit,Math.max(native,3000/edge)):native;
+    const oversized=dpr>native;
+    const w=Math.max(1,Math.round(cw*dpr)),h=Math.max(1,Math.round(ch*dpr));
+    const pose=[zoom,yaw,pitch,...center,...lo,...hi].join(',');
+    const projectionKey=(width,height,fast)=>[width,height,fast,pose].join(',');
+    const key=projectionKey(w,h,preview);
+    const span=frame(h,w);
+    // A toggle comparison can include an intermediate, lower-resolution preview.
+    const comparison=!save&&hdr?.current?[cw,ch,pose,ev,detail].join(':'):null;
+    const view=!preview&&comparison?[comparison,w,h,coverage,star&&containsStar].join(':'):null;
+    // Restore a cached HDR image before queuing any GPU work.
+    if(view){
+      const cached=hdr.current.reuse(view,colorOn);
+      if(cached)return cached;
+    }
+    if(!preview&&alternate&&alternate.key!==key){
+      gl.deleteTexture(alternate.texture);alternate=null;
+    }
+    // Keep one extra projection only while comparing the same volume view.
+    // Show a preview on the first switch while the full integral is pending.
+    if(!preview&&!save&&!alternate&&buffer[0]?.key===key&&buffer[0].coverage!==coverage){
+      alternate=buffer[0];dims='';
+      refresh(false);
+      return draw(scene,{...options,preview:true});
+    }
+    const next=[w,h,preview].join(',');
+    // A tone slider can use the preview while keeping the full ray integral.
+    const fullView=buffer[0];
+    if(preview&&fullView?.coverage===coverage&&
+       fullView.key===projectionKey(fullView.w,fullView.h,false)){
+      if(alternate)gl.deleteTexture(alternate.texture);
+      alternate=fullView;dims='';
+    }
+    if(dims!==next){
+      sizeCanvas(canvas,w,h);
+      const allocated=allocate(w,h,preview);
+      toneKey='';dims='';
+      if(gl.isContextLost())return;
+      if(allocated&&gl.getError()===gl.OUT_OF_MEMORY){
+        if(save){
+          releaseExport();
+          if(oversized)return draw(scene,{...options,large:false});
+          throw Error(insufficientGraphicsMemory);
+        }
+        if(!compact&&full>3600000&&!preview){
+          full=3600000;
+          return draw(scene,options);
+        }
+        if(!compact&&recover())stopped=true;
+        else fail(insufficientGraphicsMemory);
+        return;
+      }
+      dims=next;
+    }
+    if(alternate?.key===key&&alternate.coverage===coverage){
+      const current=buffer[0];
+      buffer[0]=alternate;
+      alternate=current.key===key?current:null;
+      if(!alternate)gl.deleteTexture(current.texture);
+      toneKey='';
+    }
+    let displayed;
+    try{
+      displayed=project(scene,{preview,hdr,settings,span,h,key,comparison,view});
+    }finally{
+      // Both JPEG passes snapshot the canvas before encoding yields.
+      // A cached HDR frame can bypass the next WebGL draw entirely.
+      if(oversized){
+        releaseExport();
+        if(hdr?.current)sizeCanvas(canvas,Math.round(cw*native),Math.round(ch*native));
+      }
+    }
+    if(fence)gl.deleteSync(fence);
+    fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    // Submit the fence even if the HDR image covers the canvas.
+    if(!preview&&hdr?.current)gl.flush();
+    if(first){
+      if(displayed)displayed.then(ready);
+      else ready();
+    }
+    return displayed;
+  }
+  function ready(){
+    // Keep the loader visible until the first frame is on screen.
+    if(!first||stopped||canvas.style.visibility==='hidden')return;
+    first=false;
+    $('status').hidden=true;$('hud').hidden=false;document.body.dataset.ready='true';
+  }
+  function project(scene,{preview,hdr,settings,span,h,key,comparison,view}){
+    const {axes:[r,v,d],lo,hi,center,coverage,ev,detail,star,colorOn,containsStar}=scene;
+    if(key!==buffer[0].key||buffer[0].coverage!==coverage){
+      targetPass(ray,0);
+      gl.uniform3fv(ray.clipMin,lo);gl.uniform3fv(ray.clipMax,hi);
+      gl.uniform3fv(ray.center,center);gl.uniform3fv(ray.rightAxis,r);gl.uniform3fv(ray.upAxis,v);gl.uniform3fv(ray.eyeDir,d);
+      gl.uniform1f(ray.span,span);
+      gl.uniform1f(ray.maxCount,preview?144:2048);gl.uniform1f(ray.stepFactor,preview ? .72 : 1.48);
+      gl.uniform1i(ray.coverage,coverage);
+      render();buffer[0].key=key;buffer[0].coverage=coverage;toneKey='';
+    }
+    // A blur level spans roughly 0.74 times its pixel spacing in the image.
+    const lod=clamp(Math.log2((h/span)*cfg.contrastRadiusLy/.74),3,8);
+    const firstLevel=Math.floor(lod);
+    if(toneKey!==ev){
+      targetPass(stretch,1);bind(stretch.source,0,2);
+      gl.uniform1f(stretch.gain,Math.pow(2,ev));render();
+      toneKey=ev;
+      blurReady=false;
+    }
+    if(detail>0&&!blurReady){
+      for(let i=2;i<=firstLevel+2;i++){
+        targetPass(downsample,i);bind(downsample.source,i-1,2);render();
+      }
+      blurReady=true;
+    }
+    targetPass(display);
+    bind(display.source,0,2);bind(display.fullRes,1,3);
+    bind(display.blur0,firstLevel+1,4);bind(display.blur1,firstLevel+2,5);
+    gl.uniform3fv(display.center,center);gl.uniform3fv(display.rightAxis,r);gl.uniform3fv(display.upAxis,v);
+    gl.uniform1f(display.span,span);gl.uniform1i(display.star,star&&containsStar);gl.uniform1i(display.colorOn,colorOn);
+    gl.uniform1f(display.frac,lod-firstLevel);gl.uniform1f(display.detail,detail);
+    const drawPass=extended=>{
+      gl.uniform1i(display.extended,extended);
+      if(extended){
+        gl.uniform1f(display.exposureGain,Math.pow(2,ev));
+        gl.uniform1f(display.knee,cfg.knee);
+      }
+      render();
+    };
+    if(settings)return exportJPEG(drawPass,cfg.source,settings(span,lo,hi,containsStar,reductions));
+    if(hdr?.current)return hdr.current.present(drawPass,view,colorOn,comparison);
+    drawPass(false);
+    hdr?.renderedSDR(preview);
+  }
+  try{
+    gl.activeTexture(gl.TEXTURE0);
+    texture(gl.TEXTURE_3D);
+    await upload(gl,'data',cfg,reductions);
+    gl.activeTexture(gl.TEXTURE1);
+    texture(gl.TEXTURE_3D);
+    const nSupport=cfg.supportSize;
+    await upload(gl,'sampling',{nx:nSupport,ny:nSupport,nz:nSupport},Number(compact));
+    gl.activeTexture(gl.TEXTURE6);
+    texture(gl.TEXTURE_3D);
+    await upload(gl,'bandRatios',{nx:360,ny:360,nz:360},Number(compact));
+  }catch(e){
+    if(e instanceof RangeError && !compact && !gl.isContextLost() && recover())return;
+    throw e;
+  }
+  gl.useProgram(ray.id);
+  gl.uniform1i(ray.chromatic,6);
+  gl.uniform1i(ray.tex,0);gl.uniform1i(ray.support,1);
+  gl.uniform3fv(ray.bmin,cfg.min);gl.uniform3fv(ray.bmax,cfg.max);
+  gl.uniform1f(ray.g,referenceG);
+  gl.uniform1f(ray.scale,cfg.emissivityScale*cfg.exposure);
+  return {
+    draw,
+    lost:()=>gl.isContextLost(),
+    busy:()=>fence&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED
+  };
+}

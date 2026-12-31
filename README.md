@@ -97,6 +97,8 @@ node tests/layer.cjs
 node tests/gainmap.cjs
 ```
 
+To test the controls and HDR downloads in a browser, install Playwright and its Chromium browser and run `node tests/browser.cjs`.
+
 With the reconstruction dependencies installed, run the same tests as [Check reconstruction](.github/workflows/reconstruction.yml). These check the inventory, optics, palette, solver and saved arrays without downloading Hubble images.
 
 ```sh
