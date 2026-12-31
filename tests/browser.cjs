@@ -22,6 +22,9 @@ async function check(page){
     window.matchMedia=q=>match(q==='(dynamic-range: high)'?'all':q);
   });
   await page.goto(origin);
+  const echoes=await page.locator('#info .echoes img').evaluateAll(images=>
+    images.filter(img=>img.complete&&img.naturalWidth>0).length);
+  assert.equal(echoes,6,'The Hubble images should load before About opens');
   await page.waitForSelector('body[data-ready] #stage img, #status.error');
   assert.ok(await page.locator('#status').isHidden(),await page.locator('#loadLabel').textContent());
 
