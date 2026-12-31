@@ -1,24 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <radialGradient id="cloud">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="10%" stop-color="#ffffff"/>
-      <stop offset="14%" stop-color="#ffb5a9"/>
-      <stop offset="22%" stop-color="#ff4556"/>
-      <stop offset="31%" stop-color="#f6687b"/>
-      <stop offset="44%" stop-color="#df9ca9"/>
-      <stop offset="61%" stop-color="#ab7b70"/>
-      <stop offset="74%" stop-color="#634036"/>
-      <stop offset="90%" stop-color="#221416"/>
-      <stop offset="100%" stop-color="#070608"/>
+    <radialGradient id="nova">
+      <stop offset="0.115" stop-color="#fff"/>
+      <stop offset="0.17" stop-color="#ffccdd"/>
+      <stop offset="0.235" stop-color="#ff1b4a"/>
+      <stop offset="0.35" stop-color="#b6001c"/>
+      <stop offset="0.5" stop-color="#49000a"/>
+      <stop offset="0.8" stop-color="#070002"/>
+      <stop offset="1" stop-color="#000"/>
     </radialGradient>
     <radialGradient id="rays">
-      <stop offset="12%" stop-color="#fff4f2" stop-opacity=".68"/>
-      <stop offset="48%" stop-color="#ffe0e2" stop-opacity=".37"/>
-      <stop offset="100%" stop-color="#ffb7c0" stop-opacity="0"/>
+      <stop offset="0.145" stop-color="#fff"/>
+      <stop offset="0.255" stop-color="#ff6d87"/>
+      <stop offset="0.55" stop-color="#ff1430"/>
+      <stop offset="0.83" stop-color="#d90615"/>
+      <stop offset="1" stop-color="#500006"/>
     </radialGradient>
   </defs>
-  <circle cx="32" cy="32" r="32" fill="url(#cloud)"/>
-  <path fill="url(#rays)" transform="rotate(-25 32 32)"
-        d="M32 9 32.7 31.3 55 32 32.7 32.7 32 55 31.3 32.7 9 32 31.3 31.3Z"/>
+  <circle cx="32" cy="32" r="32" fill="url(#nova)"/>
+  <g transform="rotate(-25 32 32)">
+    <path fill="url(#rays)" d="M32 1 33.24 30.76 63 32 33.24 33.24 32 63 30.76 33.24 1 32 30.76 30.76Z"/>
+  </g>
 </svg>
