@@ -82,4 +82,4 @@ if __name__ == "__main__":
         subprocess.run([sys.executable, SOLVER / "run.py", "--check"], check=True)
         check_photometry()
         check_repack()
-    print("Hubble inventory, photometry and saved array checks passed.")
+    print("Hubble inventory, photometry and repacking checks passed.")

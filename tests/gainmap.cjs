@@ -330,7 +330,8 @@ async function downloads(){
     setImmediate(()=>callback(blob));
   }};
   const exporter=fs.readFileSync(__dirname+'/../web/export.js','utf8');
-  const save=vm.runInNewContext([src,exporter,'exportJPEG'].join('\n'),{Blob,TextEncoder,srgb,canvas});
+  const title=site.match(/<title>(.*?)<\/title>/)[1];
+  const save=vm.runInNewContext([src,exporter,'exportJPEG'].join('\n'),{Blob,TextEncoder,srgb,canvas,document:{title}});
   const camera=createViewer({cfg,canvas});
   const initial=camera.exportSettings(camera.frame(1,1),...camera.sliceBounds(),true,1);
   const state={...camera.snapshot(),yaw:-35*Math.PI/180,pitch:-12*Math.PI/180,
@@ -347,10 +348,11 @@ async function downloads(){
     assert.match(filename,/^V838-Monocerotis-[0-9a-f]{8}\.jpg$/);
     const {xml}=await check(jpg,bare,blob);
     assert(xml.includes('<dc:source>https://v838mon.cloud</dc:source>'));
-    assert.match(xml,/<dc:title>.*V838 Monocerotis/);
+    const imageTitle=xml.match(/<dc:title>.*?<rdf:li[^>]*>(.*?)<\/rdf:li>/s)[1];
+    assert.equal(imageTitle,title);
     const description=xml.match(/<dc:description>.*?<rdf:li[^>]*>(.*?)<\/rdf:li>/s)[1];
     const settings=JSON.parse(xml.match(/<v838:Settings[^>]*>(.*?)<\/v838:Settings>/)[1]);
-    assert(description.includes(cfg.source));
+    assert(description.startsWith(title+' at '+cfg.source));
     assert.equal(settings.render.dynamicRange,'HDR');
     assert.deepEqual(settings,JSON.parse(JSON.stringify(view)));
     return {description,settings,filename};

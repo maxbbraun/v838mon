@@ -130,8 +130,10 @@ def write_viewer(html, arrays, manifest, offline):
         shutil.copytree(WEB / "echoes", dest / "echoes", dirs_exist_ok=True)
         head += f'<link rel="canonical" href="{SITE_URL}">\n'
         head += "<script>\n" + (WEB / "analytics.js").read_text() + "</script>"
-        for name in ("404.html", "model/404.html", "_redirects"):
-            shutil.copyfile(WEB / name, dest / name)
+        shutil.copyfile(WEB / "_redirects", dest / "_redirects")
+        error_page = (WEB / "404.html").read_text()
+        for name, message in (("404.html", "Page not found"), ("model/404.html", "Model file unavailable")):
+            (dest / name).write_text(error_page.replace("__MESSAGE__", message))
         # Only known, content-addressed files override the no-store rule for /model/*.
         headers = (WEB / "_headers").read_text()
         for parts in manifest.values():

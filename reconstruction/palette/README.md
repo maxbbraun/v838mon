@@ -45,7 +45,7 @@ The underlying reconstruction uses all six dates, so this checks how well the pa
 
 The [viewer](../../web/shaders.js) applies an inverse hyperbolic sine stretch, sets the black point and rolls off highlights. **Contrast** amplifies the difference between each pixel’s brightness and a local average. The averaging radius corresponds to about 0.34 light-years in the projected image, within the limits of the render resolution. The effect tapers off in smooth regions, near strong edges and close to the star. At zero the viewer skips this enhancement.
 
-For the standard dynamic range (SDR) image, the viewer multiplies the fitted log ratios by 1.09 for green/red and 1.45 for blue/red. It increases the distance from neutral gray at the same luma by up to a factor of 1.66, stopping before a channel goes negative. Values above the display range clip to the channel maximum.
+For the standard dynamic range (SDR) image, the viewer multiplies the fitted log ratios by 1.09 for green/red and 1.45 for blue/red. It clamps both results to $[-1.3, 1.3]$ before exponentiating. It then increases the distance from neutral gray at the same luma by up to a factor of 1.66, stopping before a channel goes negative. Values above the display range clip to the channel maximum.
 
 For high dynamic range (HDR) displays and JPEG downloads, the viewer pairs the SDR image with a gain map. Compatible displays use it to brighten highlights by up to four stops. Other viewers show the SDR image.
 

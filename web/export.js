@@ -14,8 +14,9 @@ async function exportJPEG(draw,source,settings){
   const round=n=>Number(n.toFixed(3)),on=b=>b?'on':'off';
   const name=view[0].toUpperCase()+view.slice(1);
   const range=slice.active?slice.rangeLy.map(round).join(' to ')+' ly':'full volume';
+  const title=document.title;
   const description=[
-    'V838 Monocerotis - light echo tomography at '+source,
+    title+' at '+source,
     'Model '+settings.modelId.slice(0,12),
     name+' view (yaw '+round(yawDeg)+' deg, pitch '+round(pitchDeg)+' deg)',
     'Zoom '+round(zoom)+'x, center ('+centerLy.map(round).join(', ')+') ly',
@@ -26,7 +27,7 @@ async function exportJPEG(draw,source,settings){
   ].join('\n');
   const escape=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const alt=text=>'<rdf:Alt><rdf:li xml:lang="x-default">'+escape(text)+'</rdf:li></rdf:Alt>';
-  const fields='<dc:title>'+alt('V838 Monocerotis')+'</dc:title>'+
+  const fields='<dc:title>'+alt(title)+'</dc:title>'+
     '<dc:source>'+escape(source)+'</dc:source>'+
     '<dc:description>'+alt(description)+'</dc:description>'+
     '<v838:Settings xmlns:v838="'+source+'/ns/viewer/1.0/">'+escape(json)+'</v838:Settings>';

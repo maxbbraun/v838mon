@@ -113,11 +113,12 @@ assert configs[0] == configs[1]
 config = configs[0]
 assert config["source"] == "https://v838mon.cloud"
 assert local.count(b"v838mon.cloud") == 1  # Image attribution only
-for name in ("404.html", "model/404.html", "_redirects", "favicon.svg", "favicon.ico"):
+for name in ("_redirects", "favicon.svg", "favicon.ico"):
     assert (web / name).read_bytes() == (Path("web") / name).read_bytes()
-for error in (web / "404.html", web / "model/404.html"):
-    page = error.read_text()
-    assert '<a href="/">' in page and "<script" not in page
+for name, message in (("404.html", "Page not found"), ("model/404.html", "Model file unavailable")):
+    page = (web / name).read_text()
+    assert f"<title>{message}</title>" in page and f"<h1>{message}</h1>" in page
+    assert '<a href="/">Open the V838 Monocerotis viewer</a>' in page and "<script" not in page
 for icon, mime in (("favicon.ico", "image/x-icon"), ("favicon.svg", "image/svg+xml")):
     data = (web / icon).read_bytes()
     digest = hashlib.sha256(data).hexdigest()[:14]

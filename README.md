@@ -12,7 +12,7 @@ Drag to orbit the star. Scroll or pinch to zoom. To move the center of rotation,
 
 Double-click or double-tap a slider or its label to reset it. Do the same on the view to hide the controls. Click or tap to bring them back.
 
-- **Interpolate** shows the full reconstruction. We fill gaps by smoothing the dust density between observed layers of the cloud. Turn it off to dim poorly sampled regions.
+- **Interpolate** shows the full reconstruction. We fill gaps by smoothing the dust density between observed layers of the cloud. With Interpolate off, poorly sampled regions appear dimmer.
 - **Color** switches between grayscale and a palette fitted to Hubble composites. We model dust scattering in three filters and manually adjust the colors for display.
 - **Star** marks V838 Monocerotis. The halo and diffraction spikes are illustrative.
 - **Exposure** adjusts the overall brightness of the cloud.
@@ -83,7 +83,7 @@ cd ..
 python build.py
 ```
 
-The builder uses the fitted arrays in `build/model/` when present. Move that directory aside to switch back to the release archive.
+The reconstruction saves the fitted arrays in `build/work/` and packages the viewer files in `build/model/`. The builder prefers this directory over `build/model.zip`. Move `build/model/` aside to use the release archive.
 
 ## Verify the build
 
@@ -99,7 +99,7 @@ node tests/gainmap.cjs
 
 To test the controls and HDR downloads in a browser, install Playwright and its Chromium browser and run `node tests/browser.cjs`.
 
-With the reconstruction dependencies installed, run the same tests as [Check reconstruction](.github/workflows/reconstruction.yml). These check the inventory, optics, palette, solver and saved arrays without downloading Hubble images.
+With the reconstruction dependencies installed, run the same tests as [Check reconstruction](.github/workflows/reconstruction.yml). They check the inventory, optics, palette and solver without downloading Hubble images. They also use temporary files to verify that repacking rejects stale or modified arrays.
 
 ```sh
 python tests/optics.py
