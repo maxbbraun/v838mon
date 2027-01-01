@@ -99,9 +99,9 @@ for doc in (site, local):
         assert re.fullmatch("[0-9a-f]{40}", sha) and short == sha[:7]
         if "GITHUB_SHA" in os.environ:
             assert sha == os.environ["GITHUB_SHA"]
-        stamp = re.search(r'<time datetime="([^"]+)">([^<]+)</time>', sources)
-        day = date.fromisoformat(stamp[1])
-        assert stamp[2] == f"{day:%b} {day.day}, {day.year}"
+        day = date.fromisoformat(re.search(r'<time datetime="([^"]+)">', sources)[1])
+        credit = sources.split("<small>")[1].split("</small>")[0]
+        assert re.sub(r"<[^>]+>", "", credit) == f"{short} · {day:%b} {day.day}, {day.year} · Max Braun"
     refs = info.split('aria-labelledby="refs"')[1].split('</div>')[0]
     links = re.findall(r'href="([^"]+)"', refs)
     assert links == citations, "Keep the viewer and README references in the same order"
