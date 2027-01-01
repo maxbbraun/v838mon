@@ -82,8 +82,8 @@ function renderer(){
   }
   return {api,gl,frames,step,settling:()=>!!timer};
 }
-const view=renderer();
-const camera=createViewer({prior:true,cfg,canvas,stage,$,window:win,devicePixelRatio:2,Event,...view.api,performance:{now:()=>time},
+const view=renderer(),hdr={current:null};
+const camera=createViewer({prior:true,cfg,canvas,stage,$,window:win,hdr,devicePixelRatio:2,Event,...view.api,performance:{now:()=>time},
   document:viewerDocument,matchMedia:()=>({matches:false})});
 const key=k=>win.keydown({key:k,target:canvas,preventDefault:noop});
 const selected=()=>['earth','oblique','side'].filter(id=>$(id)['aria-pressed']==='true');
@@ -379,6 +379,8 @@ for(const [id,field,min,max,step] of [['exposure','ev',-5,5,.01],['detail','deta
   view.step(time+=16);
   assert.equal(view.frames.at(-1)[1],true);
   const held=view.frames.length;
+  // A second finger must not steal the active slider or end the drag.
+  $(id==='detail'?'exposure':'detail').onpointerdown({pointerId:1});
   viewerDocument.pointerup({pointerId:1});
   view.step(time+=300);
   assert.equal(view.frames.length,held);
@@ -442,6 +444,28 @@ $('detailGroup').ondblclick();finishReset();
 assert.equal(camera.snapshot().detail,cfg.detail);
 assert.equal(+$('detail').value,cfg.detail);
 console.log('Slider input, accessible labels, arrow increments, contrast recovery and resets passed.');
+
+// A tap can start and end in one frame. Show the new cut before refining it.
+let cancellations=0;
+hdr.current={full:true,cancelPending(){cancellations++;this.full=false;}};
+const track=$('track');
+track.firstElementChild={getBoundingClientRect:()=>({left:0,width:200})};
+track.setPointerCapture=$('sliceLow').focus=$('sliceHigh').focus=noop;
+for(const x of [50,140]){
+  track.onpointerdown({pointerId:1,pointerType:'touch',button:0,clientX:x,preventDefault:noop});
+  track.onpointerup({pointerId:1,type:'pointerup'});
+  assert.equal(hdr.current.full,false,'A new cut supersedes pending HDR frames');
+  assert.equal(cancellations,1);
+  view.step(time+=16);assert.equal(view.frames.at(-1)[1],true);
+  view.step(time+=200);assert.equal(view.frames.at(-1)[1],false);
+  cancellations=0;
+}
+hdr.current=null;
+$('axisX').click();
+view.step(time+=16);assert.equal(view.frames.at(-1)[1],true);
+view.step(time+=200);assert.equal(view.frames.at(-1)[1],false);
+track.ondblclick();finishReset();
+$('axisZ').click();
 
 // Reset a modified view during a camera turn, including hidden controls.
 key('+');down();move(150,1,{shiftKey:true});up(150);

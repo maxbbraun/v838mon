@@ -104,11 +104,14 @@ async function createRenderer(gl,compact,reductions,recover){
   const fbo=gl.createFramebuffer();
   const maxEdge=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
   let buffer=[],interactive=null;
-  let dims='',full=compact?1500000:9000000,alternate=null,lastCoverage=null;
+  let dims='',full=compact?1500000:9000000,lastToggles=null;
+  // Only the ray integral depends on Interpolate. Keep one per setting
+  // for the current view, even while a preview uses the drawing buffers.
+  const projections=new Map();
   function release(buffers){
-    for(const b of buffers)if(b!==alternate)gl.deleteTexture(b.texture);
+    for(const b of buffers)gl.deleteTexture(b.texture);
   }
-  function allocate(w,h,preview){
+  function allocate(w,h,preview,projection){
     // Retain only the small interactive targets between turns.
     if(buffer!==interactive)release(buffer);
     if(preview&&interactive){
@@ -125,7 +128,7 @@ async function createRenderer(gl,compact,reductions,recover){
       gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,w,h);
       return {texture:t,w,h,key:''};
     }
-    buffer.push(blank(),blank());
+    buffer.push(projection??blank(),blank());
     for(let i=2;i<=10;i++){
       w=Math.max(1,Math.ceil(w/2));h=Math.max(1,Math.ceil(h/2));buffer.push(blank());
     }
@@ -221,39 +224,41 @@ async function createRenderer(gl,compact,reductions,recover){
     // A toggle comparison can include an intermediate, lower-resolution preview.
     const comparison=!save&&hdr?.current?[cw,ch,pose,ev,detail].join(':'):null;
     const view=!preview&&comparison?[comparison,w,h,coverage,star&&containsStar].join(':'):null;
-    // A cached HDR image can change Interpolate without touching the GPU buffers.
-    const switched=!save&&lastCoverage!==null&&lastCoverage!==coverage;
+    const toggles=[coverage,colorOn,star&&containsStar].join(',');
+    const switched=!save&&lastToggles!==null&&lastToggles!==toggles;
     // Restore a cached HDR image before queuing any GPU work.
     if(view){
       const cached=hdr.current.reuse(view,colorOn);
-      if(cached){lastCoverage=coverage;return cached;}
+      if(cached){lastToggles=toggles;return cached;}
     }
-    if(!preview&&alternate&&alternate.key!==key){
-      gl.deleteTexture(alternate.texture);alternate=null;
+    for(const [mode,b] of projections){
+      if(b.key===(preview?projectionKey(b.w,b.h,false):key))continue;
+      gl.deleteTexture(b.texture);projections.delete(mode);
     }
-    // Reuse a toggle preview without discarding a partially finished projection.
-    const restored=switched&&view&&hdr.current.reusePreview(view,colorOn);
-    if(switched&&!preview&&!restored&&!matches(buffer[0],key,coverage)&&!matches(alternate,key,coverage)){
-      if(!alternate&&buffer[0]?.key===key){alternate=buffer[0];dims='';}
-      const displayed=draw(scene,{...options,preview:true,previewFor:view});
-      if(displayed!==false)refinePreview(displayed);
-      return displayed;
+    const projection=preview?null:projections.get(coverage);
+    // A cached projection is enough for an immediate SDR update. HDR still
+    // needs a new JPEG, so show a preview while the full image is prepared.
+    if(switched&&!preview){
+      const ready=view?hdr.current.reusePreview(view,colorOn)
+        :matches(buffer[0],key,coverage)||projection;
+      if(!ready){
+        const displayed=draw(scene,{...options,preview:true,previewFor:view});
+        if(displayed!==false)refinePreview(displayed);
+        return displayed;
+      }
     }
     // Retry with the latest input before spending GPU time on a blocked capture.
     if(!save&&hdr?.current?.encoderBusy(w,h))return false;
-    if(!save)lastCoverage=coverage;
+    if(!save)lastToggles=toggles;
     const next=[w,h,preview].join(',');
-    // A tone slider can use the preview while keeping the full ray integral.
-    const fullView=buffer[0];
-    if(preview&&fullView?.coverage===coverage&&
-       fullView.key===projectionKey(fullView.w,fullView.h,false)){
-      if(alternate)gl.deleteTexture(alternate.texture);
-      alternate=fullView;dims='';
-    }
+    const current=buffer[0];
+    if(projection)projections.delete(coverage);
+    if(preview&&current&&current.key===projectionKey(current.w,current.h,false))
+      projections.set(current.coverage,buffer.shift());
     // Include the export surface in the allocation check for oversized images.
     if(save)sizeCanvas(canvas,w,h);
     if(dims!==next){
-      const allocated=allocate(w,h,preview);
+      const allocated=allocate(w,h,preview,projection);
       toneKey='';dims='';
       if(gl.isContextLost())return;
       if(allocated&&gl.getError()===gl.OUT_OF_MEMORY){
@@ -273,12 +278,10 @@ async function createRenderer(gl,compact,reductions,recover){
         return outOfMemory();
       }
       dims=next;
-    }
-    if(matches(alternate,key,coverage)){
-      const current=buffer[0];
-      buffer[0]=alternate;
-      alternate=current.key===key?current:null;
-      if(!alternate)gl.deleteTexture(current.texture);
+    }else if(projection){
+      if(current.key===key)projections.set(current.coverage,current);
+      else gl.deleteTexture(current.texture);
+      buffer[0]=projection;
       toneKey='';
     }
     let displayed;

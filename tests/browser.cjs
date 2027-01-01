@@ -255,27 +255,29 @@ async function check(page){
       canvas.width<innerWidth&&getComputedStyle(canvas).opacity==='0';
   });
 
-  // Interrupt the first Interpolate preview with a cached full view.
-  // Switching again should show another preview before full detail.
-  const frames=await page.evaluate(()=>new Promise((resolve,reject)=>{
-    const stage=document.querySelector('#stage'),button=document.querySelector('#coverage');
-    const seen=[];
-    const timeout=setTimeout(()=>reject(Error('Interpolate did not settle')),10000);
-    const observer=new MutationObserver(()=>{
-      const image=stage.querySelector('img');
-      seen.push({full:image.naturalWidth===innerWidth,src:image.src});
-      if(seen.length<3)button.click();
-      if(seen.length===4){
-        observer.disconnect();clearTimeout(timeout);resolve(seen);
-      }
-    });
-    observer.observe(stage,{childList:true});
-    button.click();
-  }));
-  assert.deepEqual(frames.map(f=>f.full),[false,true,false,true]);
-  assert.equal(frames[0].src,frames[2].src,'Reuse the interrupted preview');
-  await page.locator('#coverage').click();
-  await page.waitForFunction(()=>document.querySelector('#stage img')?.naturalWidth===innerWidth);
+  // Interrupt each preview with a cached full view, then switch back
+  // before the new full-resolution JPEG is ready.
+  for(const id of ['coverage','color','star']){
+    const frames=await page.evaluate(id=>new Promise((resolve,reject)=>{
+      const stage=document.querySelector('#stage'),button=document.getElementById(id);
+      const seen=[];
+      const timeout=setTimeout(()=>reject(Error(id+' did not settle')),10000);
+      const observer=new MutationObserver(()=>{
+        const image=stage.querySelector('img');
+        seen.push({full:image.naturalWidth===innerWidth,src:image.src});
+        if(seen.length<3)button.click();
+        if(seen.length===4){
+          observer.disconnect();clearTimeout(timeout);resolve(seen);
+        }
+      });
+      observer.observe(stage,{childList:true});
+      button.click();
+    }),id);
+    assert.deepEqual(frames.map(f=>f.full),[false,true,false,true]);
+    assert.equal(frames[0].src,frames[2].src,'Reuse the interrupted preview');
+    await page.locator('#'+id).tap();
+    await page.waitForFunction(src=>document.querySelector('#stage img')?.src===src,frames[1].src);
+  }
   await checkStalledBand(page);
 
   const low=page.locator('#sliceLow');
@@ -299,7 +301,7 @@ async function check(page){
     await page.keyboard.press('f');
     await page.waitForFunction(()=>!document.fullscreenElement);
   }
-  await checkTouchSliders(page);
+  await checkTouchControls(page);
   await page.route('**/model/*.bin',route=>route.fulfill({status:403}));
   await page.reload();
   await page.locator('#status.error').waitFor();
@@ -308,9 +310,18 @@ async function check(page){
   assert.deepEqual(errors,[]);
 }
 
-async function checkTouchSliders(page){
+async function checkTouchControls(page){
   const session=await page.context().newCDPSession(page);
   const touch=(type,...touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const star=page.locator('#star'),pressed=()=>star.getAttribute('aria-pressed');
+  const before=await pressed(),rect=await star.boundingBox();
+  const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+  await touch('touchStart',{x,y});
+  await touch('touchMove',{x,y:y-80});
+  await touch('touchEnd');
+  assert.equal(await pressed(),before,'Dragging away must cancel the tap');
+  await star.tap();assert.notEqual(await pressed(),before);
+  await star.tap();assert.equal(await pressed(),before);
   for(const id of ['exposure','detail']){
     const slider=page.locator('#'+id),label=page.locator('#'+id+'Group span');
     const box=await slider.boundingBox(),y=box.y+box.height/2;

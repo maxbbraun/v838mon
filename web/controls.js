@@ -245,6 +245,9 @@ function createControls(renderer,prior,hdr=null){
   }
   function refresh(fast=true){
     if(stopped)return;
+    // A new gesture supersedes pending full-size images. Let previews
+    // finish between moves so continuous input cannot starve the display.
+    if(fast&&!fastFrame)hdr?.current?.cancelPending();
     clearTimeout(settle);settle=0;endpoint=null;
     refining=false;
     fastFrame=fast;
@@ -307,9 +310,12 @@ function createControls(renderer,prior,hdr=null){
     turn(a,b);refresh();
   }
 
+  // A quick tap can end before the first preview. Let that frame finish.
+  function onRelease(){
+    if(fastFrame&&!settle&&!endpoint)refine();
+  }
   const {onDouble,pointers,hud,quiet,cancelGestures}=bindGestures({
-    interrupt,refresh,pan,dolly,orbit,beginPinch,
-    onRelease(){if(fastFrame&&!settle&&!endpoint)refine();}
+    interrupt,refresh,pan,dolly,orbit,beginPinch,onRelease
   });
   const info=$('info');
   $('about').onclick=e=>{
@@ -356,6 +362,15 @@ function createControls(renderer,prior,hdr=null){
   for(const id of [...Object.keys(presets),'coverage','color','star']){
     $(id).onpointerdown=()=>{if(settle)refineAfter(190);};
   }
+  // A second tap can suppress the browser's click for the first one.
+  // Activate once on release, unless the finger has left the button.
+  $('controls').ontouchend=e=>{
+    const button=e.target.closest('button');
+    if(!button||!e.cancelable)return;
+    e.preventDefault();
+    const {clientX,clientY}=e.changedTouches[0];
+    if(button.contains(document.elementFromPoint(clientX,clientY)))button.click();
+  };
   for(const id of Object.keys(presets))$(id).onclick=()=>preset(id);
   function syncToggles(){
     $('coverage').setAttribute('aria-pressed',!coverage);
@@ -374,7 +389,7 @@ function createControls(renderer,prior,hdr=null){
   function endToneDrag(e){
     if(tonePointer===null||e.pointerId!==tonePointer)return;
     tonePointer=null;
-    if(fastFrame&&!dragging())refresh(false);
+    onRelease();
   }
   document.addEventListener('pointerup',endToneDrag,true);
   document.addEventListener('pointercancel',endToneDrag,true);
@@ -390,6 +405,7 @@ function createControls(renderer,prior,hdr=null){
     }
     slider.ontouchstart=e=>e.preventDefault();
     slider.onpointerdown=e=>{
+      if(tonePointer!==null||e.button>0)return;
       resets.delete(id);tonePointer=e.pointerId;
       if(e.pointerType!=='touch')return;
       slider.setPointerCapture(e.pointerId);
@@ -409,7 +425,7 @@ function createControls(renderer,prior,hdr=null){
       resets.delete(id);
       set(Number(e.target.value));
       syncTone();
-      refresh(false);
+      refresh(tonePointer!==null);
     };
     function reset(){
       const from=Number(slider.value);
@@ -442,11 +458,14 @@ function createControls(renderer,prior,hdr=null){
   }
   ['axisX','axisY','axisZ'].forEach((id,i)=>{
     $(id).onclick=()=>{
+      if(slice.axis===i)return;
       resets.delete('slice');
-      drag=null;slice.axis=i;syncSlice();refresh(false);
+      drag=null;slice.axis=i;syncSlice();
+      if(slice.lo!==0||slice.hi!==steps)refresh();
+      else onRelease();
     };
   });
-  function moveSlice(which,q,fast){
+  function moveSlice(which,q){
     resets.delete('slice');
     if(which==='lo')slice.lo=clamp(q,0,slice.hi-gap);
     else if(which==='hi')slice.hi=clamp(q,slice.lo+gap,steps);
@@ -454,10 +473,10 @@ function createControls(renderer,prior,hdr=null){
       const width=slice.hi-slice.lo;
       slice.lo=clamp(q,0,steps-width);slice.hi=slice.lo+width;
     }
-    syncSlice();refresh(fast);
+    syncSlice();refresh();
   }
-  low.oninput=()=>moveSlice('lo',Number(low.value),false);
-  high.oninput=()=>moveSlice('hi',Number(high.value),false);
+  low.oninput=()=>moveSlice('lo',Number(low.value));
+  high.oninput=()=>moveSlice('hi',Number(high.value));
   function trackPoint(e){
     const box=track.firstElementChild.getBoundingClientRect();
     return {q:Math.round(steps*(e.clientX-box.left)/box.width),scale:steps/box.width};
@@ -479,14 +498,14 @@ function createControls(renderer,prior,hdr=null){
     }
     track.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,which,offset,start:q,threshold:scale*(e.pointerType==='touch'?4:2),moved:false};
-    if(!offset)moveSlice(which,q,true);
+    if(!offset)moveSlice(which,q);
   };
   track.onpointermove=e=>{
     if(drag?.id!==e.pointerId)return;
     const {q}=trackPoint(e);
     if(drag.which==='band'&&!drag.moved&&Math.abs(q-drag.start)<drag.threshold)return;
     drag.moved=true;
-    moveSlice(drag.which,q-drag.offset,true);
+    moveSlice(drag.which,q-drag.offset);
   };
   track.onpointerup=track.onpointercancel=track.onlostpointercapture=e=>{
     if(drag?.id!==e.pointerId)return;
@@ -494,8 +513,8 @@ function createControls(renderer,prior,hdr=null){
     drag=null;
     // Drag the band to translate it, or tap within it to bring in the nearer edge.
     if(e.type==='pointerup'&&which==='band'&&!moved){
-      moveSlice(start>(slice.lo+slice.hi)/2?'hi':'lo',start,false);
-    }else refresh(false);
+      moveSlice(start>(slice.lo+slice.hi)/2?'hi':'lo',start);
+    }else onRelease();
   };
   onDouble(track,()=>resetSlice());
   onDouble($('sliceLabel'),()=>resetSlice());
