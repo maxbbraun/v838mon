@@ -83,7 +83,7 @@ function renderer(){
   return {api,gl,frames,step,settling:()=>!!timer};
 }
 const view=renderer(),hdr={current:null};
-const camera=createViewer({prior:true,cfg,canvas,stage,$,window:win,hdr,devicePixelRatio:2,Event,...view.api,performance:{now:()=>time},
+const camera=createViewer({prior:{state:{}},cfg,canvas,stage,$,window:win,hdr,devicePixelRatio:2,Event,...view.api,performance:{now:()=>time},
   document:viewerDocument,matchMedia:()=>({matches:false})});
 const key=k=>win.keydown({key:k,target:canvas,preventDefault:noop});
 const selected=()=>['earth','oblique','side'].filter(id=>$(id)['aria-pressed']==='true');
@@ -519,19 +519,20 @@ for(const [prior,manual] of [[null,true],[null,false],[{state:camera.snapshot()}
 }
 
 // Run the opening camera loop against a simulated clock and GPU fence.
-function opening({reduce=false,restored=false}={}){
-  const document=new EventTarget(),window=new EventTarget();
+function opening({reduce=false,prior=null,loading=false}={}){
+  const document=new EventTarget(),window=new EventTarget(),stage=new EventTarget();
+  stage.inert=loading;
   const pref=Object.assign(new EventTarget(),{matches:reduce});
   const {api,frames,step,gl}=renderer();
   const controls=createViewer({
-    cfg,document,window,...api,prior:restored,matchMedia:()=>pref,AbortController,
+    cfg,document,window,stage,...api,prior,matchMedia:()=>pref,AbortController,
     record(...frame){
       assert.deepEqual([...controls.snapshot().center],[0,0,0]);
       return api.record(...frame);
     },
     performance:{now:()=>0},
   });
-  controls.refresh(false);step(0);return {window,document,frames,step,gl,pref};
+  controls.refresh(false);step(0);return {window,document,stage,frames,step,gl,pref};
 }
 const lap=opening();
 for(let ms=16;ms<1400;ms+=16)lap.step(ms);
@@ -543,7 +544,7 @@ assert(angles.length===87 && angles[0]>0 && angles[0]<.01 && angles.at(-1)>2*Mat
 assert(angles.every((angle,i)=>!i||angle>=angles[i-1]&&angle<=2*Math.PI));
 assert(lap.frames.every(([,,pitch])=>pitch===0));
 assert.deepEqual(lap.frames.at(-1),[0,false,0]);
-for(const opts of [{reduce:true},{restored:true}]){
+for(const opts of [{reduce:true},{prior:{state:defaults}}]){
   const o=opening(opts);o.step(1360);o.step(4500);
   assert.equal(o.frames.length,1);assert.deepEqual(o.frames[0],[0,false,0]);
 }
@@ -565,10 +566,26 @@ const delta=delayed.frames.at(-1)[0]-angle;
 assert(delta>0&&delta<30*Math.PI/180);
 for(let ms=2316;ms<5600;ms+=16)delayed.step(ms);
 assert.deepEqual(delayed.frames.at(-1),[0,false,0]);
-const background=opening();
-background.step(1200);background.document.hidden=true;
-background.document.dispatchEvent(new Event('visibilitychange'));background.step(1400);
-background.document.hidden=false;
-background.document.dispatchEvent(new Event('visibilitychange'));background.step(20000);
-assert.deepEqual(background.frames.at(-1),[0,false,0]);
+// The loader can outlast the entire orbit, even after a graphics retry.
+const loading=opening({loading:true,prior:{state:null,memory:true}});
+loading.window.dispatchEvent(new Event('pointerdown'));
+for(let ms=16;ms<2000;ms+=16)loading.step(ms);
+assert(loading.frames.every(([angle,fast])=>angle===0&&fast));
+loading.stage.inert=false;
+loading.step(2000);loading.step(2016);
+assert(loading.frames.at(-1)[0]>0);
+// A tab switch can happen before the first frame or partway through a spin.
+for(const before of [0,480]){
+  const o=opening();
+  for(let ms=16;ms<=before;ms+=16)o.step(ms);
+  const paused=o.frames.at(-1)[0];
+  o.document.hidden=true;
+  o.document.dispatchEvent(new Event('visibilitychange'));o.step(1400);
+  o.document.hidden=false;
+  o.document.dispatchEvent(new Event('visibilitychange'));o.step(20000);
+  assert.deepEqual(o.frames.at(-1),[paused,true,0]);
+  for(let ms=16;ms<1600;ms+=16)o.step(20000+ms);
+  assert(o.frames.some(([angle])=>angle>6.25));
+  assert.deepEqual(o.frames.at(-1),[0,false,0]);
+}
 console.log('One level opening orbit, reduced motion, recovery, backgrounding and immediate input cancellation passed.');

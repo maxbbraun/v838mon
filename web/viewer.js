@@ -35,7 +35,9 @@ async function start(){
   if(limit<Math.max(cfg.nx/4,cfg.ny/4,cfg.nz,cfg.supportSize))
     return fail('This volume exceeds the 3D texture size available on this device.','texture_limit');
   if(compact)report(prior?.memory?'graphics_memory':'compact_mode');
-  const recover=graphicsRecovery(prior,ticket,()=>controls?.snapshot()??null,()=>hdr?.stop());
+  // Only restore a camera the viewer has actually shown.
+  const snapshot=()=>stage.inert?prior?.state??null:controls.snapshot();
+  const recover=graphicsRecovery(prior,ticket,snapshot,()=>hdr?.stop());
   // Overlap the first request with shader compilation and texture allocation.
   if(!embedded&&location.protocol!=='file:')prefetch();
   const renderer=await createRenderer(gl,compact,reductions,()=>recover(true));

@@ -136,7 +136,7 @@ function createControls(renderer,prior,hdr=null){
     }else resets.set(id,{apply,elapsed:0,last:performance.now()});
     refresh(!reduced.matches);
   }
-  let intro=prior||reduced.matches?null:new AbortController();
+  let intro=prior?.state||reduced.matches?null:new AbortController();
   function turn(a,b){
     const delta=a-yaw;
     motion={from:yaw,elev:pitch,fromCenter:center,fromZoom:zoom,
@@ -155,6 +155,7 @@ function createControls(renderer,prior,hdr=null){
   if(intro){
     turn(0,0);
     const stop=e=>{
+      if(stage.inert)return;
       stopTurn();
       // Avoid a full render between touching the control and releasing it.
       refresh(e.type==='pointerdown');
@@ -184,7 +185,8 @@ function createControls(renderer,prior,hdr=null){
       reset.apply(travel(t,.38,.35));
       if(t===1)resets.delete(id);
     }
-    if(!motion)return;
+    // Start the orbit only once the first frame has replaced the loader.
+    if(!motion||stage.inert)return;
     const m=motion,t=progress(m,now,intro?1400:520);
     if(t===1){
       finishTurn(m.toYaw,m.toPitch);
@@ -269,8 +271,11 @@ function createControls(renderer,prior,hdr=null){
     if(active)refresh(false);
   });
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){cancelInput();finishAnimations();}
-    else refresh(false);
+    if(document.hidden){
+      cancelInput();
+      if(intro)motion.last=null;
+      else finishAnimations();
+    }else refresh(!!intro);
   });
   reduced.addEventListener?.('change',()=>{
     if(reduced.matches){finishAnimations();refresh(false);}
@@ -531,7 +536,7 @@ function createControls(renderer,prior,hdr=null){
     shortcuts.set(button.getAttribute('aria-keyshortcuts').toLowerCase(),button);
   }
   window.addEventListener('keydown',e=>{
-    if(e.metaKey||e.ctrlKey||e.altKey)return;
+    if(stage.inert||e.metaKey||e.ctrlKey||e.altKey)return;
     // A shortcut can trigger :focus-visible without moving focus to the canvas.
     if(e.key!=='Shift')canvas.toggleAttribute('data-tab-focus',e.key==='Tab');
     const button=shortcuts.get(e.key.toLowerCase());

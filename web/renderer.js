@@ -153,7 +153,7 @@ async function createRenderer(gl,compact,reductions,recover){
   }
   const render=()=>gl.drawArrays(gl.TRIANGLES,0,3);
   let toneKey='';
-  let fence=null,waiting=null,blockedSince=null,first=true,blurReady=false;
+  let fence=null,waiting=null,blockedSince=null,blurReady=false;
   function submit(){
     if(fence)gl.deleteSync(fence);
     fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
@@ -310,7 +310,7 @@ async function createRenderer(gl,compact,reductions,recover){
         sizeCanvas(canvas,Math.round(cw*scale),Math.round(ch*scale));
       });
     }
-    if(first){
+    if(stage.inert){
       if(displayed)displayed.then(ready);
       else ready();
     }
@@ -318,8 +318,8 @@ async function createRenderer(gl,compact,reductions,recover){
   }
   function ready(){
     // Keep the loader visible until the first frame is on screen.
-    if(!first||stopped||canvas.style.visibility==='hidden')return;
-    first=false;
+    if(!stage.inert||stopped||canvas.style.visibility==='hidden')return;
+    stage.inert=false;
     $('status').hidden=true;$('hud').hidden=false;document.body.dataset.ready='true';
   }
   function project(scene,{preview,hdr,settings,span,h,key,comparison,view,previewFor}){
@@ -334,7 +334,7 @@ async function createRenderer(gl,compact,reductions,recover){
       gl.uniform1i(ray.coverage,coverage);
       // Limit each refinement pass by pixel count. A fast preview can
       // still be followed by a long raycast on a high-resolution display.
-      if(!first&&!preview&&!settings){
+      if(!stage.inert&&!preview&&!settings){
         const row=b.partial===key&&b.coverage===coverage?b.row:0;
         const rows=Math.min(h-row,Math.ceil(240000/b.w));
         gl.viewport(0,row,b.w,rows);
