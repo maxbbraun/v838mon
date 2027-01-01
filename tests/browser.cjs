@@ -86,6 +86,18 @@ async function check(page){
     'Tab should highlight the close button');
   await page.keyboard.press('i');
   assert.equal(await ring(),false,'Closing About should leave the view unobstructed');
+  const about=page.locator('#about');
+  await about.click();
+  await page.keyboard.press('Escape');
+  await page.locator('#info').waitFor({state:'hidden'});
+  assert.equal(await about.evaluate(el=>el.matches(':focus-visible')),false);
+  assert.equal(await ring(),false,'Dismissing a pointer-opened dialog should leave no focus ring');
+  await page.keyboard.press('Tab');
+  assert.ok(await about.evaluate(el=>el.matches(':focus-visible')));
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  assert.ok(await about.evaluate(el=>el.matches(':focus-visible')),
+    'Keyboard activation should restore visible focus to About');
   await page.keyboard.press('h');
   await page.locator('#side').waitFor({state:'hidden'});
   await page.keyboard.press('Escape');

@@ -305,7 +305,9 @@ function createControls(renderer,prior,hdr=null){
     onRelease(){if(fastFrame&&!dragging()&&!pending&&!settle&&!endpoint)refresh(false);}
   });
   const info=$('info');
-  $('about').onclick=()=>{
+  $('about').onclick=e=>{
+    // The dialog restores focus to the viewer after a pointer click.
+    if(e.detail>0)canvas.focus({preventScroll:true});
     info.showModal();
     info.focus({preventScroll:true});
     info.scrollTop=0;
