@@ -122,14 +122,14 @@ for(const [released,remaining] of [[1,2],[2,1]]){
   assert.deepEqual(framing(),initial);
   assert.equal(camera.snapshot().yaw,0);
   move(x+9,remaining);
-  assert.equal(camera.snapshot().yaw,-.006);
-  move(x+8,remaining);up(x+8,remaining);
+  assert.equal(camera.snapshot().yaw,-9*.006);
+  move(x,remaining);up(x,remaining);
   assert.equal(camera.snapshot().yaw,0);
 }
-// Only the part of the drag beyond the eight-pixel dead zone moves the camera.
+// Reject tap jitter, then track the full displacement from the original contact.
 down(140);move(148);move(149);
-assert.equal(camera.snapshot().yaw,-.006);
-move(148);up(148);
+assert.equal(camera.snapshot().yaw,-9*.006);
+move(140);up(140);
 assert.equal(camera.snapshot().yaw,0);
 // Small mouse drags still allow fine adjustments.
 down(100,1,{pointerType:'mouse'});move(102,1,{pointerType:'mouse'});up(102);
@@ -276,8 +276,20 @@ decoded();assert(view.settling());
 delete view.api.display;
 view.step(time+=200);
 assert.deepEqual(view.frames.at(-1),[Math.PI/2,false,0]);
+// Pause a partially rendered view on contact. A tap should resume the
+// remaining bands, and a drag should supersede them with a preview.
+view.api.display=()=>false;
+camera.refresh(false);view.step(time+=16);
+const partial=view.frames.length;
+down(120);view.step(time+=16);
+assert.equal(view.frames.length,partial);
+up(120);view.step(time+=16);
+assert.equal(view.frames.length,partial+1);
+assert.equal(view.frames.at(-1)[1],false);
+delete view.api.display;
 // Holding a finger over the stage postpones full quality until release.
 down(120);move(155);view.step(time+=16);
+assert.equal(view.frames.at(-1)[1],true);
 const heldFrames=view.frames.length;
 view.step(time+=300);
 assert.equal(view.frames.length,heldFrames);

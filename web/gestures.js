@@ -60,11 +60,8 @@ function bindGestures({interrupt,refresh,pan,dolly,orbit,beginPinch,onRelease}){
     pointers.set(e.pointerId,[e.clientX,e.clientY]);
     if(withinTap(e))return;
     const [x,y,d]=gesture();
-    if(tap){
-      // Start the drag at the edge of the dead zone.
-      const dx=x-tap.x,dy=y-tap.y,k=tap.radius/Math.hypot(dx,dy);
-      ox=tap.x+k*dx;oy=tap.y+k*dy;tap=null;
-    }
+    // Once a drag is clear, include the distance traveled since touchdown.
+    if(tap){ox=tap.x;oy=tap.y;tap=null;}
     if(x===ox&&y===oy&&d===od)return;
     if(pointers.size>1){
       if(!pinch&&od>0)pinch=beginPinch(ox,oy,od);

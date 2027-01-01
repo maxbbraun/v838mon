@@ -150,7 +150,7 @@ async function createRenderer(gl,compact,reductions,recover){
   }
   const render=()=>gl.drawArrays(gl.TRIANGLES,0,3);
   let toneKey='';
-  let fence=null,waiting=false,first=true,blurReady=false;
+  let fence=null,waiting=false,first=true,blurReady=false,slowPreview=false;
   function submit(){
     if(fence)gl.deleteSync(fence);
     fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
@@ -159,7 +159,8 @@ async function createRenderer(gl,compact,reductions,recover){
   const busy=()=>fence&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED;
   // Reading pixels before the volume pass completes blocks input and paint.
   // Keep the render targets until both JPEG snapshots can be taken together.
-  function prepareCapture(valid){
+  function prepareCapture(valid,preview){
+    const start=performance.now();
     submit();
     gl.flush();
     const projection=fence;
@@ -170,6 +171,7 @@ async function createRenderer(gl,compact,reductions,recover){
         if(projection!==fence)return resolve(false);
         const current=valid()&&!stopped&&!document.hidden&&!gl.isContextLost();
         if(current&&busy())return setTimeout(check,4);
+        if(current&&preview)slowPreview=performance.now()-start>16;
         // A suspended or timed-out HDR frame must not gate the next draw.
         if(!current&&fence){gl.deleteSync(fence);fence=null;}
         waiting=false;
@@ -271,9 +273,9 @@ async function createRenderer(gl,compact,reductions,recover){
         if(hdr?.current)sizeCanvas(canvas,Math.round(cw*native),Math.round(ch*native));
       }
     }
-    if(save||!hdr?.current){
+    if(displayed===false||save||!hdr?.current){
       submit();
-      if(save)gl.flush();
+      if(save||displayed===false)gl.flush();
     }else if(!preview&&native*native*cw*ch>moving){
       // Once the HDR image covers the canvas, prepare the smaller drawing
       // surface for the next gesture without discarding the full projection.
@@ -305,7 +307,20 @@ async function createRenderer(gl,compact,reductions,recover){
       gl.uniform1f(ray.span,span);
       gl.uniform1f(ray.maxCount,preview?144:2048);gl.uniform1f(ray.stepFactor,preview ? .72 : 1.48);
       gl.uniform1i(ray.coverage,coverage);
-      render();buffer[0].key=key;buffer[0].coverage=coverage;toneKey='';
+      // If a preview takes more than a frame, yield between bands of the
+      // full projection. The previous HDR image covers the unfinished view.
+      const b=buffer[0];
+      if(slowPreview&&view&&stage.querySelector('img')){
+        const row=b.partial===key&&b.coverage===coverage?b.row:0;
+        const rows=Math.min(h-row,Math.ceil(h/8));
+        gl.viewport(0,row,b.w,rows);
+        render();
+        if(row+rows<h){
+          b.key='';b.partial=key;b.row=row+rows;b.coverage=coverage;
+          return false;
+        }
+      }else render();
+      b.partial=null;b.key=key;b.coverage=coverage;toneKey='';
     }
     // A blur level spans roughly 0.74 times its pixel spacing in the image.
     const lod=clamp(Math.log2((h/span)*cfg.contrastRadiusLy/.74),3,8);
@@ -337,7 +352,8 @@ async function createRenderer(gl,compact,reductions,recover){
       render();
     };
     if(settings)return exportJPEG(drawPass,cfg.source,settings(span,lo,hi,containsStar,reductions));
-    if(hdr?.current)return hdr.current.present(drawPass,view,colorOn,comparison,{prepare:prepareCapture});
+    if(hdr?.current)return hdr.current.present(drawPass,view,colorOn,comparison,
+      {prepare:valid=>prepareCapture(valid,preview)});
     drawPass(false);
     hdr?.renderedSDR(preview);
   }
