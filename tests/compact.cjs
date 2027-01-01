@@ -66,7 +66,7 @@ function setup(embedded,respond=bytes=>new Response(bytes),ids=streams,wasmAPI=W
     for(const part of manifest[id])item.sink.enqueue(chunks.get(part.name));
     item.sink.close();
   }
-  return {...api,progress,manifest};
+  return {...api,progress,manifest,chunks};
 }
 async function checkStreams(){
   for(const embedded of [false,true]){
@@ -117,19 +117,27 @@ async function checkRetry(failures,error){
   assert.equal(progress.at(-1)===1,!error);
 }
 test('Slab reduction and streaming model decoding',checkStreams);
-test('Prefetch overlaps successive volumes by one part',async()=>{
-  const calls=[];
-  const {remoteStream,manifest}=setup(false,(bytes,options,name)=>{
+test('Prefetch preserves stream order when the next volume responds first',async()=>{
+  const calls=[],responses=[];
+  let release;
+  const {remoteStream,manifest,chunks}=setup(false,(bytes,options,name)=>{
     calls.push(name);
+    if(calls.length===2)return new Promise(resolve=>{
+      release=()=>{responses.push(name);resolve(new Response(bytes));};
+    });
+    responses.push(name);
+    if(calls.length===3)queueMicrotask(release);
     return new Response(bytes);
   });
   const order=streams.flatMap(id=>manifest[id].map(part=>part.name));
   let count=0;
   for(const id of streams){
-    await new Response(remoteStream(id)).arrayBuffer();
+    const bytes=await new Response(remoteStream(id)).arrayBuffer();
+    assert.deepEqual(Buffer.from(bytes),Buffer.concat(manifest[id].map(part=>chunks.get(part.name))));
     count+=manifest[id].length;
     assert.deepEqual(calls,order.slice(0,count+1));
   }
+  assert.deepEqual(responses.slice(0,3),[order[0],order[2],order[1]]);
 });
 test('Resuming a download preserves data and counts each byte once',async()=>{
   await checkRetry(['offline',429]);
@@ -170,19 +178,21 @@ test('SIMD and JavaScript decode identical planes across slab boundaries',()=>{
   }
   assert.equal(calls,3,'SIMD should handle aligned planes');
 });
-test('Cancelling the stream stops the pending download without retrying',async()=>{
-  let requests=0,aborted=false;
+test('Cancelling the stream stops both pending downloads without retrying',async()=>{
+  let requests=0,aborted=0,started;
+  const inFlight=new Promise(resolve=>started=resolve);
   const {remoteStream}=setup(false,(bytes,{signal})=>{
     if(++requests===1)return new Response(bytes);
+    if(requests===3)started();
     return new Promise((resolve,reject)=>{
-      signal.addEventListener('abort',()=>{aborted=true;reject(signal.reason);});
+      signal.addEventListener('abort',()=>{aborted++;reject(signal.reason);});
     });
-  },['data']);
+  });
   const reader=remoteStream('data').getReader();
   await reader.read();
-  assert.equal(requests,2);
+  await inFlight;
   await reader.cancel();
   await new Promise(setImmediate);
-  assert(aborted);
-  assert.equal(requests,2);
+  assert.equal(aborted,2);
+  assert.equal(requests,3);
 });

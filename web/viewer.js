@@ -36,6 +36,8 @@ async function start(){
     return fail('This volume exceeds the 3D texture size available on this device.','texture_limit');
   if(compact)report(prior?.memory?'graphics_memory':'compact_mode');
   const recover=graphicsRecovery(prior,ticket,()=>controls?.snapshot()??null,()=>hdr?.stop());
+  // Overlap the first request with shader compilation and texture allocation.
+  if(!embedded&&location.protocol!=='file:')prefetch();
   const renderer=await createRenderer(gl,compact,reductions,()=>recover(true));
   if(!renderer||stopped)return;
   try{hdr=highRange(()=>controls?.displayChanged());}catch(error){report('hdr_init_error',error);}

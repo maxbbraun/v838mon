@@ -6,7 +6,7 @@ const parts=Object.values(manifest).flat();
 const totalBytes=parts.reduce((sum,item)=>sum+item.bytes,0);
 const incoming=new Map();
 let loadedBytes=0,lastPercent=-1,stopped=false;
-let activeRequest=null;
+const modelDownload=new AbortController();
 function report(name,error){
   if(error)console.warn('[V838]',name,error);
   else console.info('[V838]',name);
@@ -26,7 +26,7 @@ function progress(n) {
 function fail(message,reason='start_error'){
   if(stopped)return;
   stopped=true;
-  activeRequest?.abort();
+  modelDownload.abort();
   stage.hidden=true;
   $('status').hidden=false;$('status').classList.add('error');
   $('loadLabel').textContent=message?.replace(/^([^.!?]+)\.$/,'$1');
@@ -71,7 +71,8 @@ async function fetchPart({name,bytes},signal){
   for(let attempt=0;attempt<3;attempt++){
     if(stopped||signal.aborted)throw Error('Download stopped.');
     const request=new AbortController();
-    activeRequest=request;
+    const abort=()=>request.abort();
+    signal.addEventListener('abort',abort,{once:true});
     let timer,permanent=false;
     function watch(){
       clearTimeout(timer);
@@ -116,24 +117,33 @@ async function fetchPart({name,bytes},signal){
       $('loadLabel').textContent='Retrying download';
     }finally{
       clearTimeout(timer);
-      activeRequest=null;
+      signal.removeEventListener('abort',abort);
     }
     await new Promise(resolve=>setTimeout(resolve,500*3**attempt));
     if(!stopped&&!signal.aborted)$('loadLabel').textContent='Loading 3D model';
   }
 }
-// The renderer uploads volumes in manifest order. Keep one part ahead
-// across stream boundaries while the GPU receives the previous volume.
-const modelDownload=new AbortController();
-let pendingPart=null;
+// Fetch at most two parts and consume them in manifest order, even when
+// the smaller part at the end of a volume arrives first.
+const pendingParts=[];
+let nextPart=0;
+function prefetch(limit=1){
+  while(pendingParts.length<limit&&nextPart<parts.length){
+    const part=parts[nextPart++];
+    const data=fetchPart(part,modelDownload.signal);
+    // Handle early rejection on cancellation. The consumer still sees the error.
+    data.catch(()=>{});
+    pendingParts.push({part,data});
+  }
+}
 async function* download(id){
   for(const part of manifest[id]){
-    if(pendingPart&&pendingPart.part!==part)throw Error(modelReadError);
-    const data=await (pendingPart?.data??fetchPart(part,modelDownload.signal));
-    const next=parts[parts.indexOf(part)+1];
-    pendingPart=next?{part:next,data:fetchPart(next,modelDownload.signal)}:null;
-    // Handle early rejection on cancellation. The next await still throws.
-    pendingPart?.data.catch(()=>{});
+    // Give the first part full bandwidth to get decompression started.
+    prefetch(part===parts[0]?1:2);
+    const pending=pendingParts.shift();
+    if(pending?.part!==part)throw Error(modelReadError);
+    const data=await pending.data;
+    prefetch();
     for(let i=0;i<data.length;i+=65536)yield data.subarray(i,i+65536);
   }
 }
@@ -145,7 +155,7 @@ function remoteStream(id){
       const {done,value}=await chunks.next();
       if(done)controller.close();else controller.enqueue(value);
     },
-    cancel(){modelDownload.abort();activeRequest?.abort();return chunks.return();}
+    cancel(){modelDownload.abort();return chunks.return();}
   });
 }
 // Each byte is a difference from the same position in the preceding plane.
