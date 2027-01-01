@@ -280,7 +280,14 @@ function highRange(onChange){
           }
           url=URL.createObjectURL(blob);
           image.src=url;
-          try{await image.decode();}
+          try{
+            // Small motion frames can paint on load. Wait for an explicit
+            // decode before replacing a settled full-resolution image.
+            if(key)await image.decode();
+            else await new Promise((resolve,reject)=>{
+              image.onload=resolve;image.onerror=reject;
+            });
+          }
           catch(e){
             // Retry a transient decode failure once within the original deadline.
             if(finished||!needed())throw e;

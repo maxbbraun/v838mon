@@ -150,7 +150,7 @@ async function createRenderer(gl,compact,reductions,recover){
   }
   const render=()=>gl.drawArrays(gl.TRIANGLES,0,3);
   let toneKey='';
-  let fence=null,waiting=null,blockedSince=null,first=true,blurReady=false,slowPreview=false;
+  let fence=null,waiting=null,blockedSince=null,first=true,blurReady=false;
   function submit(){
     if(fence)gl.deleteSync(fence);
     fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
@@ -171,8 +171,7 @@ async function createRenderer(gl,compact,reductions,recover){
   }
   // Wait for the projection without blocking input or paint. The same fence
   // gates the next band of the volume and the two JPEG snapshots.
-  function waitForProjection(valid=()=>true,preview=false){
-    const start=performance.now();
+  function waitForProjection(valid=()=>true){
     submit();
     gl.flush();
     const projection=fence;
@@ -182,7 +181,6 @@ async function createRenderer(gl,compact,reductions,recover){
         if(projection!==fence)return resolve(false);
         const current=valid()&&!stopped&&!document.hidden&&!gl.isContextLost();
         if(current&&busy())return setTimeout(check,4);
-        if(current&&preview)slowPreview=performance.now()-start>16;
         // A suspended or timed-out HDR frame must not gate the next draw.
         if(!current&&fence){gl.deleteSync(fence);fence=null;}
         waiting=null;
@@ -252,7 +250,8 @@ async function createRenderer(gl,compact,reductions,recover){
       if(alternate)gl.deleteTexture(alternate.texture);
       alternate=fullView;dims='';
     }
-    if(canvas.width!==w||canvas.height!==h)sizeCanvas(canvas,w,h);
+    // Include the export surface in the allocation check for oversized images.
+    if(save)sizeCanvas(canvas,w,h);
     if(dims!==next){
       const allocated=allocate(w,h,preview);
       toneKey='';dims='';
@@ -322,20 +321,19 @@ async function createRenderer(gl,compact,reductions,recover){
   }
   function project(scene,{preview,hdr,settings,span,h,key,comparison,view,previewFor}){
     const {axes:[r,v,d],lo,hi,center,coverage,ev,detail,star,colorOn,containsStar}=scene;
-    const raycast=!matches(buffer[0],key,coverage);
-    if(raycast){
+    const b=buffer[0];
+    if(!matches(b,key,coverage)){
       targetPass(ray,0);
       gl.uniform3fv(ray.clipMin,lo);gl.uniform3fv(ray.clipMax,hi);
       gl.uniform3fv(ray.center,center);gl.uniform3fv(ray.rightAxis,r);gl.uniform3fv(ray.upAxis,v);gl.uniform3fv(ray.eyeDir,d);
       gl.uniform1f(ray.span,span);
       gl.uniform1f(ray.maxCount,preview?144:2048);gl.uniform1f(ray.stepFactor,preview ? .72 : 1.48);
       gl.uniform1i(ray.coverage,coverage);
-      // If a preview takes more than a frame, yield between bands of the
-      // full projection. The previous HDR image covers the unfinished view.
-      const b=buffer[0];
-      if(slowPreview&&view&&stage.querySelector('img')){
+      // Limit each refinement pass by pixel count. A fast preview can
+      // still be followed by a long raycast on a high-resolution display.
+      if(!first&&!preview&&!settings){
         const row=b.partial===key&&b.coverage===coverage?b.row:0;
-        const rows=Math.min(h-row,Math.ceil(h/8));
+        const rows=Math.min(h-row,Math.ceil(240000/b.w));
         gl.viewport(0,row,b.w,rows);
         render();
         if(row+rows<h){
@@ -360,6 +358,8 @@ async function createRenderer(gl,compact,reductions,recover){
       }
       blurReady=true;
     }
+    // Keep the previous frame visible until every row is ready, including in SDR.
+    if(canvas.width!==b.w||canvas.height!==h)sizeCanvas(canvas,b.w,h);
     targetPass(display);
     bind(display.source,0,2);bind(display.fullRes,1,3);
     bind(display.blur0,firstLevel+1,4);bind(display.blur1,firstLevel+2,5);
@@ -376,7 +376,7 @@ async function createRenderer(gl,compact,reductions,recover){
     };
     if(settings)return exportJPEG(drawPass,cfg.source,settings(span,lo,hi,containsStar,reductions));
     if(hdr?.current)return hdr.current.present(drawPass,view,colorOn,comparison,
-      {previewFor,prepare:valid=>waitForProjection(valid,preview&&raycast)});
+      {previewFor,prepare:waitForProjection});
     drawPass(false);
     hdr?.renderedSDR(preview);
   }

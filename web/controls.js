@@ -86,6 +86,8 @@ function createControls(renderer,prior,hdr=null){
     $('length').textContent=+ly.toPrecision(3)+' ly';
     // Keep the selected destination while passing through other angles.
     if(!motion)selectView(currentView());
+  }
+  function syncTone(){
     $('exposure').style.setProperty('--pos',((ev+5)*10)+'%');
     $('detail').style.setProperty('--pos',(100*detail/Number($('detail').max))+'%');
     const value=v=>Number.isInteger(v)?v.toFixed(1):String(v);
@@ -117,7 +119,7 @@ function createControls(renderer,prior,hdr=null){
       }
       if(saved.quiet){document.body.classList.add('quiet');$('hud').inert=true;}
     }
-    syncSlice();syncToggles();
+    syncSlice();syncTone();syncToggles();
   }
   restore(prior);
   const dragging=()=>pointers.size>0||!!drag||tonePointer!==null;
@@ -378,11 +380,35 @@ function createControls(renderer,prior,hdr=null){
   document.addEventListener('pointercancel',endToneDrag,true);
   function toneSlider(id,initial,set){
     const slider=$(id);
-    slider.onpointerdown=e=>{resets.delete(id);tonePointer=e.pointerId;};
+    // Native touch drags may only start on the thumb. Capture the whole
+    // rail, retaining the grab offset when a finger lands on the knob.
+    let left,scale;
+    function move(e){
+      const before=slider.value;
+      slider.value=Number(slider.min)+(e.clientX-left)*scale;
+      if(slider.value!==before)slider.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    slider.ontouchstart=e=>e.preventDefault();
+    slider.onpointerdown=e=>{
+      resets.delete(id);tonePointer=e.pointerId;
+      if(e.pointerType!=='touch')return;
+      slider.setPointerCapture(e.pointerId);
+      const box=slider.getBoundingClientRect();
+      const knob=parseFloat(getComputedStyle(slider).getPropertyValue('--knob'));
+      scale=(slider.max-slider.min)/(box.width-knob);
+      left=box.left+knob/2;
+      const offset=e.clientX-left-(slider.value-slider.min)/scale;
+      if(Math.abs(offset)<=knob/2)left+=offset;
+      else move(e);
+    };
+    slider.onpointermove=e=>{
+      if(e.pointerType==='touch'&&e.pointerId===tonePointer)move(e);
+    };
     slider.onlostpointercapture=endToneDrag;
     slider.oninput=e=>{
       resets.delete(id);
       set(Number(e.target.value));
+      syncTone();
       refresh(false);
     };
     function reset(){
@@ -391,6 +417,7 @@ function createControls(renderer,prior,hdr=null){
       animateReset(id,f=>{
         slider.value=initial+(from-initial)*(1-f);
         set(Number(slider.value));
+        syncTone();
       });
     }
     onDouble($(id+'Group'),reset);

@@ -299,6 +299,7 @@ async function check(page){
     await page.keyboard.press('f');
     await page.waitForFunction(()=>!document.fullscreenElement);
   }
+  await checkTouchSliders(page);
   await page.route('**/model/*.bin',route=>route.fulfill({status:403}));
   await page.reload();
   await page.locator('#status.error').waitFor();
@@ -307,25 +308,44 @@ async function check(page){
   assert.deepEqual(errors,[]);
 }
 
+async function checkTouchSliders(page){
+  const session=await page.context().newCDPSession(page);
+  const touch=(type,...touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints});
+  for(const id of ['exposure','detail']){
+    const slider=page.locator('#'+id),label=page.locator('#'+id+'Group span');
+    const box=await slider.boundingBox(),y=box.y+box.height/2;
+    const initial=await slider.inputValue();
+    for(const fraction of [.2,.8]){
+      // Start away from the knob, then leave the rail while dragging.
+      await touch('touchStart',{x:box.x+fraction*box.width,y});
+      assert.notEqual(await slider.inputValue(),initial);
+      await touch('touchMove',{x:box.x-10,y:y-30});
+      await touch('touchEnd');
+      assert.equal(await slider.inputValue(),await slider.getAttribute('min'));
+      await label.tap();await label.tap();
+      await page.waitForFunction(([id,value])=>document.getElementById(id).value===value,[id,initial]);
+    }
+  }
+  await session.detach();
+}
+
 async function checkStalledBand(page){
-  // A slow preview splits the full projection into bands. Leave the first
-  // band fence unsignaled and make sure the other bands can still finish.
+  // Even after a fast preview, the full projection should yield between
+  // bands. A lost fence must not prevent the remaining rows from rendering.
   await page.evaluate(()=>{
     const gl=document.querySelector('#sky').getContext('webgl2');
     const {fenceSync,clientWaitSync}=gl;
-    let preview,band,until;
+    let band;
     gl.fenceSync=function(...args){
       const fence=fenceSync.apply(this,args);
-      if(this.canvas.width<innerWidth){
-        preview=fence;until=performance.now()+35;
-      }else if(this.getParameter(this.VIEWPORT)[3]<innerHeight){
+      const [,,width,height]=this.getParameter(this.VIEWPORT);
+      if(width===innerWidth&&height<innerHeight){
         band=fence;
         delete this.fenceSync;
       }
       return fence;
     };
     gl.clientWaitSync=function(sync,...args){
-      if(sync===preview&&performance.now()<until)return this.TIMEOUT_EXPIRED;
       if(sync===band){window.bandWaiting=true;return this.TIMEOUT_EXPIRED;}
       return clientWaitSync.call(this,sync,...args);
     };
@@ -345,7 +365,7 @@ async function checkStalledBand(page){
     await checkBothViewers(browser);
     if(process.argv.includes('--smoke'))return;
     await checkDiagnostics(browser);
-    await check(await browser.newPage({viewport,reducedMotion:'reduce'}));
+    await check(await browser.newPage({viewport,reducedMotion:'reduce',hasTouch:true}));
     console.log('Diagnostics, focus, presets, interpolation, HDR export, slicing and fullscreen passed.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

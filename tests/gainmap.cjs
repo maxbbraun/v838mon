@@ -63,6 +63,7 @@ async function switching(){
   const stage={append:image=>{shown=image;}};
   class Image{
     style={};
+    set onload(done){decoding({image:this,done,fail:()=>this.onerror(),preview:true});}
     decode(){return new Promise((done,fail)=>decoding({image:this,done,fail}));}
     replaceWith(image){if(shown===this)shown=image;}
     remove(){if(shown===this)shown=null;}
@@ -90,6 +91,7 @@ async function switching(){
     const finished=hdr.current.present(map=>passes.push(map),key,color,comparison,{previewFor});
     const job=await Promise.race([started,finished]);
     assert.ok(job?.image,'Missing decode');
+    assert.equal(!!job.preview,!key);
     async function retry(){
       const next=new Promise(resolve=>decoding=resolve);
       job.fail();
