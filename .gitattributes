@@ -1,4 +1,5 @@
 * text=auto eol=lf
+build.py export-subst
 *.woff2 binary
 *.npz binary
 data/Observations.csv -text whitespace=cr-at-eol

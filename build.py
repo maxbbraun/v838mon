@@ -1,6 +1,7 @@
 """Assemble the website and a standalone viewer with the Python standard library."""
 
 import base64
+from datetime import date
 import hashlib
 from html import escape
 import json
@@ -8,6 +9,7 @@ import math
 from pathlib import Path
 import re
 import shutil
+import subprocess
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
@@ -44,6 +46,20 @@ def model():
     return arrays, scale
 
 
+def revision():
+    """Read the commit from the checkout or Git's archive substitution."""
+    metadata = "$Format:%H %cs$"
+    if (ROOT / ".git").exists():
+        metadata = subprocess.check_output(
+            ["git", "log", "-1", "--format=%H %cs"], cwd=ROOT, text=True
+        )
+    elif metadata.startswith("$"):
+        return ""
+    sha, stamp = metadata.split()
+    day = date.fromisoformat(stamp)
+    return f'<small>{sha[:7]} · <time datetime="{stamp}">{day:%b} {day.day}, {day.year}</time></small>'
+
+
 def template(arrays, scale):
     cfg = json.loads((WEB / "config.json").read_text())
     cfg["emissivityScale"] = scale
@@ -66,7 +82,7 @@ def template(arrays, scale):
     intro = escape(readme.split("\n\n", 2)[1], quote=False)
     intro = re.sub(r"\[([^\]]+)\]\((https://[\w./-]+)\)",
                    r'<a href="\2" target="_blank" rel="noopener noreferrer">\1</a>', intro)
-    fields = dict(INTRO=intro, FONTS=css,
+    fields = dict(INTRO=intro, FONTS=css, REVISION=revision(),
                   CONFIG=json.dumps(cfg),
                   PREVIEW=base64.b64encode((WEB / "preview.jpg").read_bytes()).decode(),
                   SRGB=base64.b64encode((WEB / "sRGB.icc").read_bytes()).decode())

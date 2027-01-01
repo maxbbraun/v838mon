@@ -8,6 +8,7 @@ import hashlib
 from html import escape
 import io
 import json
+import os
 from pathlib import Path
 import re
 
@@ -90,6 +91,13 @@ for doc in (site, local):
     assert re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', sources) == [
         ("https://github.com/maxbbraun/v838mon", "GitHub")
     ]
+    if Path(".git").exists() or "<small>" in sources:
+        revision = re.search(r'<small>([0-9a-f]{7}) · <time datetime="([^"]+)">([^<]+)</time></small>', sources)
+        assert revision, "Show the source revision and date after GitHub"
+        if "GITHUB_SHA" in os.environ:
+            assert revision[1] == os.environ["GITHUB_SHA"][:7]
+        day = date.fromisoformat(revision[2])
+        assert revision[3] == f"{day:%b} {day.day}, {day.year}"
     refs = info.split('aria-labelledby="refs"')[1].split('</div>')[0]
     links = re.findall(r'href="([^"]+)"', refs)
     assert links == citations, "Keep the viewer and README references in the same order"
