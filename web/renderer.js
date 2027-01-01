@@ -159,20 +159,19 @@ async function createRenderer(gl,compact,reductions,recover){
   const busy=()=>fence&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED;
   // Reading pixels before the volume pass completes blocks input and paint.
   // Keep the render targets until both JPEG snapshots can be taken together.
-  function preparePreview(valid){
+  function prepareCapture(valid){
     submit();
     gl.flush();
     const projection=fence;
     waiting=true;
     return new Promise(resolve=>{
       function check(){
-        // A direct export can supersede this preview between polls.
+        // A direct export can supersede the screen render between polls.
         if(projection!==fence)return resolve(false);
         const current=valid()&&!stopped&&!document.hidden&&!gl.isContextLost();
         if(current&&busy())return setTimeout(check,4);
         // A suspended or timed-out HDR frame must not gate the next draw.
-        if(fence)gl.deleteSync(fence);
-        fence=null;
+        if(!current&&fence){gl.deleteSync(fence);fence=null;}
         waiting=false;
         resolve(current);
       }
@@ -265,20 +264,21 @@ async function createRenderer(gl,compact,reductions,recover){
     try{
       displayed=project(scene,{preview,hdr,settings,span,h,key,comparison,view});
     }finally{
-      // Both JPEG passes snapshot the canvas before encoding yields.
+      // Both export passes snapshot the canvas before encoding yields.
       // A cached HDR frame can bypass the next WebGL draw entirely.
       if(oversized){
         releaseExport();
         if(hdr?.current)sizeCanvas(canvas,Math.round(cw*native),Math.round(ch*native));
       }
     }
-    if(!preview||!hdr?.current)submit();
-    if(!preview&&hdr?.current){
-      gl.flush();
+    if(save||!hdr?.current){
+      submit();
+      if(save)gl.flush();
+    }else if(!preview&&native*native*cw*ch>moving){
       // Once the HDR image covers the canvas, prepare the smaller drawing
       // surface for the next gesture without discarding the full projection.
       const frame=fence,presenter=hdr.current;
-      if(!save&&native*native*cw*ch>moving)displayed.then(()=>{
+      displayed.then(()=>{
         if(frame!==fence||hdr.current!==presenter||stopped||!stage.querySelector('img'))return;
         const scale=Math.sqrt(moving/(cw*ch));
         sizeCanvas(canvas,Math.round(cw*scale),Math.round(ch*scale));
@@ -337,8 +337,7 @@ async function createRenderer(gl,compact,reductions,recover){
       render();
     };
     if(settings)return exportJPEG(drawPass,cfg.source,settings(span,lo,hi,containsStar,reductions));
-    if(hdr?.current)return hdr.current.present(drawPass,view,colorOn,comparison,
-      preview?{prepare:preparePreview}:undefined);
+    if(hdr?.current)return hdr.current.present(drawPass,view,colorOn,comparison,{prepare:prepareCapture});
     drawPass(false);
     hdr?.renderedSDR(preview);
   }

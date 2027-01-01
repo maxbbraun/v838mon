@@ -230,7 +230,7 @@ function createControls(renderer,prior,hdr=null){
     // Show the destination at interactive quality before refining it.
     if(motion||resets.size)pending=requestAnimationFrame(nextFrame);
     else if(animating)refinePreview(displayed);
-    else if(fastFrame)refineAfter(190);
+    else if(fastFrame)refineAfter(120);
   }
   function refresh(fast=true){
     if(stopped)return;
