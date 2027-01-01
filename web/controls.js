@@ -215,6 +215,12 @@ function createControls(renderer,prior,hdr=null){
       endpoint=null;refineAfter(80);
     });
   }
+  // If the GPU is already working, resume as soon as the projection is ready.
+  function resume(){
+    pending=renderer.waiting
+      ?renderer.waiting.then(()=>nextFrame(performance.now()))
+      :requestAnimationFrame(nextFrame);
+  }
   function nextFrame(now){
     pending=0;
     if(stopped||document.hidden||renderer.lost())return;
@@ -222,15 +228,14 @@ function createControls(renderer,prior,hdr=null){
     if(!fastFrame&&dragging()){fastFrame=true;return;}
     // Defer rendering while the GPU or HDR encoder is busy. The next frame
     // uses the latest camera position without blocking input.
-    if(hdr?.current?.full||renderer.busy()){
-      pending=requestAnimationFrame(nextFrame);return;
-    }
+    if(renderer.waiting||hdr?.current?.full||renderer.busy())return resume();
     const animating=!!motion||resets.size>0;
     if(animating){advance(now);fastFrame=true;}
     const displayed=draw(fastFrame);
     if(stopped||pending)return;
     // Show the destination at interactive quality before refining it.
-    if(displayed===false||motion||resets.size)pending=requestAnimationFrame(nextFrame);
+    if(displayed===false)resume();
+    else if(motion||resets.size)pending=requestAnimationFrame(nextFrame);
     else if(animating)refinePreview(displayed);
     else if(fastFrame)refineAfter(120);
   }

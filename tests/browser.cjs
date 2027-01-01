@@ -92,8 +92,10 @@ async function check(page){
   await page.locator('#side').waitFor({state:'visible'});
   assert.equal(await ring(),false,'Reset should restore hidden controls without a focus ring');
 
-  // Toggle Interpolate mid-turn, then finish the animation using reduced motion.
+  // Let the reset finish so its preview cannot be mistaken for the first turn frame.
+  await page.waitForFunction(()=>document.querySelector('#stage img')?.naturalWidth===innerWidth);
   const initial=await page.locator('#stage img').getAttribute('src');
+  // Toggle Interpolate mid-turn, then finish the animation using reduced motion.
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.locator('#side').click();
   await page.waitForFunction(()=>document.querySelector('#stage img')?.naturalWidth<innerWidth);

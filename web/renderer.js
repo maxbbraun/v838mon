@@ -150,22 +150,21 @@ async function createRenderer(gl,compact,reductions,recover){
   }
   const render=()=>gl.drawArrays(gl.TRIANGLES,0,3);
   let toneKey='';
-  let fence=null,waiting=false,first=true,blurReady=false,slowPreview=false;
+  let fence=null,waiting=null,first=true,blurReady=false,slowPreview=false;
   function submit(){
     if(fence)gl.deleteSync(fence);
     fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
-    waiting=false;
+    waiting=null;
   }
   const busy=()=>fence&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED;
-  // Reading pixels before the volume pass completes blocks input and paint.
-  // Keep the render targets until both JPEG snapshots can be taken together.
-  function prepareCapture(valid,preview){
+  // Wait for the projection without blocking input or paint. The same fence
+  // gates the next band of the volume and the two JPEG snapshots.
+  function waitForProjection(valid=()=>true,preview=false){
     const start=performance.now();
     submit();
     gl.flush();
     const projection=fence;
-    waiting=true;
-    return new Promise(resolve=>{
+    waiting=new Promise(resolve=>{
       function check(){
         // A direct export can supersede the screen render between polls.
         if(projection!==fence)return resolve(false);
@@ -174,11 +173,12 @@ async function createRenderer(gl,compact,reductions,recover){
         if(current&&preview)slowPreview=performance.now()-start>16;
         // A suspended or timed-out HDR frame must not gate the next draw.
         if(!current&&fence){gl.deleteSync(fence);fence=null;}
-        waiting=false;
+        waiting=null;
         resolve(current);
       }
       setTimeout(check,0);
     });
+    return waiting;
   }
   function releaseExport(){
     // Detach the last pass even when the next view comes from the HDR cache.
@@ -273,9 +273,11 @@ async function createRenderer(gl,compact,reductions,recover){
         if(hdr?.current)sizeCanvas(canvas,Math.round(cw*native),Math.round(ch*native));
       }
     }
-    if(displayed===false||save||!hdr?.current){
+    if(displayed===false){
+      waitForProjection();
+    }else if(save||!hdr?.current){
       submit();
-      if(save||displayed===false)gl.flush();
+      if(save)gl.flush();
     }else if(!preview&&native*native*cw*ch>moving){
       // Once the HDR image covers the canvas, prepare the smaller drawing
       // surface for the next gesture without discarding the full projection.
@@ -353,7 +355,7 @@ async function createRenderer(gl,compact,reductions,recover){
     };
     if(settings)return exportJPEG(drawPass,cfg.source,settings(span,lo,hi,containsStar,reductions));
     if(hdr?.current)return hdr.current.present(drawPass,view,colorOn,comparison,
-      {prepare:valid=>prepareCapture(valid,preview)});
+      {prepare:valid=>waitForProjection(valid,preview)});
     drawPass(false);
     hdr?.renderedSDR(preview);
   }
@@ -381,6 +383,7 @@ async function createRenderer(gl,compact,reductions,recover){
   return {
     draw,
     lost:()=>gl.isContextLost(),
-    busy:()=>waiting||busy()
+    busy,
+    get waiting(){return waiting;}
   };
 }

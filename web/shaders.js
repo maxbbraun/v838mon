@@ -83,12 +83,15 @@ void main(){
     for(int i=0;i<2048;i++){
       if(float(i)>=count) break;
       vec3 st=tc0+float(i)*delta;
+      // With interpolation off, skip unobserved samples before reading the dust grid.
+      float weight=coverage?min(1.,2.3*textureLod(support,st,0.).r):1.;
+      if(weight<=0.)continue;
       float code=textureLod(tex,st,0.).r;
       if(code<=0.)continue;
       vec3 p=origin+eyeDir*(t0+float(i)*dt);
       float r=length(p);
       float j=maxCount<500.?code*code*code:sampleJ(st,size);
-      if(coverage) j*=min(1.,2.3*textureLod(support,st,0.).r);
+      j*=weight;
       // The grid includes scattering toward Earth in F814W. For each band,
       // multiply by the ratio of the new phase function to that reference.
       float mu=clamp(dot(p/max(r,1e-7),eyeDir),-1.,1.);

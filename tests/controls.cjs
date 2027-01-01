@@ -12,6 +12,7 @@ function createViewer({cfg=require('../web/config.json'),prior=null,hdr=null,rec
   document.querySelectorAll??=()=>[];
   const renderer={
     draw:(scene,{preview})=>record(scene.yaw,preview,scene.pitch),
+    get waiting(){return gl?.waiting;},
     busy:()=>!!gl&&gl.clientWaitSync()===gl.TIMEOUT_EXPIRED,
     lost:()=>gl?.isContextLost()??false
   };

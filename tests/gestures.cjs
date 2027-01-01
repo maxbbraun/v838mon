@@ -278,17 +278,30 @@ view.step(time+=200);
 assert.deepEqual(view.frames.at(-1),[Math.PI/2,false,0]);
 // Pause a partially rendered view on contact. A tap should resume the
 // remaining bands, and a drag should supersede them with a preview.
-view.api.display=()=>false;
+let finishBand;
+view.api.display=()=>{
+  view.gl.waiting={then(fn){assert(!finishBand);finishBand=fn;return this;}};
+  return false;
+};
+function completeBand(){
+  const resume=finishBand;
+  finishBand=null;delete view.gl.waiting;
+  resume();
+}
 camera.refresh(false);view.step(time+=16);
 const partial=view.frames.length;
-down(120);view.step(time+=16);
+down(120);completeBand();
 assert.equal(view.frames.length,partial);
 up(120);view.step(time+=16);
 assert.equal(view.frames.length,partial+1);
 assert.equal(view.frames.at(-1)[1],false);
 delete view.api.display;
 // Holding a finger over the stage postpones full quality until release.
-down(120);move(155);view.step(time+=16);
+down(120);move(140);move(155);view.step(time+=16);
+assert.equal(view.frames.length,partial+1);
+completeBand();
+assert.equal(view.frames.length,partial+2);
+assert.equal(view.frames.at(-1)[0],camera.snapshot().yaw);
 assert.equal(view.frames.at(-1)[1],true);
 const heldFrames=view.frames.length;
 view.step(time+=300);
