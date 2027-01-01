@@ -88,16 +88,20 @@ for doc in (site, local):
         "Keep the viewer equations in sync with the density README"
     )
     sources = info.split('aria-labelledby="sources"')[1].split('</div>')[0]
-    assert re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', sources) == [
-        ("https://github.com/maxbbraun/v838mon", "GitHub")
-    ]
-    if Path(".git").exists() or "<small>" in sources:
-        revision = re.search(r'<small>([0-9a-f]{7}) · <time datetime="([^"]+)">([^<]+)</time></small>', sources)
-        assert revision, "Show the source revision and date after GitHub"
+    links = re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', sources)
+    repo = "https://github.com/maxbbraun/v838mon"
+    assert links[0] == (repo, "GitHub")
+    assert links[-1] == ("https://braun.design", "Max Braun")
+    if Path(".git").exists() or len(links) > 2:
+        assert len(links) == 3
+        url, short = links[1]
+        sha = url.removeprefix(repo + "/commit/")
+        assert re.fullmatch("[0-9a-f]{40}", sha) and short == sha[:7]
         if "GITHUB_SHA" in os.environ:
-            assert revision[1] == os.environ["GITHUB_SHA"][:7]
-        day = date.fromisoformat(revision[2])
-        assert revision[3] == f"{day:%b} {day.day}, {day.year}"
+            assert sha == os.environ["GITHUB_SHA"]
+        stamp = re.search(r'<time datetime="([^"]+)">([^<]+)</time>', sources)
+        day = date.fromisoformat(stamp[1])
+        assert stamp[2] == f"{day:%b} {day.day}, {day.year}"
     refs = info.split('aria-labelledby="refs"')[1].split('</div>')[0]
     links = re.findall(r'href="([^"]+)"', refs)
     assert links == citations, "Keep the viewer and README references in the same order"

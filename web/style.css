@@ -157,6 +157,8 @@ dialog footer div{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
 dialog footer [aria-labelledby=refs]{max-width:34em}
 dialog footer strong{color:var(--muted);font-size:11px;font-weight:500;letter-spacing:.065em;text-transform:uppercase}
 dialog footer small{font-size:11px;color:#aaa;white-space:nowrap}
+dialog footer small a{color:inherit;text-decoration-color:#ffffff40}
+dialog footer small a:is(:hover,:focus-visible){color:white}
 dialog footer a{white-space:nowrap}
 dialog ::selection,#status::selection{background:#fff;color:#111}
 @media(min-width:1160px){.choices{display:contents}}

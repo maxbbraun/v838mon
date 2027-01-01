@@ -54,10 +54,12 @@ def revision():
             ["git", "log", "-1", "--format=%H %cs"], cwd=ROOT, text=True
         )
     elif metadata.startswith("$"):
-        return ""
+        return "", ""
     sha, stamp = metadata.split()
     day = date.fromisoformat(stamp)
-    return f'<small>{sha[:7]} · <time datetime="{stamp}">{day:%b} {day.day}, {day.year}</time></small>'
+    link = (f'<a href="https://github.com/maxbbraun/v838mon/commit/{sha}" '
+            f'target="_blank" rel="noopener noreferrer">{sha[:7]}</a>')
+    return f'{link} · ', f' · <time datetime="{stamp}">{day:%b} {day.day}, {day.year}</time>'
 
 
 def template(arrays, scale):
@@ -82,7 +84,8 @@ def template(arrays, scale):
     intro = escape(readme.split("\n\n", 2)[1], quote=False)
     intro = re.sub(r"\[([^\]]+)\]\((https://[\w./-]+)\)",
                    r'<a href="\2" target="_blank" rel="noopener noreferrer">\1</a>', intro)
-    fields = dict(INTRO=intro, FONTS=css, REVISION=revision(),
+    commit, commit_date = revision()
+    fields = dict(INTRO=intro, FONTS=css, COMMIT=commit, COMMITDATE=commit_date,
                   CONFIG=json.dumps(cfg),
                   PREVIEW=base64.b64encode((WEB / "preview.jpg").read_bytes()).decode(),
                   SRGB=base64.b64encode((WEB / "sRGB.icc").read_bytes()).decode())
