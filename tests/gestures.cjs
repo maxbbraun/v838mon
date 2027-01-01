@@ -311,6 +311,34 @@ assert.equal(view.frames.at(-1)[1],true);
 view.step(time+=300);up(166);view.step(time+=16);
 assert.equal(view.frames.at(-1)[1],false);
 console.log('Slow preset turns, delayed HDR refinement, GPU stalls and interruption passed.');
+
+// A second finger can toggle a setting while the first rests on the cloud.
+for(const id of ['color','star','coverage']){
+  const count=view.frames.length;
+  down();$(id).click();view.step(time+=16);
+  assert.equal(view.frames.length,count+1,id+' should render during contact');
+  assert.equal(view.frames.at(-1)[1],true);
+  up();view.step(time+=300);
+  assert.equal(view.frames.at(-1)[1],false);
+  $(id).click();view.step(time+=16);
+}
+// The OS can interrupt a touch without sending pointerup. Returning to the
+// viewer must settle the next selection and leave no phantom pinch anchor.
+for(const interrupt of [()=>win.blur(),()=>{
+  viewerDocument.hidden=true;viewerDocument.visibilitychange();
+  viewerDocument.hidden=false;viewerDocument.visibilitychange();
+}]){
+  down();interrupt();
+  const count=view.frames.length;
+  $('color').click();view.step(time+=16);
+  assert.equal(view.frames.length,count+1);
+  assert.equal(view.frames.at(-1)[1],false);
+  const {yaw,zoom}=camera.snapshot();
+  down(150,2);move(180,2);up(180,2);
+  assert.equal(camera.snapshot().zoom,zoom);
+  assert.equal(camera.snapshot().yaw,yaw-30*.006);
+  key('3');finishTurn();
+}
 // Unassigned letters and commands without a displayed button leave the view alone.
 const before=camera.snapshot();
 for(const k of ['r','R','x','X'])win.keydown({key:k,target:canvas,preventDefault:assert.fail});

@@ -94,6 +94,27 @@ async function check(page){
 
   // Let the reset finish so its preview cannot be mistaken for the first turn frame.
   await page.waitForFunction(()=>document.querySelector('#stage img')?.naturalWidth===innerWidth);
+
+  // Check the displayed JPEG while a pointer rests on the cloud. A button
+  // can change state before the new pixels reach the screen.
+  function showsColor(enabled){
+    const image=document.querySelector('#stage img');
+    if(!image?.naturalWidth)return false;
+    const ctx=document.createElement('canvas').getContext('2d');
+    ctx.drawImage(image,0,0,160,40);
+    const {data}=ctx.getImageData(0,0,160,40);
+    return data.some((v,i)=>i%4===0&&Math.abs(v-data[i+2])>16)===enabled;
+  }
+  await page.waitForFunction(showsColor,true);
+  await page.mouse.move(600,150);
+  await page.mouse.down();
+  await page.keyboard.press('c');
+  await page.waitForFunction(showsColor,false);
+  await page.keyboard.press('c');
+  await page.waitForFunction(showsColor,true);
+  await page.mouse.up();
+  await page.waitForFunction(()=>document.querySelector('#stage img')?.naturalWidth===innerWidth);
+
   const initial=await page.locator('#stage img').getAttribute('src');
   // Toggle Interpolate mid-turn, then finish the animation using reduced motion.
   await page.emulateMedia({reducedMotion:'no-preference'});

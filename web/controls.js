@@ -84,9 +84,6 @@ function createControls(renderer,prior,hdr=null){
     const ly=([1,2,5,10].reduce((r,x)=>Math.abs(targetLy/unit-x)<Math.abs(targetLy/unit-r)?x:r))*unit;
     $('bar').style.width=ly*height/span+'px';
     $('length').textContent=+ly.toPrecision(3)+' ly';
-    $('color').setAttribute('aria-pressed',colorOn);
-    $('star').setAttribute('aria-pressed',star);
-    $('coverage').setAttribute('aria-pressed',!coverage);
     // Keep the selected destination while passing through other angles.
     if(!motion)selectView(currentView());
     $('exposure').style.setProperty('--pos',((ev+5)*10)+'%');
@@ -120,12 +117,12 @@ function createControls(renderer,prior,hdr=null){
       }
       if(saved.quiet){document.body.classList.add('quiet');$('hud').inert=true;}
     }
-    syncSlice();
+    syncSlice();syncToggles();
   }
   restore(prior);
   const dragging=()=>pointers.size>0||!!drag||tonePointer!==null;
   function displayChanged(){
-    if(!pending&&!settle)refresh(!!motion||dragging());
+    if(!pending&&!settle)refresh(!!motion);
   }
 
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -242,7 +239,8 @@ function createControls(renderer,prior,hdr=null){
   function refresh(fast=true){
     if(stopped)return;
     clearTimeout(settle);settle=0;endpoint=null;
-    fastFrame=fast;
+    // Explicit input during a gesture still needs a preview, even at rest.
+    fastFrame=fast||dragging();
     if(!pending)pending=requestAnimationFrame(nextFrame);
   }
   function finishAnimations(){
@@ -250,8 +248,18 @@ function createControls(renderer,prior,hdr=null){
     for(const reset of resets.values())reset.apply(1);
     resets.clear();
   }
+  // A tab or window switch can interrupt a gesture without a pointerup.
+  function cancelInput(){
+    cancelGestures();
+    drag=null;tonePointer=null;
+  }
+  window.addEventListener('blur',()=>{
+    const active=dragging();
+    cancelInput();
+    if(active)refresh(false);
+  });
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){tonePointer=null;finishAnimations();}
+    if(document.hidden){cancelInput();finishAnimations();}
     else refresh(false);
   });
   reduced.addEventListener?.('change',()=>{
@@ -340,21 +348,19 @@ function createControls(renderer,prior,hdr=null){
     $(id).onpointerdown=()=>{if(settle)refineAfter(190);};
   }
   for(const id of Object.keys(presets))$(id).onclick=()=>preset(id);
-  $('coverage').onclick=()=>{
-    coverage=!coverage;
+  function syncToggles(){
     $('coverage').setAttribute('aria-pressed',!coverage);
-    refresh(fastFrame);
-  };
-  $('color').onclick=()=>{
-    colorOn=!colorOn;
     $('color').setAttribute('aria-pressed',colorOn);
-    refresh(fastFrame);
-  };
-  $('star').onclick=()=>{
-    star=!star;
     $('star').setAttribute('aria-pressed',star);
-    refresh(fastFrame);
-  };
+  }
+  function refreshToggles(fast=fastFrame){
+    syncToggles();
+    hdr?.current?.cancelPending();
+    refresh(fast);
+  }
+  $('coverage').onclick=()=>{coverage=!coverage;refreshToggles();};
+  $('color').onclick=()=>{colorOn=!colorOn;refreshToggles();};
+  $('star').onclick=()=>{star=!star;refreshToggles();};
   // A native slider can release the pointer outside its bounds.
   function endToneDrag(e){
     if(tonePointer===null||e.pointerId!==tonePointer)return;
@@ -366,10 +372,11 @@ function createControls(renderer,prior,hdr=null){
   function toneSlider(id,initial,set){
     const slider=$(id);
     slider.onpointerdown=e=>{resets.delete(id);tonePointer=e.pointerId;};
+    slider.onlostpointercapture=endToneDrag;
     slider.oninput=e=>{
       resets.delete(id);
       set(Number(e.target.value));
-      refresh(dragging());
+      refresh(false);
     };
     function reset(){
       const from=Number(slider.value);
@@ -459,12 +466,12 @@ function createControls(renderer,prior,hdr=null){
   onDouble(track,()=>resetSlice());
   onDouble($('sliceLabel'),()=>resetSlice());
   function resetViewer(){
-    cancelGestures();
+    cancelInput();
     if(hud.inert)quiet();
     coverage=false;colorOn=true;star=cfg.star??true;
     preset('earth');
     resetExposure();resetContrast();resetSlice(2);
-    refresh(false);
+    refreshToggles(false);
   }
   const shortcuts=new Map();
   for(const button of document.querySelectorAll('button[aria-keyshortcuts]')){

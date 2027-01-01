@@ -218,6 +218,18 @@ async function switching(){
   assert.equal(changes,priorChanges+1);
   assert.equal(timers.size,0);
 
+  // A display refresh can overlap a slow toggle. Reselecting the visible
+  // image must win even if its optional fresh decode fails.
+  window.dispatchEvent(new Event('focus'));
+  const pendingToggle=await frame('sampled',true);
+  const refreshStarted=new Promise(resolve=>decoding=resolve);
+  const selected=presenter.reuse('noStar',false);
+  assert.equal(presenter.full,false,'A stale decode must not block the next input');
+  (await refreshStarted).fail();await selected;
+  await pendingToggle.finish();
+  assert.equal(shown,replacement.image);
+  assert.deepEqual([...urls],[starOff.image.src,shown.src]);
+
   // Reusing an image supersedes in-flight work. Moving the camera
   // releases both variants when the new view arrives.
   const delayed=await frame('delayed');

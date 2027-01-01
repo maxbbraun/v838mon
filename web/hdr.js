@@ -152,12 +152,15 @@ function highRange(onChange){
         onChange();
       }
     }
-    function suspend(){
-      clearTimeout(compareTimer);
-      renew=true;
+    function cancelPending(){
       latest=++serial;
       for(const cancel of pending)cancel();
       pending.clear();
+    }
+    function suspend(){
+      clearTimeout(compareTimer);
+      renew=true;
+      cancelPending();
     }
     // Keep the two latest settled images for the same camera and sliders.
     // A preview can temporarily replace one of them during a toggle.
@@ -197,14 +200,17 @@ function highRange(onChange){
     function reuse(view,color){
       const cached=recent.get(view+':'+color);
       if(!cached)return null;
+      // Select the cached image immediately. Even if its optional refresh
+      // fails, a late decode of the previous selection must not replace it.
+      const refresh=renew;
+      cancelPending();
+      if(shown!==cached)show(cached);
       // Decode again after a tab or display transition without rerendering
       // the volume or re-encoding either JPEG.
-      if(renew){
+      if(refresh){
         renew=false;
         return present(null,view,color,cached.comparison,{cached});
       }
-      latest=++serial;
-      if(shown!==cached)show(cached);
       return Promise.resolve();
     }
     function close(){
@@ -284,7 +290,7 @@ function highRange(onChange){
         pending.delete(cancel);
       }
     }
-    return {present,reuse,suspend,refreshImage,close,get full(){return pending.size>=2;}};
+    return {present,reuse,cancelPending,suspend,refreshImage,close,get full(){return pending.size>=2;}};
   }
   range.addEventListener('change',updateRange);
   document.addEventListener('visibilitychange',visibilityChanged);
