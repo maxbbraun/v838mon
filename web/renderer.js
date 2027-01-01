@@ -104,7 +104,7 @@ async function createRenderer(gl,compact,reductions,recover){
   const fbo=gl.createFramebuffer();
   const maxEdge=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
   let buffer=[],interactive=null;
-  let dims='',full=compact?1500000:9000000,alternate=null;
+  let dims='',full=compact?1500000:9000000,alternate=null,lastCoverage=null;
   function release(buffers){
     for(const b of buffers)if(b!==alternate)gl.deleteTexture(b.texture);
   }
@@ -188,6 +188,9 @@ async function createRenderer(gl,compact,reductions,recover){
     release(buffer);
     buffer=[];dims='';toneKey='';
   }
+  function matches(buffer,key,coverage){
+    return buffer?.key===key&&buffer.coverage===coverage;
+  }
   function draw(scene,options){
     const {preview,hdr,refinePreview,settings,large=true}=options;
     const {yaw,pitch,zoom,center,coverage,colorOn,ev,detail,star,lo,hi,frame,containsStar}=scene;
@@ -208,6 +211,9 @@ async function createRenderer(gl,compact,reductions,recover){
     // A toggle comparison can include an intermediate, lower-resolution preview.
     const comparison=!save&&hdr?.current?[cw,ch,pose,ev,detail].join(':'):null;
     const view=!preview&&comparison?[comparison,w,h,coverage,star&&containsStar].join(':'):null;
+    // A cached HDR image can change Interpolate without touching the GPU buffers.
+    const switched=!save&&lastCoverage!==null&&lastCoverage!==coverage;
+    if(!save)lastCoverage=coverage;
     // Restore a cached HDR image before queuing any GPU work.
     if(view){
       const cached=hdr.current.reuse(view,colorOn);
@@ -216,11 +222,11 @@ async function createRenderer(gl,compact,reductions,recover){
     if(!preview&&alternate&&alternate.key!==key){
       gl.deleteTexture(alternate.texture);alternate=null;
     }
-    // Keep one extra projection only while comparing the same volume view.
-    // Show a preview on the first switch while the full integral is pending.
-    if(!preview&&!save&&!alternate&&buffer[0]?.key===key&&buffer[0].coverage!==coverage){
-      alternate=buffer[0];dims='';
-      const displayed=draw(scene,{...options,preview:true});
+    // Reuse a toggle preview without discarding a partially finished projection.
+    const restored=switched&&view&&hdr.current.reusePreview(view,colorOn);
+    if(switched&&!preview&&!restored&&!matches(buffer[0],key,coverage)&&!matches(alternate,key,coverage)){
+      if(!alternate&&buffer[0]?.key===key){alternate=buffer[0];dims='';}
+      const displayed=draw(scene,{...options,preview:true,previewFor:view});
       refinePreview(displayed);
       return displayed;
     }
@@ -255,7 +261,7 @@ async function createRenderer(gl,compact,reductions,recover){
       }
       dims=next;
     }
-    if(alternate?.key===key&&alternate.coverage===coverage){
+    if(matches(alternate,key,coverage)){
       const current=buffer[0];
       buffer[0]=alternate;
       alternate=current.key===key?current:null;
@@ -264,7 +270,7 @@ async function createRenderer(gl,compact,reductions,recover){
     }
     let displayed;
     try{
-      displayed=project(scene,{preview,hdr,settings,span,h,key,comparison,view});
+      displayed=project(scene,{preview,hdr,settings,span,h,key,comparison,view,previewFor:options.previewFor});
     }finally{
       // Both export passes snapshot the canvas before encoding yields.
       // A cached HDR frame can bypass the next WebGL draw entirely.
@@ -300,9 +306,10 @@ async function createRenderer(gl,compact,reductions,recover){
     first=false;
     $('status').hidden=true;$('hud').hidden=false;document.body.dataset.ready='true';
   }
-  function project(scene,{preview,hdr,settings,span,h,key,comparison,view}){
+  function project(scene,{preview,hdr,settings,span,h,key,comparison,view,previewFor}){
     const {axes:[r,v,d],lo,hi,center,coverage,ev,detail,star,colorOn,containsStar}=scene;
-    if(key!==buffer[0].key||buffer[0].coverage!==coverage){
+    const raycast=!matches(buffer[0],key,coverage);
+    if(raycast){
       targetPass(ray,0);
       gl.uniform3fv(ray.clipMin,lo);gl.uniform3fv(ray.clipMax,hi);
       gl.uniform3fv(ray.center,center);gl.uniform3fv(ray.rightAxis,r);gl.uniform3fv(ray.upAxis,v);gl.uniform3fv(ray.eyeDir,d);
@@ -355,7 +362,7 @@ async function createRenderer(gl,compact,reductions,recover){
     };
     if(settings)return exportJPEG(drawPass,cfg.source,settings(span,lo,hi,containsStar,reductions));
     if(hdr?.current)return hdr.current.present(drawPass,view,colorOn,comparison,
-      {prepare:valid=>waitForProjection(valid,preview)});
+      {previewFor,prepare:valid=>waitForProjection(valid,preview&&raycast)});
     drawPass(false);
     hdr?.renderedSDR(preview);
   }

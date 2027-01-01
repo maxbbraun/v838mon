@@ -162,23 +162,23 @@ function highRange(onChange){
       renew=true;
       cancelPending();
     }
-    // Keep the two latest settled images for the same camera and sliders.
-    // A preview can temporarily replace one of them during a toggle.
+    // Keep two comparisons at the same camera and slider settings. A toggle
+    // preview occupies the slot its full image will replace.
     const recent=new Map();
     function show(entry){
       const changed=entry.key!==shown?.key;
       if(shown){
         shown.image.replaceWith(entry.image);
-        if(!shown.key)URL.revokeObjectURL(shown.image.src);
+        if(!shown.slot)URL.revokeObjectURL(shown.image.src);
       }else stage.append(entry.image);
       shown=entry;
-      if(entry.key){
-        const previous=recent.get(entry.key);
+      if(entry.slot){
+        const previous=recent.get(entry.slot);
         if(previous&&previous!==entry)URL.revokeObjectURL(previous.image.src);
-        recent.delete(entry.key);
-        recent.set(entry.key,entry);
+        recent.delete(entry.slot);
+        recent.set(entry.slot,entry);
       }
-      const limit=entry.key?2:1;
+      const limit=entry.slot?2:1;
       for(const [key,other] of recent){
         if(other.comparison!==entry.comparison||recent.size>limit){
           URL.revokeObjectURL(other.image.src);
@@ -188,7 +188,7 @@ function highRange(onChange){
       // A successful decode can still present only the SDR base. Give the
       // settled comparison one fresh decode without repeating either encode.
       clearTimeout(compareTimer);
-      if(changed&&recent.size===2)compareTimer=setTimeout(refreshImage,400);
+      if(changed&&entry.key&&recent.size===2)compareTimer=setTimeout(refreshImage,400);
       if(recovering){
         recovering=false;
         report('hdr_recovered');
@@ -197,9 +197,16 @@ function highRange(onChange){
       retries=0;
       canvas.style.visibility='';
     }
+    function reusePreview(view,color){
+      const cached=recent.get(view+':'+color);
+      if(!cached||cached.key)return false;
+      cancelPending();
+      if(shown!==cached)show(cached);
+      return true;
+    }
     function reuse(view,color){
       const cached=recent.get(view+':'+color);
-      if(!cached)return null;
+      if(!cached?.key)return null;
       // Select the cached image immediately. Even if its optional refresh
       // fails, a late decode of the previous selection must not replace it.
       const refresh=renew;
@@ -218,7 +225,7 @@ function highRange(onChange){
       suspend();
       if(shown){
         shown.image.remove();
-        if(!shown.key)URL.revokeObjectURL(shown.image.src);
+        if(!shown.slot)URL.revokeObjectURL(shown.image.src);
         shown=null;
       }
       for(const {image} of recent.values())URL.revokeObjectURL(image.src);
@@ -226,9 +233,10 @@ function highRange(onChange){
       canvas.style.visibility='';
       if(active?.close===close)active=null;
     }
-    async function present(draw,view=null,color=true,comparison=null,{cached,prepare}={}){
+    async function present(draw,view=null,color=true,comparison=null,{cached,prepare,previewFor}={}){
       const frame=++serial;
       const key=view&&view+':'+color;
+      const slot=key||(previewFor&&previewFor+':'+color);
       const needed=()=>!closed&&frame===serial&&(!key||key!==shown?.key);
       let url,timer,cancel,blob=cached?.blob,finished=false;
       try{
@@ -273,7 +281,8 @@ function highRange(onChange){
         if(!map||closed||frame<latest||(cached&&frame!==serial))return;
         latest=frame;
         if(!cached&&key&&shown?.key===key)return;
-        show({image,key,map,comparison,blob});
+        // Only a full-size gain map can be shared across Color settings.
+        show({image,key,slot,map:key?map:null,comparison,blob});
         url=null;
       }catch(error){
         if(needed()&&!document.hidden){
@@ -290,7 +299,7 @@ function highRange(onChange){
         pending.delete(cancel);
       }
     }
-    return {present,reuse,cancelPending,suspend,refreshImage,close,get full(){return pending.size>=2;}};
+    return {present,reuse,reusePreview,cancelPending,suspend,refreshImage,close,get full(){return pending.size>=2;}};
   }
   range.addEventListener('change',updateRange);
   document.addEventListener('visibilitychange',visibilityChanged);

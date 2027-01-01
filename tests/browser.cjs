@@ -207,6 +207,27 @@ async function check(page){
       canvas.width<innerWidth&&getComputedStyle(canvas).opacity==='0';
   });
 
+  // Interrupt the first Interpolate preview with a cached full view.
+  // Switching again should show another preview before full detail.
+  const frames=await page.evaluate(()=>new Promise((resolve,reject)=>{
+    const stage=document.querySelector('#stage'),button=document.querySelector('#coverage');
+    const seen=[];
+    const timeout=setTimeout(()=>reject(Error('Interpolate did not settle')),10000);
+    const observer=new MutationObserver(()=>{
+      const image=stage.querySelector('img');
+      seen.push({full:image.naturalWidth===innerWidth,src:image.src});
+      if(seen.length<3)button.click();
+      if(seen.length===4){
+        observer.disconnect();clearTimeout(timeout);resolve(seen);
+      }
+    });
+    observer.observe(stage,{childList:true});
+    button.click();
+  }));
+  assert.deepEqual(frames.map(f=>f.full),[false,true,false,true]);
+  assert.equal(frames[0].src,frames[2].src,'Reuse the interrupted preview');
+  await page.locator('#coverage').click();
+
   const low=page.locator('#sliceLow');
   await low.press('ArrowRight');
   const start=await low.inputValue();

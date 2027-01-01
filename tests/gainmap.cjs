@@ -85,9 +85,9 @@ async function switching(){
   assert.equal(hdr.current,null);
   move(true);
   assert.equal(changes,1);
-  async function frame(key,color=true,comparison='earth'){
+  async function frame(key,color=true,comparison='earth',previewFor){
     const started=new Promise(resolve=>decoding=resolve);
-    const finished=hdr.current.present(map=>passes.push(map),key,color,comparison);
+    const finished=hdr.current.present(map=>passes.push(map),key,color,comparison,{previewFor});
     const job=await Promise.race([started,finished]);
     assert.ok(job?.image,'Missing decode');
     async function retry(){
@@ -149,12 +149,18 @@ async function switching(){
   // Interpolate can show a preview before its full projection is ready.
   // Both settled variants have their own gain maps and are reusable.
   const a=await frame('interpolated');await a.finish();
-  const preview=await frame();
+  const preview=await frame(null,true,'earth','sampled');
   const attempt=await preview.retry();
   assert.equal(shown,a.image);
   attempt.done();await preview.finished;
+  await presenter.reuse('interpolated',true);
+  assert.equal(presenter.reuse('sampled',true),null);
+  assert.equal(presenter.reusePreview('sampled',false),false);
+  assert.equal(presenter.reusePreview('sampled',true),true);
+  assert.equal(shown,attempt.image);
   canvas.className='';
   const b=await frame('sampled');await b.finish();
+  assert.equal(presenter.reusePreview('sampled',true),false);
   assert.deepEqual(passes.slice(-6),[true,false,true,false,true,false]);
   assert.deepEqual([...urls],[a.image.src,b.image.src]);
   const count=passes.length;
