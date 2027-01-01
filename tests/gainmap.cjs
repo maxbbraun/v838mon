@@ -197,13 +197,42 @@ async function switching(){
   assert.equal(passes.length,count+5);
   assert.deepEqual([...urls],[starOff.image.src,second.image.src]);
 
+  // A stationary comparison gets one fresh decode after the last tap.
+  // The displayed image stays in place and no new capture is needed.
+  const priorChanges=changes;
+  advance(399);
+  assert.equal(changes,priorChanges);
+  advance(1);
+  assert.equal(changes,priorChanges+1);
+  const nextDecode=new Promise(resolve=>decoding=resolve);
+  const renewed=presenter.reuse('noStar',false);
+  const replacement=await Promise.race([nextDecode,renewed]);
+  assert.ok(replacement?.image);
+  assert.equal(shown,second.image);
+  assert.notEqual(replacement.image.src,shown.src);
+  replacement.done();await renewed;
+  assert.equal(shown,replacement.image);
+  assert.deepEqual([...urls],[starOff.image.src,shown.src]);
+  assert.equal(passes.length,count+5);
+  advance(60000);
+  assert.equal(changes,priorChanges+1);
+  assert.equal(timers.size,0);
+
   // Reusing an image supersedes in-flight work. Moving the camera
   // releases both variants when the new view arrives.
   const delayed=await frame('delayed');
   await presenter.reuse('noStar',true);
   await delayed.finish();
   assert.equal(shown,starOff.image);
+  advance(400);
+  const recheck=new Promise(resolve=>decoding=resolve);
+  const refreshing=presenter.reuse('noStar',true);
+  const late=await Promise.race([recheck,refreshing]);
+  assert.ok(late?.image);
   const moved=await frame('moved',true,'side');
+  late.done();await refreshing;
+  assert.equal(shown,starOff.image);
+  assert.ok(!urls.has(late.image.src));
   const duplicate=await frame('moved',true,'side');
   await moved.finish();await duplicate.finish();
   assert.equal(presenter.reuse('noStar',true),null);
@@ -213,7 +242,7 @@ async function switching(){
   const side=await frame('side',true,'side');
   const redundant=await frame('side',true,'side');
   await side.finish();
-  advance(1800);await redundant.finished;
+  advance(5500);await redundant.finished;
   assert.equal(shown,side.image);
   assert.equal(hdr.current,presenter);
 
@@ -244,11 +273,20 @@ async function switching(){
   assert.equal(passes.length,captures);
   assert.ok(!events.includes('hdr_fallback'));
 
+  // A slow full-size Color switch can finish after the preview deadline.
+  const slowGray=await frame('side',false,'side');
+  advance(4100);
+  assert.equal(shown,freshSide.image);
+  assert.equal(hdr.current,presenter);
+  await slowGray.finish();
+  assert.equal(shown,slowGray.image);
+  assert.ok(!events.includes('hdr_timeout'));
+
   // A timed-out image must never replace the view rendered after a drag.
   const stalled=await frame('old');
-  advance(1800);await stalled.finished;
+  advance(5500);await stalled.finished;
   assert.equal(hdr.current,null);
-  assert.equal(shown,freshSide.image);
+  assert.equal(shown,slowGray.image);
   assert.equal(events.at(-1),'hdr_timeout');
   assert.notEqual(canvas.style.visibility,'hidden');
   hdr.renderedSDR(false);advance(500);
@@ -274,8 +312,20 @@ async function switching(){
   hidden(false);
   assert.equal(hdr.current,null);
   assert.equal(events.at(-1),'hdr_display_sdr');
-  range.matches=true;hdr.renderedSDR(false);
+  hdr.renderedSDR(false);
+  range.matches=true;advance(1000);
   assert.ok(hdr.current);
+  await (await frame()).finish();
+
+  // Motion still has a shorter deadline. A real SDR display stays idle.
+  const stuckPreview=await frame();
+  advance(1800);await stuckPreview.finished;
+  assert.equal(hdr.current,null);
+  hdr.renderedSDR(true);move(false);
+  advance(60000);
+  assert.equal(timers.size,0);
+  assert.equal(hdr.current,null);
+  move(true);
   await (await frame()).finish();
 
   // Keep retrying a settled view with capped backoff, even if other
@@ -297,8 +347,9 @@ async function switching(){
   assert.ok(hdr.current);
   await (await frame()).fail();
   hdr.renderedSDR(false);move(false);
-  assert.equal(timers.size,0);
+  assert.equal(timers.size,1); // Only the display recheck remains.
   advance(1000);
+  assert.equal(timers.size,0);
   assert.equal(hdr.current,null);
   move(true);
   assert.ok(hdr.current);

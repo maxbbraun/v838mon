@@ -88,7 +88,14 @@ function highRange(onChange){
   function updateRange(){
     if(stopped)return;
     cancelRetry();
-    if(high&&!range.matches)report('hdr_display_sdr');
+    if(high&&!range.matches){
+      report('hdr_display_sdr');
+      // Recheck once if the display switches back without a second event.
+      if(!document.hidden)retryTimer=setTimeout(()=>{
+        retryTimer=0;
+        if(range.matches)updateRange();
+      },1000);
+    }
     high=range.matches;
     failed=false;
     if(high)active??=presenter();
@@ -137,7 +144,7 @@ function highRange(onChange){
     },delay);
   }
   function presenter(){
-    let shown=null,serial=0,latest=0,closed=false,renew=false;
+    let shown=null,serial=0,latest=0,closed=false,renew=false,compareTimer=0;
     const pending=new Set();
     function refreshImage(){
       if(!pending.size&&shown?.key&&!renew){
@@ -146,6 +153,7 @@ function highRange(onChange){
       }
     }
     function suspend(){
+      clearTimeout(compareTimer);
       renew=true;
       latest=++serial;
       for(const cancel of pending)cancel();
@@ -155,6 +163,7 @@ function highRange(onChange){
     // A preview can temporarily replace one of them during a toggle.
     const recent=new Map();
     function show(entry){
+      const changed=entry.key!==shown?.key;
       if(shown){
         shown.image.replaceWith(entry.image);
         if(!shown.key)URL.revokeObjectURL(shown.image.src);
@@ -173,6 +182,10 @@ function highRange(onChange){
           recent.delete(key);
         }
       }
+      // A successful decode can still present only the SDR base. Give the
+      // settled comparison one fresh decode without repeating either encode.
+      clearTimeout(compareTimer);
+      if(changed&&recent.size===2)compareTimer=setTimeout(refreshImage,400);
       if(recovering){
         recovering=false;
         report('hdr_recovered');
@@ -243,11 +256,14 @@ function highRange(onChange){
         };
         const timeout=new Promise((resolve,reject)=>{
           cancel=resolve;
-          timer=setTimeout(()=>reject(Error('HDR frame timeout')),1800);
+          // Mobile browsers can defer full-size JPEG encoding for several
+          // seconds. Keep the shorter deadline for startup and motion.
+          const delay=key&&document.body.dataset.ready?5500:1800;
+          timer=setTimeout(()=>reject(Error('HDR frame timeout')),delay);
         });
         pending.add(cancel);
         const map=await Promise.race([decode(),timeout]);
-        if(closed||frame<latest)return;
+        if(closed||frame<latest||(cached&&frame!==serial))return;
         latest=frame;
         if(!cached&&key&&shown?.key===key)return;
         show({image,key,map,comparison,blob});
