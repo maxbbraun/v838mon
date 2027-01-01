@@ -9,8 +9,12 @@ import sys
 def compile_shared(source, destination):
     sources = [source] if isinstance(source, (str, Path)) else list(source)
     cmd = shlex.split(os.environ.get("CXX", "c++"))
+    # On macOS even /usr/bin/g++ can be an Apple Clang driver.
+    apple = sys.platform == "darwin" and "Apple clang" in subprocess.check_output(
+        [*cmd, "--version"], text=True
+    )
     cmd += ["-std=c++17", "-O3", "-ffast-math", "-shared", "-fPIC"]
-    if sys.platform == "darwin" and "g++" not in cmd[0]:
+    if apple:
         candidates = [Path(p) for p in (os.getenv("LIBOMP_PREFIX"),
                       "/opt/homebrew/opt/libomp", "/usr/local/opt/libomp") if p]
         prefix = next((p for p in candidates if (p/"lib/libomp.dylib").exists()), None)

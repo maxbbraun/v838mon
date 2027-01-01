@@ -29,15 +29,20 @@ def sky_ring(name, edge, width):
 
 
 def reduce_band(paths, pts):
+    paths = sorted(paths, key=lambda p: p.name)
+    if not paths:
+        raise ValueError("Expected ACS products for a filter map")
+    polar = any('-pol' in p.name for p in paths)
+    if polar:
+        angles = {p.name.split('_')[5].removeprefix('f606w-') for p in paths}
+        if len(paths) != 3 or angles != THROUGHPUT.keys():
+            raise ValueError("Expected all three F606W polarizer angles")
     finite = []
     ims = []
     masks = []
     exps = []
     mjds = []
     wcs = []
-    polar = '-pol' in paths[0].name
-    if polar:
-        assert len(paths) == 3 and {p.name.split('-')[1].split('_')[0] for p in paths} == THROUGHPUT.keys()
     for path in paths:
         a, pa, t, mjd, k, ref = science(path)
         early = mjd < 53000
@@ -54,6 +59,10 @@ def reduce_band(paths, pts):
         scale = flux_scale(path.name, k)
         a = (np.nan_to_num(a, nan=sky) - sky) * scale
         sigma = np.median(abs(a[bg if polar else (r > radmax) & ~nm])) * 1.48
+        # The stack uses the last pointing (POL60V for polarizer sets) as
+        # its reference for outlier rejection, the sky annulus and taper.
+        if path == paths[-1]:
+            group_sigma, group_radius = sigma, radmax
         m = mask(pts, pa, 0.12 if early else 0.55 if wt else 2 if late else 1)
         starcross(m, pa, 5 if early else 7 if not late else 11)
         # Reject cosmic rays, streaks and stellar wings using the local median.
@@ -82,6 +91,7 @@ def reduce_band(paths, pts):
         mjds.append(mjd)
         wcs.append(ref)
     mjd = float(np.average(mjds, weights=exps))
+    early, late = mjd < 53000, mjd > 54500
     im = np.array(ims)
     ok = (1 - np.array(masks)).astype('f')
     nvalid = ok.sum(0)
@@ -92,7 +102,7 @@ def reduce_band(paths, pts):
     tmp = inpaint(a, good)
     for size in (5, 11):
         med = box(tmp, size * 2 + 1)
-        bad = tmp > med * 2.35 + max(sigma * 4, 0.002)
+        bad = tmp > med * 2.35 + max(group_sigma * 4, 0.002)
         good *= 1 - cv2.dilate(bad.astype('uint8'), np.ones((size // 2 + 1,) * 2, 'uint8'))
         tmp = inpaint(a, good)
     edge = box(good, 27)
@@ -100,7 +110,7 @@ def reduce_band(paths, pts):
     a = tmp + (smoothed - tmp) * np.clip(1.25 - edge * 1.6, 0, 1)
     # Re-estimate the sky in an annulus outside the echo.
     b = g(a, 3)
-    ring = sky_ring(paths[0].name, radmax, 20) & (box(good, 11) > 0.5)
+    ring = sky_ring(paths[0].name, group_radius, 20) & (box(good, 11) > 0.5)
     sky = np.median(b[ring])
     sig = np.median(np.abs(b[ring] - sky)) * 1.4826
     a -= sky
@@ -124,7 +134,7 @@ def reduce_band(paths, pts):
     s = max(sig, 0.00012)
     a = broad + (middle - broad) * np.clip((broad / s - 1) / 4, 0, 1) + (detail - middle) * np.clip((middle / s - 5) / 10, 0, 1)
     sn = g(a, 2.8) / s
-    taper = np.clip((radmax - r) / 4, 0, 1) * np.clip((89.8 - np.maximum(abs(u)[None, :], abs(u)[:, None])) / 4, 0, 1)
+    taper = np.clip((group_radius - r) / 4, 0, 1) * np.clip((89.8 - np.maximum(abs(u)[None, :], abs(u)[:, None])) / 4, 0, 1)
     # Suppress weak fluctuations and taper the image edges.
     cover = box(finite[0].astype('f'), 111) if len(paths) == 1 else np.ones_like(a)
     a = np.maximum(0, a - s * 0.7) * np.clip((sn - 0.55) / 1.45, 0, 1) * taper * np.clip(cover * 2, 0, 1)

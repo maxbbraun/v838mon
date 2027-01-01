@@ -3,7 +3,7 @@ name: Publish website
 on:
   push:
     branches: [main]
-    paths:
+    paths: &inputs
       - web/**
       - README.md
       - build.py
@@ -11,6 +11,8 @@ on:
       - tests/published.py
       - tests/*.cjs
       - .github/workflows/pages.yml
+  pull_request:
+    paths: *inputs
   workflow_dispatch:
     inputs:
       create_project:
@@ -22,29 +24,29 @@ permissions:
   contents: read
 
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/main'
+  check:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    environment: cloudflare-pages
     timeout-minutes: 10
-    concurrency:
-      group: v838mon-production
-      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
 
-      - name: Download the model release
+      - &model
+        name: Download the model release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download 1.0 --repo "$GITHUB_REPOSITORY" --pattern model.zip --dir build
 
-      - name: Build and verify the viewer
+      - &build
+        name: Build and verify the viewer
         run: |
           python3 build.py
           python3 tests/website.py
@@ -52,6 +54,27 @@ jobs:
           node tests/gestures.cjs
           node tests/layer.cjs
           node tests/gainmap.cjs
+
+      - &browser
+        name: Compare web and offline viewers in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/check" --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          NODE_PATH="$RUNNER_TEMP/check/node_modules" PLAYWRIGHT_CHANNEL=chrome node tests/browser.cjs --smoke
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: cloudflare-pages
+    timeout-minutes: 10
+    concurrency:
+      group: v838mon-production
+      cancel-in-progress: false
+    steps:
+      - *checkout
+      - *node
+      - *model
+      - *build
+      - *browser
 
       - name: Install Wrangler
         run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund wrangler@4.177.0

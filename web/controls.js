@@ -10,7 +10,7 @@ function createControls(renderer,prior,hdr=null){
   const defaultDetail=cfg.detail;
   let detail=defaultDetail;
   $('detail').value=detail;
-  let motion=null,pending=0,settle=0,endpoint=null,fastFrame=false;
+  let motion=null,pending=0,settle=0,endpoint=null,fastFrame=false,refining=false;
   const steps=2000,gap=8;
   let slice={axis:2,lo:0,hi:steps},drag=null,tonePointer=null;
   // Keep the star at the midpoint with a uniform light-year scale. The
@@ -97,7 +97,7 @@ function createControls(renderer,prior,hdr=null){
     const containsStar=lo[slice.axis]<=0&&hi[slice.axis]>=0;
     const scene={yaw,pitch,zoom,center,coverage,colorOn,ev,detail,star,lo,hi,frame,axes:basis(),containsStar};
     const displayed=renderer.draw(scene,{preview,hdr,refinePreview,settings:save?exportSettings:null});
-    readout(frame());
+    if(displayed!==false)readout(frame());
     return displayed;
   }
   function restore(prior){
@@ -194,13 +194,15 @@ function createControls(renderer,prior,hdr=null){
     }
   }
   // A pause during a drag should not put a full raycast ahead of the next move.
+  function refine(){
+    if(pending)return;
+    if(dragging()){fastFrame=true;return;}
+    refresh(false);
+    refining=true;
+  }
   function refineAfter(delay){
     clearTimeout(settle);
-    settle=setTimeout(()=>{
-      settle=0;
-      if(dragging())fastFrame=true;
-      else refresh(false);
-    },delay);
+    settle=setTimeout(()=>{settle=0;refine();},delay);
   }
   // Let the last animation frame or a toggle preview reach the screen
   // before starting the full projection. New input cancels refinement.
@@ -221,8 +223,11 @@ function createControls(renderer,prior,hdr=null){
   function nextFrame(now){
     pending=0;
     if(stopped||document.hidden||renderer.lost())return;
-    // Pause refinement at contact, before the first move distinguishes a drag from a tap.
-    if(!fastFrame&&dragging()){fastFrame=true;return;}
+    // Contact can postpone extra detail, but an input still needs a visible frame.
+    if(dragging()){
+      fastFrame=true;
+      if(refining)return;
+    }
     // Defer rendering while the GPU or HDR encoder is busy. The next frame
     // uses the latest camera position without blocking input.
     if(renderer.waiting||hdr?.current?.full||renderer.busy())return resume();
@@ -239,8 +244,8 @@ function createControls(renderer,prior,hdr=null){
   function refresh(fast=true){
     if(stopped)return;
     clearTimeout(settle);settle=0;endpoint=null;
-    // Explicit input during a gesture still needs a preview, even at rest.
-    fastFrame=fast||dragging();
+    refining=false;
+    fastFrame=fast;
     if(!pending)pending=requestAnimationFrame(nextFrame);
   }
   function finishAnimations(){
@@ -302,7 +307,7 @@ function createControls(renderer,prior,hdr=null){
 
   const {onDouble,pointers,hud,quiet,cancelGestures}=bindGestures({
     interrupt,refresh,pan,dolly,orbit,beginPinch,
-    onRelease(){if(fastFrame&&!dragging()&&!pending&&!settle&&!endpoint)refresh(false);}
+    onRelease(){if(fastFrame&&!settle&&!endpoint)refine();}
   });
   const info=$('info');
   $('about').onclick=e=>{

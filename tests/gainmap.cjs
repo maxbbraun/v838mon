@@ -374,6 +374,53 @@ async function switching(){
   await (await frame('last')).finish();
   await (await frame('last',false)).finish();
   assert.equal(urls.size,2);
+  // Fast toggles supersede a frame without aborting either toBlob callback.
+  // Two frames can encode concurrently. Cached comparisons still display.
+  const callbacks=[],encode=canvas.toBlob,started=[];
+  canvas.toBlob=callback=>callbacks.push(callback);
+  const busy=()=>hdr.current.encoderBusy(canvas.width,canvas.height);
+  const grayImage=shown;
+  for(let i=0;i<10;i++){
+    hdr.current.cancelPending();
+    if(!busy())started.push(hdr.current.present(()=>{},'view'+i));
+  }
+  assert.equal(callbacks.length,4);
+  await Promise.all(started);
+  await hdr.current.reuse('last',true);
+  assert.notEqual(shown,grayImage);
+  assert.ok(busy());
+  callbacks.shift()(null);
+  await new Promise(setImmediate);
+  assert.ok(busy(),'A failed layer should not release a still-encoding frame');
+  encode(callbacks.shift());
+  await new Promise(setImmediate);
+  assert.equal(busy(),false);
+  canvas.toBlob=encode;
+  const latest=await frame('view9');await latest.finish();
+  for(const callback of callbacks)encode(callback);
+  await new Promise(setImmediate);
+  assert.equal(shown,latest.image);
+  assert.equal(hdr.current.reuse('view0',true),null);
+
+  // A canceled capture whose callbacks never arrive releases its slot
+  // at the original deadline without downgrading a newer view to SDR.
+  canvas.toBlob=()=>{};
+  const stuck=[hdr.current.present(()=>{},'a'),hdr.current.present(()=>{},'b')];
+  hdr.current.cancelPending();
+  await Promise.all(stuck);
+  advance(5499);
+  assert.ok(busy());
+  advance(1);
+  assert.equal(busy(),false);
+  assert.equal(shown,latest.image);
+  canvas.toBlob=callback=>callback(null);
+  await hdr.current.present(()=>{},'failed');
+  assert.equal(hdr.current,null);
+  assert.equal(events.at(-1),'hdr_encode_error');
+  hdr.renderedSDR(false);advance(1000);
+  canvas.toBlob=encode;
+  await (await frame('ready')).finish();
+  assert.equal(events.at(-1),'hdr_recovered');
   const last=await frame();
   move(false);
   hdr.stop();await last.finish();

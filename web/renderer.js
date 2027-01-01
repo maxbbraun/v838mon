@@ -150,13 +150,25 @@ async function createRenderer(gl,compact,reductions,recover){
   }
   const render=()=>gl.drawArrays(gl.TRIANGLES,0,3);
   let toneKey='';
-  let fence=null,waiting=null,first=true,blurReady=false,slowPreview=false;
+  let fence=null,waiting=null,blockedSince=null,first=true,blurReady=false,slowPreview=false;
   function submit(){
     if(fence)gl.deleteSync(fence);
     fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    blockedSince=null;
     waiting=null;
   }
-  const busy=()=>fence&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED;
+  function busy(){
+    if(!fence||gl.clientWaitSync(fence,0,0)!==gl.TIMEOUT_EXPIRED)return false;
+    // Fences throttle submission. WebGL preserves draw order even if a
+    // driver never signals one. Count time waiting, excluding idle frames.
+    const now=performance.now();
+    blockedSince??=now;
+    if(now-blockedSince<8000)return true;
+    gl.deleteSync(fence);
+    fence=null;
+    report('gpu_timeout');
+    return false;
+  }
   // Wait for the projection without blocking input or paint. The same fence
   // gates the next band of the volume and the two JPEG snapshots.
   function waitForProjection(valid=()=>true,preview=false){
@@ -213,11 +225,10 @@ async function createRenderer(gl,compact,reductions,recover){
     const view=!preview&&comparison?[comparison,w,h,coverage,star&&containsStar].join(':'):null;
     // A cached HDR image can change Interpolate without touching the GPU buffers.
     const switched=!save&&lastCoverage!==null&&lastCoverage!==coverage;
-    if(!save)lastCoverage=coverage;
     // Restore a cached HDR image before queuing any GPU work.
     if(view){
       const cached=hdr.current.reuse(view,colorOn);
-      if(cached)return cached;
+      if(cached){lastCoverage=coverage;return cached;}
     }
     if(!preview&&alternate&&alternate.key!==key){
       gl.deleteTexture(alternate.texture);alternate=null;
@@ -227,9 +238,12 @@ async function createRenderer(gl,compact,reductions,recover){
     if(switched&&!preview&&!restored&&!matches(buffer[0],key,coverage)&&!matches(alternate,key,coverage)){
       if(!alternate&&buffer[0]?.key===key){alternate=buffer[0];dims='';}
       const displayed=draw(scene,{...options,preview:true,previewFor:view});
-      refinePreview(displayed);
+      if(displayed!==false)refinePreview(displayed);
       return displayed;
     }
+    // Retry with the latest input before spending GPU time on a blocked capture.
+    if(!save&&hdr?.current?.encoderBusy(w,h))return false;
+    if(!save)lastCoverage=coverage;
     const next=[w,h,preview].join(',');
     // A tone slider can use the preview while keeping the full ray integral.
     const fullView=buffer[0];

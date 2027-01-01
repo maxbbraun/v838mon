@@ -97,19 +97,20 @@ node tests/layer.cjs
 node tests/gainmap.cjs
 ```
 
-To test the controls and HDR downloads in a browser, install Playwright and its Chromium browser and run `node tests/browser.cjs`.
+To compare the web and offline viewers and test the controls and HDR downloads, install Playwright and its Chromium browser and run `node tests/browser.cjs`.
 
 With the reconstruction dependencies installed, run the same tests as [Check reconstruction](.github/workflows/reconstruction.yml). They check the inventory, optics, palette and solver without downloading Hubble images. They also use temporary files to verify that repacking rejects stale or modified arrays.
 
 ```sh
 python tests/optics.py
+python tests/observations.py
 python reconstruction/palette/run.py --check
 python tests/reconstruction.py
 ```
 
 ## Publish the website
 
-The [Publish website](.github/workflows/pages.yml) workflow builds and tests the viewer, deploys it to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) and verifies the live files. Google Analytics runs only on [v838mon.cloud](https://v838mon.cloud).
+The [Publish website](.github/workflows/pages.yml) workflow builds both viewers and compares their JPEG exports in Chrome. Pull requests run the checks without deployment credentials. On `main`, the workflow also deploys the site to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) and verifies the live files. Google Analytics runs only on [v838mon.cloud](https://v838mon.cloud).
 
 <details>
 <summary>Deployment setup</summary>

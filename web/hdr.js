@@ -53,10 +53,13 @@ function gainMapJPEG(base,map,metadata=''){
   return new Blob([bh,profile,directory,version,index,bs,secondary],{type:'image/jpeg'});
 }
 
+function synchronousJPEG(width,height){
+  return width*height<=280800&&!!Uint8Array.fromBase64;
+}
 function canvasJPEG(){
   // Encode small previews synchronously to reduce latency. Larger frames
   // use asynchronous encoding to keep pointer events responsive.
-  if(canvas.width*canvas.height<=280800&&Uint8Array.fromBase64){
+  if(synchronousJPEG(canvas.width,canvas.height)){
     const data=canvas.toDataURL('image/jpeg',1);
     return Uint8Array.fromBase64(data.slice(data.indexOf(',')+1));
   }
@@ -72,13 +75,26 @@ async function captureJPEG(draw,map){
   try{
     if(!map){draw(true);map=canvasJPEG();}
   }finally{draw(false);}
-  return Promise.all([canvasJPEG(),map]);
+  const base=canvasJPEG();
+  if(base instanceof Uint8Array)return [base,map];
+  // One failed callback does not stop the browser encoding the other layer.
+  const pair=await Promise.allSettled([base,map]);
+  return pair.map(layer=>{
+    if(layer.status==='rejected')throw layer.reason;
+    return layer.value;
+  });
 }
 
 // The browser adapts the gain to display brightness even when the camera is still.
 function highRange(onChange){
   if(!canvas.toBlob || !Image.prototype.decode)return null;
   const range=matchMedia('(dynamic-range: high)');
+  // Canceling a frame cannot stop toBlob. Keep its slot until both JPEGs
+  // finish or the frame reaches its deadline, even across display changes.
+  const encoding=new Set();
+  function encoderBusy(width,height){
+    return encoding.size>=2&&!synchronousJPEG(width,height);
+  }
   let high=range.matches,active=high?presenter():null,failed=false;
   let retryTimer=0,retries=0,recovering=false;
   function cancelRetry(){
@@ -251,10 +267,16 @@ function highRange(onChange){
           if(!blob){
             if(prepare&&!await prepare(()=>!finished&&needed()))return;
             const opposite=view&&recent.get(view+':'+!color);
-            const [sdr,gain]=await captureJPEG(draw,opposite?.map);
-            if(finished||closed||frame<latest)return;
-            map=gain;
-            blob=gainMapJPEG(sdr,map);
+            encoding.add(cancel);
+            try{
+              const [sdr,gain]=await captureJPEG(draw,opposite?.map);
+              if(finished||closed||frame<latest)return;
+              map=gain;
+              blob=gainMapJPEG(sdr,map);
+            }finally{
+              encoding.delete(cancel);
+              if(finished)clearTimeout(timer);
+            }
           }
           url=URL.createObjectURL(blob);
           image.src=url;
@@ -274,7 +296,10 @@ function highRange(onChange){
           // Mobile browsers can defer full-size JPEG encoding for several
           // seconds. Keep the shorter deadline for startup and motion.
           const delay=key&&document.body.dataset.ready?5500:1800;
-          timer=setTimeout(()=>reject(Error('HDR frame timeout')),delay);
+          timer=setTimeout(()=>{
+            encoding.delete(cancel);
+            reject(Error('HDR frame timeout'));
+          },delay);
         });
         pending.add(cancel);
         const map=await Promise.race([decode(),timeout]);
@@ -294,12 +319,12 @@ function highRange(onChange){
         }
       }finally{
         finished=true;
-        clearTimeout(timer);
+        if(!encoding.has(cancel))clearTimeout(timer);
         if(url)URL.revokeObjectURL(url);
         pending.delete(cancel);
       }
     }
-    return {present,reuse,reusePreview,cancelPending,suspend,refreshImage,close,get full(){return pending.size>=2;}};
+    return {present,reuse,reusePreview,cancelPending,suspend,refreshImage,close,encoderBusy,get full(){return pending.size>=2;}};
   }
   range.addEventListener('change',updateRange);
   document.addEventListener('visibilitychange',visibilityChanged);

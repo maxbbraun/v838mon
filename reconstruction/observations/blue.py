@@ -9,19 +9,40 @@ from clean import N, box, c, g, inpaint, mask, r, science, starcross
 root = Path('work/blue-early')
 nominal = 3e-19
 
+# Sky radius (arcseconds) and the filters combined at each visit.
+ANALYZERS = ('F435W-POL0UV', 'F435W-POL60UV', 'F435W-POL120UV')
+EARLY_VISITS = {
+    'j8gg01': (26.0, ANALYZERS),
+    'j8gg02': (28.0, ANALYZERS),
+    'j8jy04': (37.0, ('F435W',)),
+    'j8jy05': (42.0, ('F435W',)),
+    'j8jy06': (46.0, ('F435W',)),
+}
+
 
 def load(products):
+    paths = {}
+    for path in products:
+        band, visit = path.name.split('_')[5:7]
+        key = (visit, band.upper())
+        if key in paths:
+            raise ValueError(f"Duplicate {band} product for {visit}")
+        paths[key] = path
+    expected = [(visit, band) for visit, (_, bands) in EARLY_VISITS.items() for band in bands]
+    if set(paths) != set(expected):
+        raise ValueError("Expected two complete F435W polarizer sets and three direct images for 2002")
+
     rows = []
     arrays = []
-    for path in products:
+    for visit, band in expected:
+        path = paths[visit, band]
         image, pa, t, mjd, k, ref = science(path)
-        fields = path.name.split('_')
         rows.append(dict(
             file=path.name,
             pa=pa,
-            visit=fields[6],
+            visit=visit,
             mjd=mjd,
-            band=fields[5].upper(),
+            band=band,
             photflam=k,
             exptime=t,
             wcs=ref,
@@ -48,9 +69,8 @@ def phot(a, x, y):
     return (flux, centroid)
 
 
-def check(rows, arrays):
-    ref = arrays[-3]
-    x, y, h = peaks(ref, cut=0.035, limit=39)
+def check(rows, arrays, ref):
+    x, y, _ = peaks(ref, cut=0.035, limit=39)
     F, C = phot(ref, x, y)
     for row, a in zip(rows, arrays):
         f, center = phot(a, x, y)
@@ -75,15 +95,12 @@ def check(rows, arrays):
     return rows
 
 
-RMAX = {'j8gg01': 26.0, 'j8gg02': 28.0, 'j8jy04': 37.0, 'j8jy05': 42.0, 'j8jy06': 46.0}
-
-
-def starlist(arrays):
+def starlist(direct):
     # The median across three visits favors stationary stars
     # over moving filaments.
-    ref = np.median([g(np.nan_to_num(a), 0.75) - g(np.nan_to_num(a), 2.75) for a in arrays[-3:]], axis=0)
+    ref = np.median([g(np.nan_to_num(a), 0.75) - g(np.nan_to_num(a), 2.75) for a in direct], axis=0)
     y, x = np.where((ref == cv2.dilate(ref, np.ones((9, 9), np.uint8))) & (ref > 0.006) & (r < 48.5) & (r > 1.8))
-    flux = np.nanmedian([phot(a, x, y)[0] for a in arrays[-3:]], axis=0)
+    flux = np.nanmedian([phot(a, x, y)[0] for a in direct], axis=0)
     return np.stack((x, y, np.maximum(0, flux), ref[y, x]), axis=1)
 
 
@@ -120,7 +137,7 @@ def extract(frames, metadata, stars, correction):
     name = 'f435w_' + visit
     pol = 'POL' in metadata[0]['band']
     assert len(frames) == (3 if pol else 1)
-    R = RMAX[visit]
+    R, _ = EARLY_VISITS[visit]
     core = 1.7 if pol else 2.7
     W = np.clip((R - r) / 4, 0, 1) * np.clip((r - core) / 1.2, 0, 1)
     masked = star_mask(stars, metadata[0]['pa'], pol)
@@ -220,17 +237,19 @@ def early(products):
     root.mkdir(exist_ok=True)
     (root / 'maps').mkdir(exist_ok=True)
     rows, arrays = load(products)
-    check(rows, arrays)
+    direct = {row['visit']: a for row, a in zip(rows, arrays) if row['band'] == 'F435W'}
+    check(rows, arrays, direct['j8jy04'])
     (root / 'starchecks.json').write_text(json.dumps(rows, indent=2))
     correction = {'F435W': 1.0}
     # Invert the mean of the two visit medians for each analyzer.
-    for band in sorted({row['band'] for row in rows if 'POL' in row['band']}):
+    for band in ANALYZERS:
         ratios = [q['ratio'] for row in rows if row['band'] == band for q in row['stars'] if q['floor'] == 4.0]
-        assert len(ratios) == 2
+        if len(ratios) != 2:
+            raise ValueError(f"Missing field-star calibration for {band}")
         correction[band] = 1.0 / float(np.mean(ratios))
-    stars = starlist(arrays)
+    stars = starlist(direct.values())
     output = []
-    for visit in RMAX:
+    for visit in EARLY_VISITS:
         ids = [i for i, row in enumerate(rows) if row['visit'] == visit]
         output.append(extract([arrays[i] for i in ids], [rows[i] for i in ids], stars, correction))
     (root / 'epochs.json').write_text(json.dumps(output, indent=2))
@@ -239,6 +258,9 @@ def early(products):
 
 def process(files, stars, core, edge):
     root = Path('work/blue-late')
+    files = sorted(files, key=lambda p: p.name)
+    if not files:
+        raise ValueError("Expected direct F435W images for the blue map")
     valid = []
     obs = []
     planes = []
@@ -252,6 +274,9 @@ def process(files, stars, core, edge):
         outer = (m == 0) & (r > edge) & (r < edge + 14)
         sky = np.median(a[outer])
         sigma = np.median(abs(a[outer] - sky)) * 1.4826
+        # Calibrate rejection on the combined map with the last pointing.
+        if path == files[-1]:
+            group_sigma = sigma
         a = np.nan_to_num(a, nan=sky) - sky
         local = cv2.medianBlur(a, 5)
         b = local.clip(0)
@@ -271,7 +296,7 @@ def process(files, stars, core, edge):
     b = inpaint(a, ok)
     for width in [5, 11]:
         bg = box(b, 2 * width + 1)
-        high = b > np.maximum(bg, 0.0) * 2.4 + max(0.001, sigma * 4.2)
+        high = b > np.maximum(bg, 0.0) * 2.4 + max(0.001, group_sigma * 4.2)
         ok *= 1 - cv2.dilate(high.astype('uint8'), np.ones((width // 2 + 1,) * 2, 'uint8'))
         b = inpaint(a, ok)
     ring = (r > edge) & (r < edge + 14) & (box(ok, 11) > 0.5)
@@ -317,7 +342,7 @@ def late(products, stars):
     (root / 'maps').mkdir(exist_ok=True)
     rows = []
     for prefix, core, edge in [('j8wt', 5.8, 64.0), ('j955', 5.8, 74.0)] + [('j9bs0' + str(i), 7.5, 84.0) for i in range(1, 5)]:
-        paths = sorted((p for p in products if prefix in p.name))
+        paths = [p for p in products if prefix in p.name]
         rows.append(process(paths, stars, core, edge))
     assert sum((len(row['files']) for row in rows)) == 11
     (root / 'epochs.json').write_text(json.dumps(rows, indent=2))

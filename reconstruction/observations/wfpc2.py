@@ -6,7 +6,7 @@ import cv2
 from astropy.io import fits
 from astropy.wcs import WCS
 from scipy.ndimage import gaussian_filter1d
-from clean import N, box, c, g, mask, r, science, starcross, u
+from clean import N, box, c, g, mask, r, star_reference, starcross, u
 wd = Path('work/wf')
 
 
@@ -61,7 +61,7 @@ def fill(image, valid):
 def halos(band, pts):
     # Empirical outer wings of bright field stars. Normalize on 2006 ACS aperture flux
     # and mask cores. Peak/wing relation estimated from 35–100 pixel radial falloff.
-    b, *_ = science(next(Path('work/fits').glob('*' + band + '_j9sf01*fits')))
+    b, *_ = star_reference(band)
     size = 140
     out = np.zeros_like(b)
     area = np.zeros_like(b, dtype='uint8')

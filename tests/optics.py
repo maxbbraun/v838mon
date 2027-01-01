@@ -1,9 +1,14 @@
 """Check light travel times, scattering phase functions and daily source fluence."""
 from pathlib import Path
 import json
+import sys
 
 import numpy as np
 from astropy import units as u
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reconstruction/density"))
+from pulse import pulse as solver_pulse
+
 
 def audit():
     D=(5.9*u.kpc).to_value(u.lyr)
@@ -34,6 +39,10 @@ def audit():
     log=np.genfromtxt('reconstruction/density/sparks_bvi.csv',delimiter=',',names=True,encoding='ascii',dtype=None)
     mag=np.loadtxt('reconstruction/density/source_stmag.csv',delimiter=',',skiprows=1)
     published=np.loadtxt('data/Light-curves.csv',delimiter=',',skiprows=1,usecols=(0,1,2,3))
+    curves=solver_pulse()
+    np.testing.assert_array_equal(curves["mjd"],published[:,0])
+    for i,band in enumerate(("f435w","f606w","f814w"),1):
+        np.testing.assert_allclose(curves[band],published[:,i],rtol=5e-12,atol=0)
     grid=np.union1d(np.arange(52284.,52405.),np.r_[log['mjd'],mag[:,1]])
     grid=grid[(grid>=52284.)&(grid<=52404.)]
     t,w=np.polynomial.legendre.leggauss(12)

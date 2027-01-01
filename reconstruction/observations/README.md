@@ -56,7 +56,7 @@ To retain small features, we compare the cleaned maps with a second reduction us
 
 ### Blue ACS images in F435W
 
-[`blue.py`](blue.py) uses field stars to estimate the relative gains of the F435W polarizers. Averaging the corrected images at three analyzer angles estimates total intensity. The initial fit scales the five 2002 maps by empirical factors of 15.6 for polarizer sets and 18.5 for direct images. The final fit keeps this scale for the unpaired April 2002 map and uses F814W counterparts to calibrate the other ten blue maps.
+[`blue.py`](blue.py) estimates the relative gains of the F435W polarizers by comparing field stars with the direct image from September 2, 2002. Averaging the corrected images at three analyzer angles estimates total intensity. The initial fit scales the five 2002 maps by empirical factors of 15.6 for polarizer sets and 18.5 for direct images. The final fit keeps this scale for the unpaired April 2002 map and uses F814W counterparts to calibrate the other ten blue maps.
 
 For 2002 we detect stars in the median of the three direct blue images. The masks exclude the central 1.7″ in polarizer sets and 2.7″ in direct images, a dark detector trail in October, and the sky beyond the echo. In 2004–05 we use the red star list and detect additional peaks in blue. The central mask grows to 5.8″ in 2004 and 7.5″ in 2005. We subtract the local sky, reject outliers and smooth according to the signal strength. We subtract 0.6 times the estimated noise and clip negative values to zero.
 
@@ -107,6 +107,8 @@ Here $d$ is the distance in arcseconds to the nearest excluded pixel. The smooth
 </details>
 
 ## Outputs under `build/work/`
+
+The fit checks the maps, masks and metadata against `targets/reduction.json`, written when the reduction finishes. If the inputs or reduction code change, rerun the reduction before fitting.
 
 | Location | Contents |
 | --- | --- |

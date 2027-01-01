@@ -1,6 +1,7 @@
 """Fit the density and color of the dust. Run from build/ after reducing the Hubble images."""
 import argparse
 import gzip
+import hashlib
 from io import BytesIO
 import json
 from pathlib import Path
@@ -10,12 +11,13 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 
-import cache
 from compiler import compile_shared
 from pulse import pulse
 
 src = Path(__file__).resolve().parent
-sys.path[:0] = [str(src.parent / name) for name in ("observations", "color")]
+sys.path[:0] = [str(src.parent / name) for name in ("", "observations", "color")]
+import cache
+
 base = Path("work/density")
 color = Path("work/color")
 web = Path("model")
@@ -70,24 +72,32 @@ def encode_emissivity(raw):
     return payload.getvalue(), scale
 
 
+def write_model(files):
+    """Publish the checksums only after all four files have been written."""
+    web.mkdir(exist_ok=True)
+    manifest = web / "manifest.json"
+    manifest.unlink(missing_ok=True)
+    checksums = {}
+    for name, data in files.items():
+        (web / name).write_bytes(data)
+        checksums[name] = hashlib.sha256(data).hexdigest()
+        print(f"{name}  {len(data):,} bytes")
+    manifest.write_text(json.dumps(checksums, indent=2) + "\n")
+
+
 def pack():
-    from pack import pack as pack_color
+    from pack import encode as encode_color
     raw = np.load(base/"web.npy", mmap_mode="r")
     support = np.load(base/"support.npy", mmap_mode="r")
     assert raw.shape == (360, 1200, 1200) and raw.dtype == np.float32
     assert support.shape == (360, 360, 360) and support.dtype == np.uint8
-    web.mkdir(exist_ok=True)
     # Unsigned differences wrap modulo 256, as in the emissivity stream.
     delta = np.diff(support, axis=0, prepend=np.zeros_like(support[:1]))
     sampling = gzip.compress(delta.tobytes(), compresslevel=8, mtime=0)
-    (web/"sampling.gz").write_bytes(sampling)
-    print(f"sampling.gz  {len(sampling):,} bytes")
     data, scale = encode_emissivity(raw)
-    (web/"data.gz").write_bytes(data)
-    print(f"data.gz  {len(data):,} bytes")
-    (web/"emissivityScale.json").write_text(json.dumps({"encoding": "cbrt-delta", "scale": scale})+"\n")
-    print("Emissivity scale", scale)
-    pack_color()
+    metadata = json.dumps({"encoding": "cbrt-delta", "scale": scale}) + "\n"
+    write_model({"sampling.gz": sampling, "data.gz": data,
+                 "emissivityScale.json": metadata.encode(), "bandRatios.gz": encode_color()})
 
 
 def check_pulse_response(m):
@@ -219,9 +229,16 @@ def main():
     mode.add_argument("--pack-only", action="store_true", help="Repack emissivity, sampling and color arrays")
     args = parser.parse_args()
     if args.pack_only:
-        cache.verify()
+        cache.verify(cache.FIT, cache.sources(), cache.ARRAYS)
         pack()
         return
+    if not args.check:
+        cache.verify(cache.REDUCTION, cache.sources(("observations",)), cache.maps())
+        # The fit rereads ACS image headers and stellar halos from the FITS files.
+        from observations.run import inventory, prepare as verify_product
+        for row in inventory():
+            if row["instrument"] != "WFPC2":
+                verify_product(row, offline=True)
     prepare()
     import model as m
     if args.check:
@@ -229,6 +246,7 @@ def main():
         return
     from filters import reconstruct
     inputs = cache.sources()
+    cache.FIT.unlink(missing_ok=True)
     rays, codes = reconstruct()
     np.save(color/"colors.npy", codes)
     np.save(color/"rays.npy", rays)
@@ -241,7 +259,7 @@ def main():
         grid[i] = cv2.resize(plane, (1200, 1200), interpolation=cv2.INTER_AREA)
     np.save(base/"web.npy", grid)
     del grid, emissivity
-    cache.record(inputs)
+    cache.record(cache.FIT, inputs, cache.ARRAYS)
     pack()
 
 

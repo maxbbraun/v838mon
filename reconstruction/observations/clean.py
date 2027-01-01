@@ -45,8 +45,13 @@ def science(path):
         return (a, p['PA_V3'], p['EXPTIME'], (p['EXPSTART'] + p['EXPEND']) / 2, h['PHOTFLAM'], h.get('WCSNAME'))
 
 
+def star_reference(band):
+    """September 2006 ACS image used for stellar positions and fluxes."""
+    return science(Path('work/fits') / f'hst_10913_01_acs_wfc_{band}_j9sf01_drc.fits')
+
+
 def findstars():
-    a, *_ = science(next(Path('work/fits').glob('*f814w_j9sf01*fits')))
+    a, *_ = star_reference('f814w')
     a = np.nan_to_num(a, nan=0.14)
     b = g(a, 0.72) - g(a, 3)
     y, x = np.where((b == cv2.dilate(b, np.ones((7, 7), 'uint8'))) & (b > 0.021))

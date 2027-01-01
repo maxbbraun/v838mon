@@ -3,6 +3,7 @@
 from collections import defaultdict
 import json
 from pathlib import Path
+import sys
 
 import numpy as np
 
@@ -11,6 +12,9 @@ import blue
 import detail
 import wfpc2
 from clean import N, filter_overlap, findstars, inpaint
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import cache
 
 TARGETS = Path("work/targets/maps")
 SUPPORT = Path("work/density/imaging/masks")
@@ -60,6 +64,8 @@ def acs_visit(bands, stars):
 
 
 def reduce_observations(inputs):
+    cache.REDUCTION.unlink(missing_ok=True)
+    sources = cache.sources(("observations",))
     for directory in (TARGETS, SUPPORT, Path("work/maps"), Path("work/density/masks")):
         directory.mkdir(parents=True, exist_ok=True)
     visits = defaultdict(lambda: defaultdict(list))
@@ -79,8 +85,6 @@ def reduce_observations(inputs):
     stars = findstars()
     records = []
     for bands in visits.values():
-        for paths in bands.values():
-            paths.sort()
         records.append(acs_visit(bands, stars))
     assert sum("secondary" in row for row in records) == 14
 
@@ -106,4 +110,5 @@ def reduce_observations(inputs):
     expected = [path.name for row, path in inputs if row["initial_density_input"] == "yes"]
     assert len(records) == 27 and len(used) == 67 and sorted(used) == sorted(expected)
     (TARGETS.parent / "observations.json").write_text(json.dumps(records, indent=2))
+    cache.record(cache.REDUCTION, sources, cache.maps())
     print("Calibrated 47 maps (32 ACS red/visible, 11 ACS blue, 4 WFPC2) and 27 initial targets.")

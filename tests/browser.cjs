@@ -1,6 +1,7 @@
 // Exercise the built viewer and its real model in Chromium.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
+const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 
 const root=path.resolve(__dirname,'../dist');
@@ -39,15 +40,53 @@ async function checkDiagnostics(browser){
   await page.close();
 }
 
-async function check(page){
-  const errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
+async function serve(page){
   await page.route(/^https?:/,route=>{
     const url=new URL(route.request().url());
     if(url.origin!==origin)return route.abort();
     const file=path.join(root,url.pathname==='/'?'index.html':url.pathname);
     return route.fulfill(fs.existsSync(file)?{path:file}:{status:404});
   });
+}
+
+async function downloadView(page){
+  const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#save').click()]);
+  const jpeg=fs.readFileSync(await download.path());
+  const metadata=jpeg.toString('latin1').match(/<v838:Settings[^>]*>(.*?)<\/v838:Settings>/);
+  assert.ok(metadata,'Missing viewer settings in the downloaded JPEG');
+  return {jpeg,settings:JSON.parse(metadata[1])};
+}
+
+async function checkBothViewers(browser){
+  const offline=pathToFileURL(path.resolve(__dirname,'../build/offline/V838 Viewer.html')).href;
+  let expected;
+  for(const url of [origin,offline]){
+    const page=await browser.newPage({viewport,reducedMotion:'reduce'});
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    if(url===origin)await serve(page);
+    else await page.route(/^https?:/,route=>{
+      errors.push(route.request().url());
+      return route.abort();
+    });
+    await page.goto(url);
+    await page.waitForSelector('body[data-ready], #status.error');
+    assert.ok(await page.locator('#status').isHidden(),await page.locator('#loadLabel').textContent());
+    await page.locator('#color').click();
+    const {jpeg,settings}=await downloadView(page);
+    assert.equal(settings.color,false);
+    if(expected)assert.ok(jpeg.equals(expected),'Web and offline JPEG exports should match');
+    else expected=jpeg;
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+  console.log('Web and offline startup, controls and matching JPEG exports passed.');
+}
+
+async function check(page){
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await serve(page);
   // Exercise the gain-map JPEG path even on an SDR test display.
   await page.addInitScript(()=>{
     const match=window.matchMedia.bind(window);
@@ -119,8 +158,12 @@ async function check(page){
   }
   await page.waitForFunction(showsColor,true);
   await page.mouse.move(600,150);
+  // Deliver the click just before contact in the same animation frame.
+  await page.locator('#stage').evaluate(stage=>{
+    stage.addEventListener('pointerdown',()=>document.querySelector('#color').click(),
+      {capture:true,once:true});
+  });
   await page.mouse.down();
-  await page.keyboard.press('c');
   await page.waitForFunction(showsColor,false);
   await page.keyboard.press('c');
   await page.waitForFunction(showsColor,true);
@@ -141,13 +184,6 @@ async function check(page){
   assert.equal(await page.locator('#side').getAttribute('aria-pressed'),'true');
   assert.equal(await page.locator('#coverage').getAttribute('aria-pressed'),'false');
 
-  async function downloadView(){
-    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#save').click()]);
-    const jpeg=fs.readFileSync(await download.path()).toString('latin1');
-    const metadata=jpeg.match(/<v838:Settings[^>]*>(.*?)<\/v838:Settings>/);
-    assert.ok(metadata,'Missing viewer settings in the downloaded JPEG');
-    return JSON.parse(metadata[1]);
-  }
   // Hold the first drag preview on the GPU. The previous image should stay
   // visible while the camera and Interpolate change before the export.
   const previous=await page.locator('#stage img').getAttribute('src');
@@ -175,7 +211,7 @@ async function check(page){
   assert.equal(await page.locator('#stage img').getAttribute('src'),previous);
 
   // Export at higher resolution, then release the oversized drawing buffer.
-  const settings=await downloadView();
+  const {settings}=await downloadView(page);
   await page.evaluate(()=>{delete document.querySelector('#sky').getContext('webgl2').clientWaitSync;});
   assert.equal(settings.camera.view,'side');
   assert.deepEqual(settings.camera.centerLy,[0,0,0]);
@@ -196,7 +232,7 @@ async function check(page){
       return this.OUT_OF_MEMORY;
     };
   });
-  const fallback=await downloadView();
+  const {settings:fallback}=await downloadView(page);
   assert.equal(fallback.render.widthPx,viewport.width);
   assert.deepEqual(fallback.camera,settings.camera);
   assert.equal(fallback.interpolate,settings.interpolate);
@@ -239,6 +275,8 @@ async function check(page){
   assert.deepEqual(frames.map(f=>f.full),[false,true,false,true]);
   assert.equal(frames[0].src,frames[2].src,'Reuse the interrupted preview');
   await page.locator('#coverage').click();
+  await page.waitForFunction(()=>document.querySelector('#stage img')?.naturalWidth===innerWidth);
+  await checkStalledBand(page);
 
   const low=page.locator('#sliceLow');
   await low.press('ArrowRight');
@@ -269,12 +307,43 @@ async function check(page){
   assert.deepEqual(errors,[]);
 }
 
+async function checkStalledBand(page){
+  // A slow preview splits the full projection into bands. Leave the first
+  // band fence unsignaled and make sure the other bands can still finish.
+  await page.evaluate(()=>{
+    const gl=document.querySelector('#sky').getContext('webgl2');
+    const {fenceSync,clientWaitSync}=gl;
+    let preview,band,until;
+    gl.fenceSync=function(...args){
+      const fence=fenceSync.apply(this,args);
+      if(this.canvas.width<innerWidth){
+        preview=fence;until=performance.now()+35;
+      }else if(this.getParameter(this.VIEWPORT)[3]<innerHeight){
+        band=fence;
+        delete this.fenceSync;
+      }
+      return fence;
+    };
+    gl.clientWaitSync=function(sync,...args){
+      if(sync===preview&&performance.now()<until)return this.TIMEOUT_EXPIRED;
+      if(sync===band){window.bandWaiting=true;return this.TIMEOUT_EXPIRED;}
+      return clientWaitSync.call(this,sync,...args);
+    };
+  });
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForFunction(()=>window.bandWaiting);
+  await page.waitForFunction(()=>document.querySelector('#stage img')?.naturalWidth===innerWidth);
+  await page.evaluate(()=>{delete document.querySelector('#sky').getContext('webgl2').clientWaitSync;});
+}
+
 (async()=>{
   const browser=await chromium.launch({
     channel:process.env.PLAYWRIGHT_CHANNEL,
-    args:process.platform==='darwin'?['--enable-gpu','--use-angle=metal']:[]
+    args:process.platform==='darwin'?['--enable-gpu','--use-angle=metal']:['--enable-unsafe-swiftshader']
   });
   try{
+    await checkBothViewers(browser);
+    if(process.argv.includes('--smoke'))return;
     await checkDiagnostics(browser);
     await check(await browser.newPage({viewport,reducedMotion:'reduce'}));
     console.log('Diagnostics, focus, presets, interpolation, HDR export, slicing and fullscreen passed.');

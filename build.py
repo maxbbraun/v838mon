@@ -21,12 +21,25 @@ RELEASE_SHA256 = "f9c5d5f0ca65bfdd1406e858846caa76918ba0e700bb46cceec3aab95edbf7
 SIZES = {"data": 1200**2 * 360, "sampling": 360**3, "bandRatios": 360**3 * 2}
 
 
+def local_model(folder):
+    """Accept only a complete set of streams from one packing run."""
+    message = "Incomplete or inconsistent local model. Repack it or move build/model/ aside."
+    try:
+        manifest = json.loads((folder / "manifest.json").read_bytes())
+        names = [f"{key}.gz" for key in SIZES] + ["emissivityScale.json"]
+        files = {name: (folder / name).read_bytes() for name in names}
+    except (OSError, ValueError) as error:
+        raise ValueError(message) from error
+    if manifest != {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}:
+        raise ValueError(message)
+    return {key: files[f"{key}.gz"] for key in SIZES}, json.loads(files["emissivityScale.json"])
+
+
 def model():
     """Prefer a local fit. The release archive lets the viewer build independently."""
     folder, archive = BUILD / "model", BUILD / "model.zip"
     if folder.is_dir():
-        arrays = {k: (folder / (k + ".gz")).read_bytes() for k in SIZES}
-        scale = json.loads((folder / "emissivityScale.json").read_text())
+        arrays, scale = local_model(folder)
     elif archive.is_file():
         if hashlib.sha256(archive.read_bytes()).hexdigest() != RELEASE_SHA256:
             raise ValueError("Unexpected model.zip checksum. Download the archive linked in README.md.")
@@ -86,6 +99,7 @@ def template(arrays, scale):
                    r'<a href="\2" target="_blank" rel="noopener noreferrer">\1</a>', intro)
     fields = dict(INTRO=intro, FONTS=css, REVISION=revision(),
                   CONFIG=json.dumps(cfg),
+                  DETAIL=str(cfg["detail"]), MAXDETAIL=str(2 * cfg["detail"]),
                   PREVIEW=base64.b64encode((WEB / "preview.jpg").read_bytes()).decode(),
                   SRGB=base64.b64encode((WEB / "sRGB.icc").read_bytes()).decode())
     for label in ("Interpolate", "Color", "Star", "Exposure", "Contrast", "Slice"):

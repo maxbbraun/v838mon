@@ -6,8 +6,10 @@ on:
     paths: &inputs
       - reconstruction/**
       - data/**
+      - build.py
       - requirements.txt
       - tests/optics.py
+      - tests/observations.py
       - tests/reconstruction.py
       - web/shaders.js
       - web/config.json
@@ -34,5 +36,6 @@ jobs:
           cache: pip
       - run: 'python -m pip install --only-binary=:all: -r requirements.txt'
       - run: python tests/optics.py
+      - run: python tests/observations.py
       - run: python reconstruction/palette/run.py --check
       - run: python tests/reconstruction.py

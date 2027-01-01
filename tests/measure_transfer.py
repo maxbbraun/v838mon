@@ -10,14 +10,14 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reconstruction/observations"))
-from clean import c, findstars, science
+from clean import c, findstars, star_reference
 from run import folder, inventory
 import wfpc2
 
 
 def acs(band):
     """September 2006 ACS values in units of 1e-19 per 0.05 arcsecond pixel."""
-    image, _, _, _, photflam, _ = science(next(Path("work/fits").glob(f"*{band}_j9sf01*fits")))
+    image, _, _, _, photflam, _ = star_reference(band)
     return image * photflam / 1e-19
 
 

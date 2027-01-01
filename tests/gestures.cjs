@@ -278,6 +278,7 @@ view.step(time+=200);
 assert.deepEqual(view.frames.at(-1),[Math.PI/2,false,0]);
 // Pause a partially rendered view on contact. A tap should resume the
 // remaining bands, and a drag should supersede them with a preview.
+camera.refresh();view.step(time+=16);
 let finishBand;
 view.api.display=()=>{
   view.gl.waiting={then(fn){assert(!finishBand);finishBand=fn;return this;}};
@@ -288,7 +289,7 @@ function completeBand(){
   finishBand=null;delete view.gl.waiting;
   resume();
 }
-camera.refresh(false);view.step(time+=16);
+view.step(time+=200);
 const partial=view.frames.length;
 down(120);completeBand();
 assert.equal(view.frames.length,partial);
@@ -312,15 +313,19 @@ view.step(time+=300);up(166);view.step(time+=16);
 assert.equal(view.frames.at(-1)[1],false);
 console.log('Slow preset turns, delayed HDR refinement, GPU stalls and interruption passed.');
 
-// A second finger can toggle a setting while the first rests on the cloud.
+// Pointer contact and a toggle can arrive in either order before a frame.
 for(const id of ['color','star','coverage']){
-  const count=view.frames.length;
-  down();$(id).click();view.step(time+=16);
-  assert.equal(view.frames.length,count+1,id+' should render during contact');
-  assert.equal(view.frames.at(-1)[1],true);
-  up();view.step(time+=300);
-  assert.equal(view.frames.at(-1)[1],false);
-  $(id).click();view.step(time+=16);
+  for(const toggleFirst of [true,false]){
+    const count=view.frames.length;
+    if(toggleFirst)$(id).click();
+    down();
+    if(!toggleFirst)$(id).click();
+    view.step(time+=16);
+    assert.equal(view.frames.length,count+1,id+' should render during contact');
+    assert.equal(view.frames.at(-1)[1],true);
+    up();view.step(time+=300);
+    assert.equal(view.frames.at(-1)[1],false);
+  }
 }
 // The OS can interrupt a touch without sending pointerup. Returning to the
 // viewer must settle the next selection and leave no phantom pinch anchor.
@@ -355,7 +360,8 @@ function finishReset(){
   view.step(time+=100);
   assert.equal(view.frames.at(-1)[1],false);
 }
-for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 stops'],['detail','detail',0,5.52,.002,'2.762']]){
+const maxDetail=2*cfg.detail;
+for(const [id,field,min,max,step] of [['exposure','ev',-5,5,.01],['detail','detail',0,maxDetail,.002]]){
   const start=(min+max)/2;
   const tag=src.match(new RegExp('<input [^>]*id="'+id+'"[^>]*>'))[0];
   const slider=Object.assign($(id),Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(m=>[m[1],m[2]])));
@@ -368,7 +374,8 @@ for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 sto
   // Holding the thumb still must not put a full render ahead of the next move.
   slider.onpointerdown({pointerId:0});
   slider.stepUp(1);slider.oninput({target:slider});camera.readout(camera.frame());
-  assert.equal(slider['aria-valuetext'],label);
+  if(id==='detail')assert.equal(Number(slider['aria-valuetext']),+slider.value);
+  else assert.equal(slider['aria-valuetext'],'+0.01 stops');
   view.step(time+=16);
   assert.equal(view.frames.at(-1)[1],true);
   const held=view.frames.length;
@@ -422,16 +429,18 @@ $('info').open=true;key('d');$('info').open=false;
 assert.equal(downloads,1);
 
 // Recover the full contrast range, including its off position.
-for(const [value,label] of [[0,'Off'],[5.518,'5.518'],[5.52,'5.52']]){
+for(const value of [0,+(maxDetail-.002).toFixed(3),maxDetail]){
   camera.restore({state:{...camera.snapshot(),detail:value}});
   camera.readout(camera.frame());
   assert.equal(camera.snapshot().detail,value);
   assert.equal(+$('detail').value,value);
-  assert.equal($('detail')['aria-valuetext'],label);
+  const label=$('detail')['aria-valuetext'];
+  if(value===0)assert.equal(label,'Off');
+  else assert.equal(Number(label),value);
 }
 $('detailGroup').ondblclick();finishReset();
-assert.equal(camera.snapshot().detail,2.76);
-assert.equal(+$('detail').value,2.76);
+assert.equal(camera.snapshot().detail,cfg.detail);
+assert.equal(+$('detail').value,cfg.detail);
 console.log('Slider input, accessible labels, arrow increments, contrast recovery and resets passed.');
 
 // Reset a modified view during a camera turn, including hidden controls.
