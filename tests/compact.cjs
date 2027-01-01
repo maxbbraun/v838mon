@@ -35,11 +35,13 @@ assert.throws(()=>reduceSlab(new Uint8Array(4),2,2,1,'other'),/encoding/);
 // Exercise the depth predictor in both viewers.
 const {gzipSync}=require('node:zlib');
 const {createHash,webcrypto}=require('node:crypto');
-const loader=fs.readFileSync(__dirname+'/../web/load.js','utf8');
+const wasm=fs.readFileSync(__dirname+'/../web/deltas.wasm');
+const loader=fs.readFileSync(__dirname+'/../web/load.js','utf8').replace('__DELTAS__',wasm.toString('base64'));
+const renderer=fs.readFileSync(__dirname+'/../web/renderer.js','utf8');
 const original=Uint8Array.of(255,0,127,128, 0,255,126,129, 253,254,255,0, 1,0,2,255);
 const deltas=original.map((v,i)=>i<4?v:v-original[i-4]);
 const streams=['data','sampling','bandRatios'];
-function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
+function setup(embedded,respond=bytes=>new Response(bytes),ids=streams,wasmAPI=WebAssembly){
   const manifest={},chunks=new Map(),progress=[];
   const bar={set value(v){progress.push(v)}};
   for(const id of ids){
@@ -52,9 +54,9 @@ function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
       return {name,bytes:part.length};
     });
   }
-  const api=vm.runInNewContext(loader+'\n({restoreDeltas,decompress,remoteStream,incoming})',{
-    __MANIFEST__:manifest,__EMBEDDED__:embedded,
-    ReadableStream,TransformStream,DecompressionStream,AbortController,crypto:webcrypto,
+  const api=vm.runInNewContext(loader+'\n'+renderer+'\n({upload,deltaSlab,decompress,remoteStream,incoming})',{
+    __MANIFEST__:manifest,__EMBEDDED__:embedded,atob,WebAssembly:wasmAPI,
+    ReadableStream,DecompressionStream,AbortController,crypto:webcrypto,reduceSlab,
     // Trigger stalled reads and retry delays on the next event loop turn.
     setTimeout:setImmediate,clearTimeout:clearImmediate,$:id=>id==='progress'?bar:{},
     document:{addEventListener(){}},location:{protocol:embedded?'file:':'https:'},
@@ -68,26 +70,16 @@ function setup(embedded,respond=bytes=>new Response(bytes),ids=streams){
 }
 async function checkStreams(){
   for(const embedded of [false,true]){
-    const {decompress}=setup(embedded);
+    const {upload}=setup(embedded);
     for(const id of streams){
-      const bytes=new Uint8Array(await new Response(decompress(id,id==='bandRatios'?8:4)).arrayBuffer());
-      assert.deepEqual(bytes,original,id);
+      const nz=id==='bandRatios'?2:4;
+      const gl={pixelStorei(){},texStorage3D(){},getError(){return 0},NO_ERROR:0,isContextLost(){return false},
+        texSubImage3D(target,level,x,y,z,w,h,depth,format,type,bytes){
+          assert.equal(depth,nz);
+          assert.deepEqual(Array.from(bytes),Array.from(original),id);
+        }};
+      await upload(gl,id,{nx:2,ny:2,nz},0);
     }
-  }
-  const {restoreDeltas}=setup(false);
-  for(const widths of [[16],[4,4,4,4],[0,3,11,2],Array(16).fill(1)]){
-    let pos=0;
-    const raw=new ReadableStream({start(controller){
-      for(const width of widths){
-        const bytes=new Uint8Array(width+2);
-        bytes.set(deltas.subarray(pos,pos+width),1);
-        controller.enqueue(bytes.subarray(1,1+width));
-        pos+=width;
-      }
-      controller.close();
-    }});
-    const decoded=new Response(raw.pipeThrough(restoreDeltas(4)));
-    assert.deepEqual(new Uint8Array(await decoded.arrayBuffer()),original);
   }
 }
 // Fail only the second part. The first must never be fetched or counted twice.
@@ -113,9 +105,9 @@ async function checkRetry(failures,error){
   }
   const {decompress,progress,manifest}=setup(false,respond,['data']);
   const [first,last]=manifest.data;
-  const body=new Response(decompress('data',4)).arrayBuffer();
+  const body=new Response(decompress('data')).arrayBuffer();
   if(error)await assert.rejects(body,error);
-  else assert.deepEqual(new Uint8Array(await body),original);
+  else assert.deepEqual(new Uint8Array(await body),deltas);
   const retries=failures.length-(error?1:0);
   const retryCalls=[[last.name,'reload'],[last.name+'?retry','reload']];
   assert.deepEqual(calls,[[first.name,'default'],[last.name,'default'],...retryCalls.slice(0,retries)]);
@@ -125,6 +117,20 @@ async function checkRetry(failures,error){
   assert.equal(progress.at(-1)===1,!error);
 }
 test('Slab reduction and streaming model decoding',checkStreams);
+test('Prefetch overlaps successive volumes by one part',async()=>{
+  const calls=[];
+  const {remoteStream,manifest}=setup(false,(bytes,options,name)=>{
+    calls.push(name);
+    return new Response(bytes);
+  });
+  const order=streams.flatMap(id=>manifest[id].map(part=>part.name));
+  let count=0;
+  for(const id of streams){
+    await new Response(remoteStream(id)).arrayBuffer();
+    count+=manifest[id].length;
+    assert.deepEqual(calls,order.slice(0,count+1));
+  }
+});
 test('Resuming a download preserves data and counts each byte once',async()=>{
   await checkRetry(['offline',429]);
   await checkRetry([503,'short']);
@@ -137,29 +143,32 @@ test('Missing and persistently damaged parts stop retrying',async()=>{
   await checkRetry([404,404,404],/404/);
   await checkRetry(['corrupt','corrupt','corrupt'],/Damaged model part/);
 });
-test('Delta decoding wraps per byte across arbitrary chunk and block boundaries',async()=>{
-  const {restoreDeltas}=setup(false);
-  assert.throws(()=>restoreDeltas(0),/stride/);
-  // The first two planes cover all 65,536 pairs of byte values. Stagger
-  // adjacent lanes so a carry into the next byte changes the result.
+test('SIMD and JavaScript decode identical planes across slab boundaries',()=>{
   const n=256*256;
+  // The two planes cover all 65,536 byte pairs, including independent wraps.
   const input=Uint8Array.from({length:2*n},(_,i)=>i<n?(i>>8)+67*(i%4):i);
-  for(const [stride,widths] of [[n,[2*n]],[1024,[1027,0,37,4096,1,7]],[31,[1,129,43,64]],[3,[7,1024]]]){
-    const expected=input.slice();
-    for(let i=stride;i<expected.length;i++)expected[i]+=expected[i-stride];
-    let pos=0,part=0;
-    const raw=new ReadableStream({pull(controller){
-      if(pos===input.length){controller.close();return;}
-      const length=Math.min(widths[part%widths.length],input.length-pos);
-      const padding=part++%4;
-      const chunk=new Uint8Array(length+7).subarray(padding,padding+length);
-      chunk.set(input.subarray(pos,pos+length));
-      controller.enqueue(chunk);
-      pos+=length;
-    }});
-    const decoded=new Response(raw.pipeThrough(restoreDeltas(stride)));
-    assert.deepEqual(new Uint8Array(await decoded.arrayBuffer()),expected);
+  let calls=0;
+  const tracked={Module:WebAssembly.Module,Memory:WebAssembly.Memory,
+    Instance:class extends WebAssembly.Instance{constructor(...args){super(...args);calls++;}}};
+  for(const api of [tracked,null,{Module:WebAssembly.Module}]){
+    const {deltaSlab}=setup(false,undefined,streams,api);
+    assert.throws(()=>deltaSlab(0),/stride/);
+    assert.throws(()=>deltaSlab(16).restore(15),/model/);
+    for(const stride of [n,1024,31,3]){
+      const {raw,restore}=deltaSlab(stride);
+      const expected=input.slice(0,input.length-input.length%stride);
+      for(let i=stride;i<expected.length;i++)expected[i]+=expected[i-stride];
+      const output=new Uint8Array(expected.length);
+      for(let pos=0,slab=0;pos<expected.length;slab++){
+        const length=Math.min(stride*(slab%7+1),expected.length-pos);
+        raw.set(input.subarray(pos,pos+length));
+        output.set(restore(length),pos);
+        pos+=length;
+      }
+      assert.deepEqual(output,expected);
+    }
   }
+  assert.equal(calls,3,'SIMD should handle aligned planes');
 });
 test('Cancelling the stream stops the pending download without retrying',async()=>{
   let requests=0,aborted=false;

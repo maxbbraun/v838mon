@@ -76,6 +76,7 @@ def template(arrays, scale):
     fields["CSS"] = (WEB / "style.css").read_text()
     for name in ("load", "hdr", "export", "compact", "shaders", "renderer", "gestures", "controls", "viewer"):
         fields[name.upper()] = (WEB / f"{name}.js").read_text()
+    fields["DELTAS"] = base64.b64encode((WEB / "deltas.wasm").read_bytes()).decode()
     fields["COEFFICIENTS"] = coefficients
     for key, value in fields.items():
         html = html.replace(f"__{key}__", value)

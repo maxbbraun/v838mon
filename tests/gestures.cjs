@@ -66,7 +66,7 @@ const buttons=Array.from(src.matchAll(/<button [^>]*aria-keyshortcuts="([^"]+)"[
 });
 const canvas={clientWidth:390,clientHeight:844,focus:noop,toggleAttribute:noop};
 const viewerDocument={body:{classList:{contains:()=>hidden,toggle:()=>hidden=!hidden}},
-  querySelectorAll:()=>buttons,addEventListener:noop};
+  querySelectorAll:()=>buttons,addEventListener:stage.addEventListener};
 Object.assign(stage,canvas);
 const cfg=JSON.parse(src.match(/const cfg=(.*?);/)[1]);
 function renderer(){
@@ -312,8 +312,19 @@ for(const [id,field,min,max,step,label] of [['exposure','ev',-5,5,.01,'+0.01 sto
   slider.stepUp=n=>slider.value=(Number(slider.value)+n*step).toFixed(3);
   slider.stepDown=n=>slider.stepUp(-n);
   slider.dispatchEvent=e=>{if(e.type==='input')slider.oninput({target:slider})};
+  // Holding the thumb still must not put a full render ahead of the next move.
+  slider.onpointerdown({pointerId:0});
   slider.stepUp(1);slider.oninput({target:slider});camera.readout(camera.frame());
   assert.equal(slider['aria-valuetext'],label);
+  view.step(time+=16);
+  assert.equal(view.frames.at(-1)[1],true);
+  const held=view.frames.length;
+  viewerDocument.pointerup({pointerId:1});
+  view.step(time+=300);
+  assert.equal(view.frames.length,held);
+  viewerDocument[id==='detail'?'pointercancel':'pointerup']({pointerId:0});
+  view.step(time+=16);
+  assert.equal(view.frames.at(-1)[1],false);
   win.keydown({key:'ArrowRight',target:slider,preventDefault:noop});
   assert(Math.abs(camera.snapshot()[field]-start-step-.1)<1e-9);
   win.keydown({key:'ArrowDown',target:slider,preventDefault:noop});
@@ -422,31 +433,20 @@ for(const [prior,manual] of [[null,true],[null,false],[{state:camera.snapshot()}
 }
 
 // Run the opening camera loop against a simulated clock and GPU fence.
-function opening({reduce=false,restored=false,slowHDR=false}={}){
+function opening({reduce=false,restored=false}={}){
   const document=new EventTarget(),window=new EventTarget();
   const pref=Object.assign(new EventTarget(),{matches:reduce});
   const {api,frames,step,gl}=renderer();
-  let clock=0,present;
-  if(slowHDR)api.display=()=>{
-    clock+=60;
-    return {then(fn){present=fn}};
-  };
   const controls=createViewer({
     cfg,document,window,...api,prior:restored,matchMedia:()=>pref,AbortController,
     record(...frame){
       assert.deepEqual([...controls.snapshot().center],[0,0,0]);
       return api.record(...frame);
     },
-    hdr:slowHDR?{current:{}}:null,performance:{now:()=>clock},
+    performance:{now:()=>0},
   });
-  controls.refresh(false);step(0);return {window,document,frames,step,gl,pref,present};
+  controls.refresh(false);step(0);return {window,document,frames,step,gl,pref};
 }
-// Give the first slow HDR frame a paint opportunity. Subsequent frames
-// can overlap with image decoding again.
-const slow=opening({slowHDR:true});
-slow.step(64);assert.equal(slow.frames.length,1);
-slow.present();slow.step(80);assert.equal(slow.frames.length,1);
-slow.step(96);slow.step(160);assert.equal(slow.frames.length,3);
 const lap=opening();
 for(let ms=16;ms<1400;ms+=16)lap.step(ms);
 assert(lap.frames.at(-1)[1]);

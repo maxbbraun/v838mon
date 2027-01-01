@@ -12,7 +12,7 @@ function createControls(renderer,prior,hdr=null){
   $('detail').value=detail;
   let motion=null,pending=0,settle=0,endpoint=null,fastFrame=false;
   const steps=2000,gap=8;
-  let slice={axis:2,lo:0,hi:steps},drag=null;
+  let slice={axis:2,lo:0,hi:steps},drag=null,tonePointer=null;
   // Keep the star at the midpoint with a uniform light-year scale. The
   // slider extends beyond the back of the Z grid, where there is no data.
   const radius=cfg.max.map((v,i)=>Math.max(v,-cfg.min[i]));
@@ -99,7 +99,7 @@ function createControls(renderer,prior,hdr=null){
     const [lo,hi]=sliceBounds();
     const containsStar=lo[slice.axis]<=0&&hi[slice.axis]>=0;
     const scene={yaw,pitch,zoom,center,coverage,colorOn,ev,detail,star,lo,hi,frame,axes:basis(),containsStar};
-    const displayed=renderer.draw(scene,{preview,hdr,refresh,settings:save?exportSettings:null});
+    const displayed=renderer.draw(scene,{preview,hdr,refinePreview,settings:save?exportSettings:null});
     readout(frame());
     return displayed;
   }
@@ -123,8 +123,9 @@ function createControls(renderer,prior,hdr=null){
     syncSlice();
   }
   restore(prior);
+  const dragging=()=>pointers.size>0||!!drag||tonePointer!==null;
   function displayChanged(){
-    if(!pending&&!settle)refresh(!!(motion||pointers.size||drag));
+    if(!pending&&!settle)refresh(!!motion||dragging());
   }
 
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -200,42 +201,36 @@ function createControls(renderer,prior,hdr=null){
     clearTimeout(settle);
     settle=setTimeout(()=>{
       settle=0;
-      if(!pointers.size&&!drag)refresh(false);
+      if(dragging())fastFrame=true;
+      else refresh(false);
     },delay);
   }
-  let wasFast=false,paintFrame=-1;
+  // Let the last animation frame or a toggle preview reach the screen
+  // before starting the full projection. New input cancels refinement.
+  function refinePreview(displayed){
+    if(!displayed)return refineAfter(80);
+    endpoint=displayed;
+    displayed.then(()=>{
+      if(endpoint!==displayed)return;
+      endpoint=null;refineAfter(80);
+    });
+  }
   function nextFrame(now){
     pending=0;
     if(stopped||document.hidden||renderer.lost())return;
     // Defer rendering while the GPU or HDR encoder is busy. The next frame
     // uses the latest camera position without blocking input.
-    if(now<=paintFrame||hdr?.current?.full || renderer.busy()){
+    if(hdr?.current?.full||renderer.busy()){
       pending=requestAnimationFrame(nextFrame);return;
     }
     const animating=!!motion||resets.size>0;
     if(animating){advance(now);fastFrame=true;}
-    const start=fastFrame&&!wasFast&&hdr?.current?performance.now():null;
     const displayed=draw(fastFrame);
-    wasFast=fastFrame;
-    // If the first HDR capture took a frame or more, let the browser paint
-    // it before another synchronous readback can block the main thread.
-    if(start!==null&&displayed&&performance.now()-start>16){
-      paintFrame=Infinity;
-      displayed.then(()=>requestAnimationFrame(t=>{paintFrame=t;}));
-    }
     if(stopped||pending)return;
     // Show the destination at interactive quality before refining it.
     if(motion||resets.size)pending=requestAnimationFrame(nextFrame);
-    else if(fastFrame){
-      if(animating&&displayed){
-        // HDR decoding may finish after the user has started another animation.
-        endpoint=displayed;
-        displayed.then(()=>{
-          if(endpoint!==displayed)return;
-          endpoint=null;refineAfter(80);
-        });
-      }else refineAfter(animating?80:190);
-    }
+    else if(animating)refinePreview(displayed);
+    else if(fastFrame)refineAfter(190);
   }
   function refresh(fast=true){
     if(stopped)return;
@@ -249,7 +244,7 @@ function createControls(renderer,prior,hdr=null){
     resets.clear();
   }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden)finishAnimations();
+    if(document.hidden){tonePointer=null;finishAnimations();}
     else refresh(false);
   });
   reduced.addEventListener?.('change',()=>{
@@ -292,7 +287,7 @@ function createControls(renderer,prior,hdr=null){
 
   const {onDouble,pointers,hud,quiet,cancelGestures}=bindGestures({
     interrupt,refresh,pan,dolly,orbit,beginPinch,
-    onRelease(){if(fastFrame&&!pending&&!settle&&!endpoint)refresh(false);}
+    onRelease(){if(fastFrame&&!dragging()&&!pending&&!settle&&!endpoint)refresh(false);}
   });
   const info=$('info');
   $('about').onclick=()=>{
@@ -333,27 +328,42 @@ function createControls(renderer,prior,hdr=null){
       }
     }finally{save.disabled=false;}
   };
-  for(const id of Object.keys(presets)){
-    // Leave time for the tap to complete before refining the previous view.
+  // Leave time for a tap to complete before refining the previous view.
+  for(const id of [...Object.keys(presets),'coverage','color','star']){
     $(id).onpointerdown=()=>{if(settle)refineAfter(190);};
-    $(id).onclick=()=>preset(id);
   }
+  for(const id of Object.keys(presets))$(id).onclick=()=>preset(id);
   $('coverage').onclick=()=>{
     coverage=!coverage;
     $('coverage').setAttribute('aria-pressed',!coverage);
     refresh(fastFrame);
   };
-  $('color').onclick=()=>{colorOn=!colorOn;refresh(false);};
-  $('star').onclick=()=>{star=!star;refresh(false);};
+  $('color').onclick=()=>{
+    colorOn=!colorOn;
+    $('color').setAttribute('aria-pressed',colorOn);
+    refresh(fastFrame);
+  };
+  $('star').onclick=()=>{
+    star=!star;
+    $('star').setAttribute('aria-pressed',star);
+    refresh(fastFrame);
+  };
+  // A native slider can release the pointer outside its bounds.
+  function endToneDrag(e){
+    if(tonePointer===null||e.pointerId!==tonePointer)return;
+    tonePointer=null;
+    if(fastFrame&&!dragging())refresh(false);
+  }
+  document.addEventListener('pointerup',endToneDrag,true);
+  document.addEventListener('pointercancel',endToneDrag,true);
   function toneSlider(id,initial,set){
     const slider=$(id);
-    slider.onpointerdown=()=>{resets.delete(id);};
+    slider.onpointerdown=e=>{resets.delete(id);tonePointer=e.pointerId;};
     slider.oninput=e=>{
       resets.delete(id);
       set(Number(e.target.value));
-      refresh(!!e.target.matches?.(':active'));
+      refresh(dragging());
     };
-    slider.onchange=()=>{if(settle)refresh(false);};
     function reset(){
       const from=Number(slider.value);
       if(from===initial)return;

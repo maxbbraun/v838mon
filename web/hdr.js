@@ -201,7 +201,7 @@ function highRange(onChange){
       // the volume or re-encoding either JPEG.
       if(renew){
         renew=false;
-        return present(null,view,color,cached.comparison,cached);
+        return present(null,view,color,cached.comparison,{cached});
       }
       latest=++serial;
       if(shown!==cached)show(cached);
@@ -220,7 +220,7 @@ function highRange(onChange){
       canvas.style.visibility='';
       if(active?.close===close)active=null;
     }
-    async function present(draw,view=null,color=true,comparison=null,cached=null){
+    async function present(draw,view=null,color=true,comparison=null,{cached,prepare}={}){
       const frame=++serial;
       const key=view&&view+':'+color;
       const needed=()=>!closed&&frame===serial&&(!key||key!==shown?.key);
@@ -235,6 +235,7 @@ function highRange(onChange){
         const decode=async()=>{
           let map=cached?.map;
           if(!blob){
+            if(prepare&&!await prepare(()=>!finished&&needed()))return;
             const opposite=view&&recent.get(view+':'+!color);
             const [sdr,gain]=await captureJPEG(draw,opposite?.map);
             if(finished||closed||frame<latest)return;
@@ -263,7 +264,7 @@ function highRange(onChange){
         });
         pending.add(cancel);
         const map=await Promise.race([decode(),timeout]);
-        if(closed||frame<latest||(cached&&frame!==serial))return;
+        if(!map||closed||frame<latest||(cached&&frame!==serial))return;
         latest=frame;
         if(!cached&&key&&shown?.key===key)return;
         show({image,key,map,comparison,blob});

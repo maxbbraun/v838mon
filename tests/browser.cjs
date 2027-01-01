@@ -51,7 +51,8 @@ async function check(page){
   // Exercise the gain-map JPEG path even on an SDR test display.
   await page.addInitScript(()=>{
     const match=window.matchMedia.bind(window);
-    window.matchMedia=q=>match(q==='(dynamic-range: high)'?'all':q);
+    window.range=Object.assign(new EventTarget(),{matches:true});
+    window.matchMedia=q=>q==='(dynamic-range: high)'?window.range:match(q);
   });
   await page.goto(origin);
   const echoes=await page.locator('#info .echoes img').evaluateAll(images=>
@@ -112,14 +113,43 @@ async function check(page){
     assert.ok(metadata,'Missing viewer settings in the downloaded JPEG');
     return JSON.parse(metadata[1]);
   }
+  // Hold the first drag preview on the GPU. The previous image should stay
+  // visible while the camera and Interpolate change before the export.
+  const previous=await page.locator('#stage img').getAttribute('src');
+  await page.evaluate(()=>{
+    const gl=document.querySelector('#sky').getContext('webgl2');
+    const {fenceSync,clientWaitSync}=gl;
+    gl.fenceSync=function(...args){
+      const preview=fenceSync.apply(this,args);
+      this.fenceSync=fenceSync;
+      this.clientWaitSync=function(sync,...args){
+        if(sync!==preview)return clientWaitSync.call(this,sync,...args);
+        window.previewWaiting=true;
+        return this.TIMEOUT_EXPIRED;
+      };
+      return preview;
+    };
+  });
+  await page.mouse.move(600,150);
+  await page.mouse.down();
+  await page.mouse.move(640,150);
+  await page.waitForFunction(()=>window.previewWaiting);
+  await page.mouse.move(600,150);
+  await page.mouse.up();
+  await page.locator('#coverage').click();
+  assert.equal(await page.locator('#stage img').getAttribute('src'),previous);
+
   // Export at higher resolution, then release the oversized drawing buffer.
   const settings=await downloadView();
+  await page.evaluate(()=>{delete document.querySelector('#sky').getContext('webgl2').clientWaitSync;});
   assert.equal(settings.camera.view,'side');
   assert.deepEqual(settings.camera.centerLy,[0,0,0]);
-  assert.equal(settings.interpolate,false);
+  assert.equal(settings.interpolate,true);
   assert.ok(settings.render.widthPx>viewport.width);
-  await page.waitForFunction(()=>document.querySelector('#sky').width<=innerWidth&&
-    document.querySelector('#stage img')?.naturalWidth===innerWidth);
+  await page.waitForFunction(previous=>{
+    const image=document.querySelector('#stage img');
+    return document.querySelector('#sky').width<=innerWidth&&image?.naturalWidth===innerWidth&&image.src!==previous;
+  },previous);
 
   // An allocation failure should still save the current view at screen resolution.
   await page.evaluate(()=>{
@@ -135,6 +165,24 @@ async function check(page){
   assert.equal(fallback.render.widthPx,viewport.width);
   assert.deepEqual(fallback.camera,settings.camera);
   assert.equal(fallback.interpolate,settings.interpolate);
+
+  // An HDR image covers a smaller, idle canvas. Switching to SDR must
+  // restore the full drawing buffer before the canvas becomes visible.
+  const setHDR=matches=>page.evaluate(matches=>{
+    window.range.matches=matches;
+    window.range.dispatchEvent(new Event('change'));
+  },matches);
+  await setHDR(false);
+  await page.waitForFunction(()=>{
+    const canvas=document.querySelector('#sky');
+    return !document.querySelector('#stage img')&&canvas.width===innerWidth&&getComputedStyle(canvas).opacity==='1';
+  });
+  await setHDR(true);
+  await page.waitForFunction(()=>{
+    const canvas=document.querySelector('#sky');
+    return document.querySelector('#stage img')?.naturalWidth===innerWidth&&
+      canvas.width<innerWidth&&getComputedStyle(canvas).opacity==='0';
+  });
 
   const low=page.locator('#sliceLow');
   await low.press('ArrowRight');

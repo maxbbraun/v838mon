@@ -2,7 +2,8 @@
 const manifest=__MANIFEST__;
 const embedded=__EMBEDDED__;
 const modelReadError=embedded?'Could not read the model. Check the file.':'Could not download the model';
-const totalBytes=Object.values(manifest).flat().reduce((sum,item)=>sum+item.bytes,0);
+const parts=Object.values(manifest).flat();
+const totalBytes=parts.reduce((sum,item)=>sum+item.bytes,0);
 const incoming=new Map();
 let loadedBytes=0,lastPercent=-1,stopped=false;
 let activeRequest=null;
@@ -121,73 +122,65 @@ async function fetchPart({name,bytes},signal){
     if(!stopped&&!signal.aborted)$('loadLabel').textContent='Loading 3D model';
   }
 }
-async function* download(id,signal){
-  const parts=manifest[id];
-  let pending=fetchPart(parts[0],signal);
-  for(let part=0;part<parts.length;part++){
-    const data=await pending;
-    // Download at most one part ahead while gzip consumes the current one.
-    if(part+1<parts.length){
-      pending=fetchPart(parts[part+1],signal);
-      // Handle early rejection on cancellation. The next await still throws.
-      pending.catch(()=>{});
-    }
+// The renderer uploads volumes in manifest order. Keep one part ahead
+// across stream boundaries while the GPU receives the previous volume.
+const modelDownload=new AbortController();
+let pendingPart=null;
+async function* download(id){
+  for(const part of manifest[id]){
+    if(pendingPart&&pendingPart.part!==part)throw Error(modelReadError);
+    const data=await (pendingPart?.data??fetchPart(part,modelDownload.signal));
+    const next=parts[parts.indexOf(part)+1];
+    pendingPart=next?{part:next,data:fetchPart(next,modelDownload.signal)}:null;
+    // Handle early rejection on cancellation. The next await still throws.
+    pendingPart?.data.catch(()=>{});
     for(let i=0;i<data.length;i+=65536)yield data.subarray(i,i+65536);
   }
 }
 function remoteStream(id){
   if(location.protocol==='file:')throw Error('Open this site through a web server or use the standalone viewer.');
-  const stream=new AbortController();
-  const chunks=download(id,stream.signal);
+  const chunks=download(id);
   return new ReadableStream({
     async pull(controller){
       const {done,value}=await chunks.next();
       if(done)controller.close();else controller.enqueue(value);
     },
-    cancel(){stream.abort();activeRequest?.abort();return chunks.return();}
+    cancel(){modelDownload.abort();activeRequest?.abort();return chunks.return();}
   });
 }
-// Each byte is a difference from the same position in the preceding plane, modulo 256.
-function restoreDeltas(stride){
+// Each byte is a difference from the same position in the preceding plane.
+// The small SIMD decoder (deltas.wat) is optional, including on restricted pages.
+let deltaModule;
+try{
+  const code=Uint8Array.from(atob('__DELTAS__'),c=>c.charCodeAt(0));
+  deltaModule=new WebAssembly.Module(code);
+}catch{}
+function deltaSlab(stride){
   if(!Number.isSafeInteger(stride)||stride<1)throw Error('Invalid delta stride.');
-  const previous=new Uint8Array(stride);
-  const priorWords=new Uint32Array(previous.buffer,0,Math.floor(stride/4));
-  let offset=0;
-  return new TransformStream({
-    transform(bytes,controller){
-      // Gzip chunks can split a block or span several blocks.
-      let i=0;
-      while(i<bytes.length){
-        const end=Math.min(bytes.length,i+stride-offset);
-        const start=bytes.byteOffset+i;
-        if(start%4===0&&offset%4===0&&end-i>=4){
-          const words=new Uint32Array(bytes.buffer,start,Math.floor((end-i)/4));
-          const base=offset/4;
-          // Add four bytes independently. The low seven bits sum to at
-          // most 254, so no carry crosses a byte. XOR restores the high bits.
-          for(let j=0;j<words.length;j++){
-            const a=priorWords[base+j],b=words[j];
-            const low=(a&0x7f7f7f7f)+(b&0x7f7f7f7f);
-            words[j]=priorWords[base+j]=low^((a^b)&0x80808080);
-          }
-          i+=words.length*4;
-          offset+=words.length*4;
-        }
-        // Handle unaligned spans and any trailing bytes.
-        while(i<end){
-          bytes[i]+=previous[offset];
-          previous[offset++]=bytes[i++];
-        }
-        if(offset===stride)offset=0;
-      }
-      controller.enqueue(bytes);
-    }
-  });
+  // Reserve a leading plane so the predictor also spans slab boundaries.
+  const size=stride*(1+Math.ceil(1048576/stride));
+  let bytes,add;
+  if(deltaModule&&stride%16===0){
+    try{
+      const mem=new WebAssembly.Memory({initial:Math.ceil(size/65536)});
+      add=new WebAssembly.Instance(deltaModule,{js:{mem}}).exports.add;
+      bytes=new Uint8Array(mem.buffer,0,size);
+    }catch{}
+  }
+  bytes??=new Uint8Array(size);
+  const raw=bytes.subarray(stride);
+  function restore(length){
+    if(!length||length>raw.length||length%stride)throw Error(modelReadError);
+    if(add)add(stride,length);
+    else for(let i=0;i<length;i++)raw[i]+=bytes[i];
+    bytes.copyWithin(0,length,length+stride);
+    return raw.subarray(0,length);
+  }
+  return {raw,restore};
 }
-function decompress(id,stride){
+function decompress(id){
   if(typeof DecompressionStream==='undefined')throw Error('This viewer needs a browser with gzip decompression support.');
   const source=embedded?incoming.get(id).stream:remoteStream(id);
-  const raw=source.pipeThrough(new DecompressionStream('gzip'));
-  return raw.pipeThrough(restoreDeltas(stride));
+  return source.pipeThrough(new DecompressionStream('gzip'));
 }
 progress(0);

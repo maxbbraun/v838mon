@@ -23,7 +23,7 @@ async function upload(gl,id,{nx,ny,nz},reductions){
   // Decompress into depth slabs to avoid a second full copy of the volume.
   const pair=id==='bandRatios';
   const slice=nx*ny*(pair?2:1);
-  const raw=new Uint8Array(slice*Math.max(1,Math.ceil(1048576/slice)));
+  const {raw,restore}=deltaSlab(slice);
   let z=0,pos=0;
   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
   const w=nx>>reductions,h=ny>>reductions;
@@ -37,10 +37,10 @@ async function upload(gl,id,{nx,ny,nz},reductions){
   }
   gl.texStorage3D(gl.TEXTURE_3D,1,pair?gl.RG8:gl.R8,w,h,nz);
   check();
-  const stream=decompress(id,slice).getReader();
+  const stream=decompress(id).getReader();
   function transfer(){
-    if(pos%slice!==0||z+pos/slice>nz)throw Error(modelReadError);
-    let bytes=raw;
+    if(z+pos/slice>nz)throw Error(modelReadError);
+    let bytes=restore(pos);
     for(let i=0;i<reductions;i++)bytes=reduceSlab(bytes,nx>>i,ny>>i,pos/slice,id);
     gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,z,w,h,pos/slice,pair?gl.RG:gl.RED,gl.UNSIGNED_BYTE,bytes);
     z+=pos/slice;pos=0;
@@ -150,7 +150,35 @@ async function createRenderer(gl,compact,reductions,recover){
   }
   const render=()=>gl.drawArrays(gl.TRIANGLES,0,3);
   let toneKey='';
-  let fence=null,first=true,blurReady=false;
+  let fence=null,waiting=false,first=true,blurReady=false;
+  function submit(){
+    if(fence)gl.deleteSync(fence);
+    fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    waiting=false;
+  }
+  const busy=()=>fence&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED;
+  // Reading pixels before the volume pass completes blocks input and paint.
+  // Keep the render targets until both JPEG snapshots can be taken together.
+  function preparePreview(valid){
+    submit();
+    gl.flush();
+    const projection=fence;
+    waiting=true;
+    return new Promise(resolve=>{
+      function check(){
+        // A direct export can supersede this preview between polls.
+        if(projection!==fence)return resolve(false);
+        const current=valid()&&!stopped&&!document.hidden&&!gl.isContextLost();
+        if(current&&busy())return setTimeout(check,4);
+        // A suspended or timed-out HDR frame must not gate the next draw.
+        if(fence)gl.deleteSync(fence);
+        fence=null;
+        waiting=false;
+        resolve(current);
+      }
+      setTimeout(check,0);
+    });
+  }
   function releaseExport(){
     // Detach the last pass even when the next view comes from the HDR cache.
     gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
@@ -160,7 +188,7 @@ async function createRenderer(gl,compact,reductions,recover){
     buffer=[];dims='';toneKey='';
   }
   function draw(scene,options){
-    const {preview,hdr,refresh,settings,large=true}=options;
+    const {preview,hdr,refinePreview,settings,large=true}=options;
     const {yaw,pitch,zoom,center,coverage,colorOn,ev,detail,star,lo,hi,frame,containsStar}=scene;
     const save=!!settings;
     if(stopped||gl.isContextLost())return;
@@ -191,8 +219,9 @@ async function createRenderer(gl,compact,reductions,recover){
     // Show a preview on the first switch while the full integral is pending.
     if(!preview&&!save&&!alternate&&buffer[0]?.key===key&&buffer[0].coverage!==coverage){
       alternate=buffer[0];dims='';
-      refresh(false);
-      return draw(scene,{...options,preview:true});
+      const displayed=draw(scene,{...options,preview:true});
+      refinePreview(displayed);
+      return displayed;
     }
     const next=[w,h,preview].join(',');
     // A tone slider can use the preview while keeping the full ray integral.
@@ -202,8 +231,8 @@ async function createRenderer(gl,compact,reductions,recover){
       if(alternate)gl.deleteTexture(alternate.texture);
       alternate=fullView;dims='';
     }
+    if(canvas.width!==w||canvas.height!==h)sizeCanvas(canvas,w,h);
     if(dims!==next){
-      sizeCanvas(canvas,w,h);
       const allocated=allocate(w,h,preview);
       toneKey='';dims='';
       if(gl.isContextLost())return;
@@ -243,10 +272,18 @@ async function createRenderer(gl,compact,reductions,recover){
         if(hdr?.current)sizeCanvas(canvas,Math.round(cw*native),Math.round(ch*native));
       }
     }
-    if(fence)gl.deleteSync(fence);
-    fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
-    // Submit the fence even if the HDR image covers the canvas.
-    if(!preview&&hdr?.current)gl.flush();
+    if(!preview||!hdr?.current)submit();
+    if(!preview&&hdr?.current){
+      gl.flush();
+      // Once the HDR image covers the canvas, prepare the smaller drawing
+      // surface for the next gesture without discarding the full projection.
+      const frame=fence,presenter=hdr.current;
+      if(!save&&native*native*cw*ch>moving)displayed.then(()=>{
+        if(frame!==fence||hdr.current!==presenter||stopped||!stage.querySelector('img'))return;
+        const scale=Math.sqrt(moving/(cw*ch));
+        sizeCanvas(canvas,Math.round(cw*scale),Math.round(ch*scale));
+      });
+    }
     if(first){
       if(displayed)displayed.then(ready);
       else ready();
@@ -300,7 +337,8 @@ async function createRenderer(gl,compact,reductions,recover){
       render();
     };
     if(settings)return exportJPEG(drawPass,cfg.source,settings(span,lo,hi,containsStar,reductions));
-    if(hdr?.current)return hdr.current.present(drawPass,view,colorOn,comparison);
+    if(hdr?.current)return hdr.current.present(drawPass,view,colorOn,comparison,
+      preview?{prepare:preparePreview}:undefined);
     drawPass(false);
     hdr?.renderedSDR(preview);
   }
@@ -328,6 +366,6 @@ async function createRenderer(gl,compact,reductions,recover){
   return {
     draw,
     lost:()=>gl.isContextLost(),
-    busy:()=>fence&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED
+    busy:()=>waiting||busy()
   };
 }
